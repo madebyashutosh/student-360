@@ -3,3 +3,6 @@
 ## Unreleased
 
 - Repository foundation: Next.js, Prisma + Better Auth schema, permissions, StorageService, env validation, error handling, Vitest/Playwright, documentation.
+- Multi-file Prisma schema (`prisma/models/*.prisma`).
+- Docker Compose local infrastructure (PostgreSQL, MinIO, bucket provisioning) and production Dockerfile (Next.js standalone output).
+- `StorageService` now uses the S3 API (replaces `@supabase/supabase-js`); env vars `SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY` replaced by `STORAGE_*`.

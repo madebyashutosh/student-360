@@ -1,6 +1,6 @@
 # Architecture Overview
 
-Student 360 is a **modular monolith**: one Next.js app, one PostgreSQL database (Supabase), one Prisma layer, one Better Auth, one central authorization layer, one storage adapter.
+Student 360 is a **modular monolith**: one Next.js app, one PostgreSQL database (Docker locally, Supabase in production), one Prisma layer, one Better Auth, one central authorization layer, one storage adapter.
 
 ```
 UI → Route Handler / Server Action → Authentication → Authorization → Domain Service → Repository/Prisma → PostgreSQL
@@ -23,7 +23,7 @@ Central principle: every student has **one institutional identity**. Modules own
 - `lib/db/prisma.ts` — lazy singleton Prisma Client using the pg driver adapter.
 - `lib/auth` — Better Auth config (`auth.ts`), browser client (`client.ts`), server session/actor (`session.ts`).
 - `lib/permissions` — pure `can()` / `authorize()` with a role-grant table.
-- `lib/storage` — `StorageService` port + Supabase implementation.
+- `lib/storage` — `StorageService` port + one S3-compatible implementation (MinIO locally, Supabase Storage S3 in production).
 - `lib/errors` — `AppError`, `handle()`, `ok()`, `parse()`.
 - `lib/validation` — shared Zod pieces (pagination, uuid).
 

@@ -1,44 +1,103 @@
 # Local Setup
 
-Requirements: Node 22+, npm, a free Supabase project.
-
-## 1. Supabase
-
-1. Create a project. Under **Connect**, copy the pooled (transaction, port 6543) and direct/session (port 5432) connection strings.
-2. **Storage:** create private buckets `student-documents`, `achievement-certificates`, `placement-documents`, `institutional-documents`.
-3. **Project Settings → API:** copy the project URL and the `service_role` key (server-only; never expose it).
-
-## 2. Environment
-
-```bash
-cp .env.example .env
-openssl rand -base64 32   # → BETTER_AUTH_SECRET
+```
+Local:       Next.js (host, npm run dev) → Docker PostgreSQL + MinIO
+Production:  Next.js (Vercel)            → Supabase PostgreSQL + Supabase Storage
 ```
 
-| Variable | Purpose |
+Application code and domain logic are identical in both; only environment variables differ. No Supabase project is needed locally.
+
+## Prerequisites
+
+- Node 22+ and npm.
+- **Docker** with Compose v2 (Docker Desktop or Docker Engine) running.
+- Free host ports: `54320` (PostgreSQL), `9100` (MinIO API), `9101` (MinIO console). Change them in `.env` if taken (also update `DATABASE_URL`/`DIRECT_URL`/`STORAGE_ENDPOINT`).
+
+## First run
+
+```bash
+npm install                 # also runs prisma generate
+cp .env.example .env        # local defaults work as-is, except:
+#   BETTER_AUTH_SECRET  → openssl rand -base64 32
+#   SEED_ADMIN_PASSWORD → any password (optional, for the seed)
+npm run infra:up            # starts PostgreSQL + MinIO, waits for health, provisions buckets
+npm run db:migrate          # applies migrations to local PostgreSQL
+npm run db:seed             # optional: administrator from SEED_ADMIN_*
+npm run dev                 # http://localhost:3000, health: /api/v1/health
+```
+
+## Local infrastructure (`compose.yaml`)
+
+| Service | Purpose | Host port |
+|---|---|---|
+| `postgres` | PostgreSQL 17, volume `postgres-data`, `pg_isready` health check | `POSTGRES_PORT` (54320) |
+| `minio` | S3-compatible storage, volume `minio-data`, health check | API `MINIO_API_PORT` (9100), console `MINIO_CONSOLE_PORT` (9101) |
+| `minio-init` | One-shot, idempotent: creates the four private buckets and the app's storage user, then exits | – |
+| `app` (profile `app`) | Optional production-style container of the app | `APP_PORT` (3000) |
+
+| Task | Command |
 |---|---|
-| `DATABASE_URL` | Pooled Postgres URL (runtime) |
-| `DIRECT_URL` | Direct URL (Prisma CLI migrations) |
-| `BETTER_AUTH_SECRET` | ≥32-char secret |
-| `BETTER_AUTH_URL` | App base URL (`http://localhost:3000`) |
-| `NEXT_PUBLIC_APP_URL` | Public app URL |
-| `SUPABASE_URL` | Supabase project URL (storage) |
-| `SUPABASE_SERVICE_ROLE_KEY` | Server-only storage key |
-| `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | Optional dev seed |
+| Start | `npm run infra:up` |
+| Stop (data kept) | `npm run infra:down` |
+| Logs | `npm run infra:logs` |
+| Health/status | `npm run infra:status` |
+| Re-provision buckets | `docker compose run --rm minio-init` (safe to repeat) |
+| **Delete all local data** (DB + files) | `npm run infra:reset` (destructive, intentional only) |
+| Run the app in Docker | `npm run infra:app` (build + start; run migrations separately from the host) |
 
-Variables are validated in `src/lib/env/index.ts` on first server-side use.
+Data persists in named volumes across `infra:down`/`infra:up` and restarts.
 
-## 3. Run
+**PostgreSQL:** `postgresql://<POSTGRES_USER>:<POSTGRES_PASSWORD>@localhost:54320/<POSTGRES_DB>` — both `DATABASE_URL` and `DIRECT_URL` point here (no pooler locally).
+
+**MinIO console:** <http://localhost:9101>, sign in with `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` (defaults `minio-root` / `local-root-password`). The app itself uses a separate user (`STORAGE_ACCESS_KEY` / `STORAGE_SECRET_KEY`). These are throwaway local credentials.
+
+## Prisma workflow
+
+Schema layout: see [database architecture](../architecture/database-architecture.md) (`prisma/schema.prisma` + `prisma/models/*.prisma`).
 
 ```bash
-npm install            # also runs prisma generate
-npm run db:migrate -- --name init   # first time: creates the initial migration
+npm run db:format      # format all schema files
+npm run db:validate
+npm run db:generate    # Prisma Client → src/generated/prisma
+npm run db:migrate -- --name <change>   # create + apply a dev migration (DIRECT_URL)
 npm run db:seed
-npm run dev
 ```
 
-Vercel: set the same variables in project settings; run `npm run db:deploy` against `DIRECT_URL` for migrations.
+Never edit applied migrations. Never run migrations against Supabase from a dev machine unless deliberately deploying (`npm run db:deploy`).
 
-## Checks
+## Environment variables
 
-`npm run typecheck && npm run lint && npm test && npm run build`. E2E: `npx playwright install chromium` once, then `npm run test:e2e`.
+Defined and validated in `src/lib/env/index.ts`; documented with local and production values in `.env.example`: `DATABASE_URL`, `DIRECT_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL`, `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, optional `STORAGE_PUBLIC_ENDPOINT`, optional `SEED_ADMIN_EMAIL`/`SEED_ADMIN_PASSWORD`. Compose-only: `POSTGRES_*`, `MINIO_*`, `APP_PORT`.
+
+## Tests
+
+```bash
+npm run typecheck && npm run lint && npm test && npm run build
+npx playwright install chromium   # once
+npm run test:e2e                  # starts/reuses `npm run dev` on :3000
+```
+
+`tests/integration/storage.test.ts` runs against MinIO when `STORAGE_ENDPOINT` is set (needs `infra:up`), otherwise skips.
+
+## Production (Vercel + Supabase)
+
+1. Supabase: copy the pooled (6543) and direct/session (5432) connection strings.
+2. Storage: create the four private buckets; under **Storage → S3 Connection** enable S3 access and generate keys. Endpoint: `https://<project-ref>.storage.supabase.co/storage/v1/s3`; region: the project's region.
+3. In Vercel set the production values shown (commented) in `.env.example`: `DATABASE_URL` (pooled), `STORAGE_*`, `BETTER_AUTH_*`, `NEXT_PUBLIC_APP_URL`. Do not set `POSTGRES_*`/`MINIO_*`.
+4. Run migrations deliberately with `DIRECT_URL` set to the direct string: `npm run db:deploy`.
+
+**Switching storage:** change only `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY` (and ensure the four buckets exist). Objects are not migrated between providers automatically.
+
+## Docker image
+
+`Dockerfile` is multi-stage (npm ci → build with Next standalone output → non-root `node server.js`). It copies no `.env` files and does **not** run migrations. Pass configuration at runtime (as the compose `app` service does). `output: "standalone"` in `next.config.ts` does not affect `npm run dev`.
+
+## Troubleshooting
+
+- **`address already in use` / port allocated:** another service uses the port; change `POSTGRES_PORT`, `MINIO_API_PORT`, `MINIO_CONSOLE_PORT` or `APP_PORT` in `.env` and keep the URLs in sync.
+- **`Invalid environment variables` on startup:** compare `.env` with `.env.example`; `BETTER_AUTH_SECRET` must be ≥32 chars.
+- **Prisma cannot connect (`P1001`):** run `npm run infra:status`; the `postgres` service must be `healthy`; URLs must use `localhost:54320`.
+- **`pull access denied for minio/minio`:** upstream MinIO images were removed; use the images pinned in `compose.yaml`.
+- **Storage `AccessDenied`/`InvalidAccessKeyId`:** re-run `docker compose run --rm minio-init` so the app user matches `STORAGE_ACCESS_KEY`/`STORAGE_SECRET_KEY`.
+- **Changed `POSTGRES_PASSWORD` has no effect:** it is applied only on first volume init; use `npm run infra:reset` (deletes data) or alter the role manually.
+- **Signed URLs unreachable from the browser:** `STORAGE_ENDPOINT` must be browser-reachable, or set `STORAGE_PUBLIC_ENDPOINT`.

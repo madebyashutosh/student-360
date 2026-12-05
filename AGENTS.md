@@ -18,7 +18,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 This is a hackathon **MVP**, not an ERP, LMS or placement portal. Zero budget: no paid services.
 
-**Stack** (do not add alternatives): Next.js 16 App Router, React 19, TypeScript strict, Tailwind CSS 4, shadcn/ui + Lucide, Route Handlers + Server Actions, Zod, PostgreSQL on Supabase, Prisma 7 (+ Migrate), Better Auth (Prisma adapter), Supabase Storage (files only), Vitest, Playwright, Vercel + Supabase free tiers.
+**Stack** (do not add alternatives): Next.js 16 App Router, React 19, TypeScript strict, Tailwind CSS 4, shadcn/ui + Lucide, Route Handlers + Server Actions, Zod, PostgreSQL (Docker locally, Supabase in production), Prisma 7 (+ Migrate), Better Auth (Prisma adapter), S3-compatible object storage (MinIO locally, Supabase Storage in production; files only), Vitest, Playwright, Vercel + Supabase free tiers.
 
 **In scope:** authentication, role-based access, institutional structure, student management and profiles, academics and marks import, attendance and eligibility, mentoring, events and achievements, verification, basic placement records, recognition, restricted conduct records, dashboard, audit history, basic exports.
 
@@ -50,8 +50,8 @@ Request flow: `UI → Route Handler / Server Action → Authentication → Autho
 
 ## 4. Database standards
 
-- `prisma/schema.prisma` is the only schema source of truth. **Do not** hand-write Supabase SQL migrations or use the Supabase DB client.
-- Schema change → edit schema → `npm run db:migrate -- --name <what>` → commit the migration. **Never edit an applied migration**; add a new one.
+- The Prisma schema is the only schema source of truth. `prisma/schema.prisma` holds only `generator` + `datasource`; models live in `prisma/models/<domain>.prisma` (one file per domain with models; no empty placeholders; the schema directory is set in `prisma.config.ts`). Cross-file relations need no imports. **Do not** hand-write SQL migrations or use the Supabase DB client.
+- Schema change → edit `prisma/models/*.prisma` → `npm run db:migrate -- --name <what>` → commit the migration. **Never edit an applied migration**; add a new one.
 - UUID primary keys for internal entities (`@id @default(uuid()) @db.Uuid`). Maintain foreign keys; add indexes for FKs and filter/sort columns. Preserve history (enrollment, batch, division, semester changes are new rows, not overwrites).
 - Use `prisma.$transaction` for related writes. DB access is server-side only. Never expose connection strings. Use generated Prisma types.
 - Runtime uses pooled `DATABASE_URL`; Prisma CLI uses `DIRECT_URL` (see `prisma.config.ts`).
@@ -68,7 +68,7 @@ Request flow: `UI → Route Handler / Server Action → Authentication → Autho
 
 ## 6. Storage standards
 
-- Supabase Storage is for files only, accessed solely through `StorageService` (`@/lib/storage`). Never import `@supabase/supabase-js` elsewhere.
+- Object storage is for files only, accessed solely through `StorageService` (`@/lib/storage`), implemented once with the S3 API (`@aws-sdk/client-s3`): MinIO locally, Supabase Storage S3 in production, selected only by `STORAGE_*` env vars. Never import the AWS SDK or a provider SDK outside `src/lib/storage`.
 - Buckets are private. Validate ownership/permission **before** upload or signing. Validate type and size (`validateFile`). Never expose permanent or unrestricted URLs — only short-lived signed URLs issued after authorization. Generate storage paths server-side; never use client file names.
 
 ## 7. Testing standards
@@ -80,7 +80,8 @@ Vitest in `tests/unit` and `tests/integration`; Playwright in `tests/e2e` for cr
 ```
 npm run dev | build | start
 npm run typecheck | lint | test | test:e2e
-npm run db:generate | db:migrate | db:deploy | db:seed | db:studio
+npm run db:format | db:validate | db:generate | db:migrate | db:deploy | db:seed | db:studio
+npm run infra:up | infra:down | infra:logs | infra:status | infra:app   (infra:reset deletes local data)
 ```
 
 Before finishing, run `npm run typecheck && npm run lint && npm test` (and `npm run build` for structural changes).

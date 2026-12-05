@@ -1,13 +1,26 @@
 # Database Architecture
 
-PostgreSQL on Supabase; **Prisma schema is the source of truth**, changed only via Prisma Migrate. Currently implemented: Better Auth tables + `UserRole`. Everything else below is the **planned** model — add per module, not speculatively.
+PostgreSQL (Docker locally, Supabase in production); **Prisma schema is the source of truth**, changed only via Prisma Migrate. Currently implemented: Better Auth tables + `UserRole`.
+
+## Schema layout (Prisma 7 multi-file)
+
+```
+prisma/
+  schema.prisma                    generator + datasource only (entry point)
+  models/auth.prisma               Better Auth: User, Session, Account, Verification
+  models/institutional-roles.prisma  Role enum, UserRole
+  migrations/                      alongside schema.prisma
+  seed.ts
+```
+
+`prisma.config.ts` sets `schema: "prisma"` (the directory), so the CLI loads `schema.prisma` and every `models/*.prisma`. Add one `models/<domain>.prisma` per domain when its first model is created (e.g. `student.prisma`, `academic.prisma`); relations across files need no imports. No preview feature is required. Everything else below is the **planned** model — add per module, not speculatively.
 
 ## Connections
 
-| Variable | Use | Supabase endpoint |
-|---|---|---|
-| `DATABASE_URL` | App runtime (pooled, `pgbouncer=true`) | Supavisor transaction mode, port 6543 |
-| `DIRECT_URL` | Prisma CLI migrations only | Session/direct connection, port 5432 |
+| Variable | Use | Production (Supabase) | Local (Docker) |
+|---|---|---|---|
+| `DATABASE_URL` | App runtime | Pooled, `pgbouncer=true`, Supavisor transaction mode, port 6543 | `localhost:54320` |
+| `DIRECT_URL` | Prisma CLI migrations only | Session/direct connection, port 5432 | same as `DATABASE_URL` |
 
 `prisma.config.ts` points the CLI at `DIRECT_URL`; the runtime client (`@prisma/adapter-pg`) uses `DATABASE_URL`. Never expose either to the browser.
 

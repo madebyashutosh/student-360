@@ -1,0 +1,24 @@
+// Institutional roles. Ours: authorization input, separate from Better Auth.
+
+enum Role {
+  ADMINISTRATOR
+  STUDENT
+  FACULTY
+  MENTOR
+  EXAMINATION_STAFF
+  EVENTS_COORDINATOR
+  PLACEMENT_STAFF
+  HOD_DEAN
+}
+
+model UserRole {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      Role
+  createdAt DateTime @default(now())
+
+  @@unique([userId, role])
+  @@index([userId])
+  @@map("user_role")
+}

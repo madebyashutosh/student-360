@@ -7,8 +7,12 @@ const serverSchema = z.object({
   BETTER_AUTH_SECRET: z.string().min(32, "Use `openssl rand -base64 32`"),
   BETTER_AUTH_URL: z.string().url(),
   NEXT_PUBLIC_APP_URL: z.string().url(),
-  SUPABASE_URL: z.string().url(),
-  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
+  STORAGE_ENDPOINT: z.string().url(),
+  STORAGE_REGION: z.string().min(1),
+  STORAGE_ACCESS_KEY: z.string().min(1),
+  STORAGE_SECRET_KEY: z.string().min(1),
+  // Browser-reachable endpoint used only for signed URLs, when it differs from STORAGE_ENDPOINT.
+  STORAGE_PUBLIC_ENDPOINT: z.string().url().optional(),
 });
 
 export type Env = z.infer<typeof serverSchema>;
