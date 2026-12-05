@@ -1,3 +1,7 @@
+# AGENTS.md — Engineering contract for AI coding agents
+
+Read this file fully before any work. Then read the docs for the modules you touch (`docs/modules/*.md`) and the relevant `docs/architecture/*.md`.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
@@ -7,6 +11,94 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## 1. Project identity
+
+**Student 360** is a centralized student information and verification platform for the NIRMAN Staff Hackathon. It keeps **one unified student profile** from admission to graduation. Students and authorized staff contribute data under role-based permissions and verification.
+
+This is a hackathon **MVP**, not an ERP, LMS or placement portal. Zero budget: no paid services.
+
+**Stack** (do not add alternatives): Next.js 16 App Router, React 19, TypeScript strict, Tailwind CSS 4, shadcn/ui + Lucide, Route Handlers + Server Actions, Zod, PostgreSQL on Supabase, Prisma 7 (+ Migrate), Better Auth (Prisma adapter), Supabase Storage (files only), Vitest, Playwright, Vercel + Supabase free tiers.
+
+**In scope:** authentication, role-based access, institutional structure, student management and profiles, academics and marks import, attendance and eligibility, mentoring, events and achievements, verification, basic placement records, recognition, restricted conduct records, dashboard, audit history, basic exports.
+
+**Out of scope (never add silently):** ERP, LMS, course delivery/progress, timetable, hostel, fees, transport, full placement portal, recruiter accounts, job applications, parent portal, predictive AI, native mobile apps, microservices. Also no Redis/Kafka/queues/Kubernetes without a demonstrated need.
+
+## 2. Architecture rules
+
+Modular monolith: one Next.js app, one PostgreSQL DB, one Prisma layer, one Better Auth, one authorization layer, one storage adapter.
+
+Request flow: `UI → Route Handler / Server Action → Authentication → Authorization → Domain Service → Repository/Prisma → PostgreSQL`. Server-rendered reads call the same service layer.
+
+- **Domain ownership:** each `src/modules/<domain>/` owns its records, schemas, service, repository and types. Other modules reference the student by id; they never copy student data.
+- **Module layout** (create only files you need): `schemas.ts` (Zod), `service.ts` (business logic + `authorize()`), `repository.ts` (Prisma queries, only when it adds separation), `types.ts`, `index.ts` (public API). Other modules import only from a module's `index.ts`.
+- **Route Handlers / Server Actions are thin:** authenticate → parse with Zod → call service → map result. No business logic, no Prisma.
+- **Components never access Prisma** or contain business rules.
+- **Shared infra** lives in `src/lib/`: `db`, `auth`, `permissions`, `storage`, `validation`, `errors`, `env`, `utils`. External systems are reached via adapters (e.g. `StorageService`).
+- Verification and audit are shared infrastructure modules reused by domains — do not reimplement approval or history logic per domain.
+- Every student has one institutional identity: internal UUID `id` + unique institutional student ID (separate columns).
+
+## 3. Coding standards
+
+- TypeScript `strict`. No `any`; avoid type assertions (`as`) unless unavoidable and commented.
+- Meaningful names; small, composable functions; reusable components.
+- Imports: use the `@/` alias (`@/lib/...`, `@/modules/...`); no deep cross-module imports.
+- Explicit error handling: throw `AppError` (`@/lib/errors/app-error`) for expected failures; wrap Route Handlers with `handle()` (`@/lib/errors/http`).
+- No duplicated business logic. No premature abstractions. Comment only what needs clarification.
+- Validate all external input with Zod schemas defined once in the owning module (or `@/lib/validation`) and reused by API and UI.
+- Read env only through `@/lib/env` (never `process.env` elsewhere, except `prisma.config.ts` and `prisma/seed.ts`).
+
+## 4. Database standards
+
+- `prisma/schema.prisma` is the only schema source of truth. **Do not** hand-write Supabase SQL migrations or use the Supabase DB client.
+- Schema change → edit schema → `npm run db:migrate -- --name <what>` → commit the migration. **Never edit an applied migration**; add a new one.
+- UUID primary keys for internal entities (`@id @default(uuid()) @db.Uuid`). Maintain foreign keys; add indexes for FKs and filter/sort columns. Preserve history (enrollment, batch, division, semester changes are new rows, not overwrites).
+- Use `prisma.$transaction` for related writes. DB access is server-side only. Never expose connection strings. Use generated Prisma types.
+- Runtime uses pooled `DATABASE_URL`; Prisma CLI uses `DIRECT_URL` (see `prisma.config.ts`).
+- Prisma Client is generated to `src/generated/prisma` (gitignored; regenerated by `npm install` / `npm run db:generate`).
+- Add only models the current task genuinely needs.
+
+## 5. Authentication & authorization
+
+- **Better Auth owns authentication** (users, sessions, accounts, verification tables). Do not duplicate or hand-roll sessions, password hashing or user management. Do not change its tables except via Better Auth-supported config.
+- **Authorization is separate and central:** `src/lib/permissions` (`can`, `authorize`; role grants in `grants.ts`). Institutional roles live in `UserRole`, not on the Better Auth `User`.
+- Validate the session on every protected server operation (`requireActor()` / `getSession()` from `@/lib/auth/session`). **Never trust frontend role checks** — they are UX only.
+- Call `authorize(actor, permission, resource)` in the service for every protected operation, including resource-level scope (department, batch, assigned student, self) and sensitive records (conduct, audit). Deny by default.
+- Sensitive access (conduct, documents) must be audit-logged.
+
+## 6. Storage standards
+
+- Supabase Storage is for files only, accessed solely through `StorageService` (`@/lib/storage`). Never import `@supabase/supabase-js` elsewhere.
+- Buckets are private. Validate ownership/permission **before** upload or signing. Validate type and size (`validateFile`). Never expose permanent or unrestricted URLs — only short-lived signed URLs issued after authorization. Generate storage paths server-side; never use client file names.
+
+## 7. Testing standards
+
+Vitest in `tests/unit` and `tests/integration`; Playwright in `tests/e2e` for critical flows. Test business logic, authorization boundaries, DB operations, verification workflows and document access restrictions. Add a regression test for every bug fix. Do not test trivial constants or framework behavior.
+
+## 8. Commands
+
+```
+npm run dev | build | start
+npm run typecheck | lint | test | test:e2e
+npm run db:generate | db:migrate | db:deploy | db:seed | db:studio
+```
+
+Before finishing, run `npm run typecheck && npm run lint && npm test` (and `npm run build` for structural changes).
+
+## 9. Agent execution rules
+
+Every agent must:
+
+1. Read this file first, then relevant module/architecture docs.
+2. Inspect existing code before modifying it; follow established patterns.
+3. Identify impacted modules, database implications and permission implications.
+4. For significant changes, explain the approach before editing.
+5. Avoid unrelated changes and unnecessary dependencies; never add paid services.
+6. Never invent credentials or environment variables. New env vars go into `src/lib/env/index.ts`, `.env.example` and `docs/development/local-setup.md` together.
+7. Update relevant documentation with the change.
+8. Run relevant checks and tests.
+9. Report exactly what changed and what remains incomplete.
+10. **Do not commit or push unless explicitly instructed.** No AI co-author trailers or attribution in commits. Follow `docs/development/git-workflow.md`.
 
 <!-- BEGIN:nextjs-agent-upgrade -->
 

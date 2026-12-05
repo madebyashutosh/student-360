@@ -1,0 +1,92 @@
+import type { Grant, Role } from "./types";
+
+const g = (permission: Grant["permission"], scope: Grant["scope"]): Grant => ({
+  permission,
+  scope,
+});
+
+/**
+ * Role → grants. Single source of truth for role-based access.
+ * Conduct and audit are deliberately limited to Administrator and HoD/Dean.
+ * Keep this a plain table; do not grow it into a policy engine.
+ */
+export const ROLE_GRANTS: Record<Role, Grant[]> = {
+  ADMINISTRATOR: [
+    g("student:read", "all"),
+    g("student:write", "all"),
+    g("academics:read", "all"),
+    g("academics:write", "all"),
+    g("attendance:read", "all"),
+    g("attendance:write", "all"),
+    g("mentoring:read", "all"),
+    g("event:manage", "all"),
+    g("achievement:read", "all"),
+    g("achievement:verify", "all"),
+    g("placement:read", "all"),
+    g("placement:write", "all"),
+    g("recognition:read", "all"),
+    g("recognition:write", "all"),
+    g("conduct:read", "all"),
+    g("conduct:write", "all"),
+    g("audit:read", "all"),
+    g("report:read", "all"),
+  ],
+  STUDENT: [
+    g("student:read", "self"),
+    g("academics:read", "self"),
+    g("attendance:read", "self"),
+    g("mentoring:read", "self"),
+    g("achievement:read", "self"),
+    g("achievement:submit", "self"),
+    g("placement:read", "self"),
+    g("recognition:read", "self"),
+  ],
+  FACULTY: [
+    g("student:read", "department"),
+    g("academics:read", "department"),
+    g("attendance:read", "department"),
+    g("attendance:write", "department"),
+    g("achievement:verify", "department"),
+    g("recognition:write", "department"),
+  ],
+  MENTOR: [
+    g("student:read", "assigned"),
+    g("academics:read", "assigned"),
+    g("attendance:read", "assigned"),
+    g("mentoring:read", "assigned"),
+    g("mentoring:write", "assigned"),
+    g("achievement:read", "assigned"),
+    g("recognition:write", "assigned"),
+  ],
+  EXAMINATION_STAFF: [
+    g("student:read", "all"),
+    g("academics:read", "all"),
+    g("academics:write", "all"),
+  ],
+  EVENTS_COORDINATOR: [
+    g("event:manage", "all"),
+    g("achievement:read", "all"),
+    g("achievement:verify", "all"),
+    g("recognition:write", "all"),
+  ],
+  PLACEMENT_STAFF: [
+    g("student:read", "all"),
+    g("placement:read", "all"),
+    g("placement:write", "all"),
+  ],
+  HOD_DEAN: [
+    g("student:read", "department"),
+    g("academics:read", "department"),
+    g("attendance:read", "department"),
+    g("mentoring:read", "department"),
+    g("achievement:read", "department"),
+    g("achievement:verify", "department"),
+    g("placement:read", "department"),
+    g("recognition:read", "department"),
+    g("recognition:write", "department"),
+    g("conduct:read", "department"),
+    g("conduct:write", "department"),
+    g("audit:read", "department"),
+    g("report:read", "department"),
+  ],
+};

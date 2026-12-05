@@ -1,0 +1,53 @@
+import type { Role } from "@/generated/prisma/enums";
+
+export type { Role };
+
+/** Who is performing the action. Scope fields are loaded by the module that builds the actor. */
+export interface Actor {
+  userId: string;
+  roles: Role[];
+  /** Set when the actor is a student. */
+  studentId?: string;
+  departmentIds?: string[];
+  batchIds?: string[];
+  /** Students assigned to this actor as mentor. */
+  assignedStudentIds?: string[];
+}
+
+/** The record being accessed. Provide whatever is known; missing data denies scoped grants. */
+export interface Resource {
+  studentId?: string;
+  departmentId?: string;
+  batchId?: string;
+}
+
+/** `resource:action`. Extend as modules are built. */
+export type Permission =
+  | "student:read"
+  | "student:write"
+  | "academics:read"
+  | "academics:write"
+  | "attendance:read"
+  | "attendance:write"
+  | "mentoring:read"
+  | "mentoring:write"
+  | "event:manage"
+  | "achievement:read"
+  | "achievement:submit"
+  | "achievement:verify"
+  | "placement:read"
+  | "placement:write"
+  | "recognition:read"
+  | "recognition:write"
+  | "conduct:read"
+  | "conduct:write"
+  | "audit:read"
+  | "report:read";
+
+/** How far a grant reaches. */
+export type Scope = "all" | "department" | "batch" | "assigned" | "self";
+
+export interface Grant {
+  permission: Permission;
+  scope: Scope;
+}
