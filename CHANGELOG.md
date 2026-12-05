@@ -6,3 +6,4 @@
 - Multi-file Prisma schema (`prisma/models/*.prisma`).
 - Docker Compose local infrastructure (PostgreSQL, MinIO, bucket provisioning) and production Dockerfile (Next.js standalone output).
 - `StorageService` now uses the S3 API (replaces `@supabase/supabase-js`); env vars `SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY` replaced by `STORAGE_*`.
+- Design system: AWS-inspired semantic tokens, Light/Dark/System themes (`next-themes`), shadcn components, app shell, restyled sign-in, `/design-system` preview page.

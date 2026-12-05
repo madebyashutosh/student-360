@@ -1,15 +1,25 @@
-import { SignOutButton } from "@/components/shared/sign-out-button";
+import { PageHeader } from "@/components/shared/page-header";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getSession } from "@/lib/auth/session";
 
 export default async function DashboardPage() {
   const session = await getSession();
   return (
-    <main className="flex flex-1 flex-col gap-4 p-8">
-      <h1 className="text-2xl font-semibold">Dashboard</h1>
-      <p className="text-neutral-600">Signed in as {session?.user.email}</p>
-      <div>
-        <SignOutButton />
-      </div>
-    </main>
+    <>
+      <PageHeader
+        title="Dashboard"
+        description="Overview of your Student 360 workspace."
+        breadcrumbs={[{ label: "Dashboard" }]}
+      />
+      <Card>
+        <CardHeader>
+          <CardTitle>Welcome</CardTitle>
+          <CardDescription>Signed in as {session?.user.email}</CardDescription>
+        </CardHeader>
+        <CardContent className="text-sm text-muted-foreground">
+          Modules will appear here as they are built.
+        </CardContent>
+      </Card>
+    </>
   );
 }

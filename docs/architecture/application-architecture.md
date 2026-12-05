@@ -33,4 +33,4 @@ export const POST = handle(async (req: Request) => {
 
 ## Frontend
 
-Tailwind 4 + shadcn/ui (`components.json`, `src/components/ui`). Add components with the shadcn CLI. Route groups: `(auth)` for sign-in, `(dashboard)` for protected pages (layout validates session server-side).
+Tailwind 4 + shadcn/ui (`components.json`, `src/components/ui`). Add components with the shadcn CLI; styling, tokens and theming are documented in `docs/development/design-system.md`. App shell: `src/components/layout/app-shell.tsx`. Route groups: `(auth)` for sign-in, `(dashboard)` for protected pages (layout validates session server-side).

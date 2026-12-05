@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { AppShell } from "@/components/layout/app-shell";
 import { getSession } from "@/lib/auth/session";
 
 // Server-side session validation for every dashboard page.
@@ -9,5 +10,7 @@ export default async function DashboardLayout({
 }) {
   const session = await getSession();
   if (!session) redirect("/sign-in");
-  return <div className="flex flex-1 flex-col">{children}</div>;
+  return (
+    <AppShell user={{ name: session.user.name, email: session.user.email }}>{children}</AppShell>
+  );
 }

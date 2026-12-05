@@ -75,6 +75,21 @@ Request flow: `UI → Route Handler / Server Action → Authentication → Autho
 
 Vitest in `tests/unit` and `tests/integration`; Playwright in `tests/e2e` for critical flows. Test business logic, authorization boundaries, DB operations, verification workflows and document access restrictions. Add a regression test for every bug fix. Do not test trivial constants or framework behavior.
 
+## UI and Design System Rules
+
+Reference: `docs/development/design-system.md` and the live `/design-system` page.
+
+1. shadcn/ui is the default component foundation; prefer existing shadcn components and shared components (`src/components/shared`) over new custom ones. Do not introduce another UI library without a clear technical reason.
+2. The visual identity is inspired by the modern AWS Console. Do not ship unmodified default shadcn styling; apply the central Student 360 tokens (`src/app/globals.css`).
+3. Use semantic design tokens only; never hardcode component colours.
+4. Keep spacing, control heights, typography and border radii consistent. Avoid heavily rounded cards, gradients and decorative effects.
+5. Never use browser-default dropdowns or date pickers: use shadcn `Select`, `DropdownMenu`, and the `DatePicker` (Calendar + Popover).
+6. Use theme-aware `focus-visible` rings; never remove keyboard focus visibility.
+7. Every screen must support Light, Dark and System themes (`next-themes`; no second theme system).
+8. Every interactive control must perform its advertised action.
+9. Preserve accessibility and responsive behaviour.
+10. The `/design-system` page is the visual reference. Add new shared UI there and review significant UI work in both Light and Dark before finalizing.
+
 ## 8. Commands
 
 ```

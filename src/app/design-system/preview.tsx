@@ -1,0 +1,431 @@
+"use client";
+
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronDown,
+  Info,
+  Inbox,
+  Loader2,
+  Search,
+  TriangleAlert,
+} from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { DatePicker } from "@/components/shared/date-picker";
+import { EmptyState } from "@/components/shared/empty-state";
+import { StatusBadge, type Status } from "@/components/shared/status-badge";
+import { ThemeToggleGroup, useMounted } from "@/components/shared/theme-switcher";
+import { useTheme } from "next-themes";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Progress } from "@/components/ui/progress";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+
+function Section({
+  id,
+  title,
+  description,
+  children,
+}: {
+  id: string;
+  title: string;
+  description?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section id={id} aria-labelledby={`${id}-h`} className="scroll-mt-16">
+      <Card>
+        <CardHeader>
+          <CardTitle id={`${id}-h`} className="text-base">
+            {title}
+          </CardTitle>
+          {description && <CardDescription>{description}</CardDescription>}
+        </CardHeader>
+        <CardContent className="space-y-4">{children}</CardContent>
+      </Card>
+    </section>
+  );
+}
+
+const SWATCHES: { name: string; bg: string; fg: string }[] = [
+  { name: "background", bg: "bg-background", fg: "text-foreground" },
+  { name: "foreground", bg: "bg-foreground", fg: "text-background" },
+  { name: "card", bg: "bg-card", fg: "text-card-foreground" },
+  { name: "primary", bg: "bg-primary", fg: "text-primary-foreground" },
+  { name: "secondary", bg: "bg-secondary", fg: "text-secondary-foreground" },
+  { name: "muted", bg: "bg-muted", fg: "text-muted-foreground" },
+  { name: "accent", bg: "bg-accent", fg: "text-accent-foreground" },
+  { name: "destructive", bg: "bg-destructive", fg: "text-destructive-foreground" },
+  { name: "success", bg: "bg-success", fg: "text-success-foreground" },
+  { name: "warning", bg: "bg-warning", fg: "text-warning-foreground" },
+  { name: "informational", bg: "bg-informational", fg: "text-informational-foreground" },
+  { name: "border", bg: "bg-border", fg: "text-foreground" },
+  { name: "input", bg: "bg-input", fg: "text-background" },
+  { name: "ring", bg: "bg-ring", fg: "text-primary-foreground" },
+  { name: "sidebar", bg: "bg-sidebar", fg: "text-sidebar-foreground" },
+  { name: "chart-1", bg: "bg-chart-1", fg: "text-primary-foreground" },
+  { name: "chart-2", bg: "bg-chart-2", fg: "text-primary-foreground" },
+  { name: "chart-3", bg: "bg-chart-3", fg: "text-primary-foreground" },
+];
+
+const STUDENTS: {
+  id: string;
+  name: string;
+  batch: string;
+  dept: string;
+  attendance: number;
+  status: Status;
+  verification: string;
+}[] = [
+  { id: "S360-0001", name: "Aarav Sharma", batch: "2024", dept: "Computer Science", attendance: 92, status: "success", verification: "Verified" },
+  { id: "S360-0002", name: "Meera Iyer", batch: "2024", dept: "Mechanical", attendance: 74, status: "warning", verification: "Pending" },
+  { id: "S360-0003", name: "Rohan Das", batch: "2023", dept: "Electronics", attendance: 58, status: "error", verification: "Rejected" },
+];
+
+export function DesignSystemPreview() {
+  const { theme: rawTheme, resolvedTheme: rawResolved } = useTheme();
+  const mounted = useMounted();
+  const theme = mounted ? rawTheme : undefined;
+  const resolvedTheme = mounted ? rawResolved : undefined;
+  const [date, setDate] = useState<Date | undefined>();
+  const [loading, setLoading] = useState(false);
+  const [query, setQuery] = useState("");
+  const [email, setEmail] = useState("not-an-email");
+
+  function simulateLoading() {
+    setLoading(true);
+    setTimeout(() => setLoading(false), 1500);
+  }
+
+  return (
+    <div className="space-y-4">
+      <Section id="theme" title="Theme" description="Light, Dark or System. The choice persists across reloads.">
+        <div className="flex flex-wrap items-center gap-3">
+          <ThemeToggleGroup />
+          <p className="text-sm text-muted-foreground">
+            Selected: <span className="font-medium text-foreground" data-testid="theme-selected">{theme ?? "…"}</span>
+            {" · "}Resolved: <span className="font-medium text-foreground" data-testid="theme-resolved">{resolvedTheme ?? "…"}</span>
+          </p>
+        </div>
+      </Section>
+
+      <Section id="typography" title="Typography">
+        <div className="space-y-2">
+          <h1 className="text-2xl font-semibold tracking-tight">Page title</h1>
+          <h2 className="text-lg font-semibold">Section heading</h2>
+          <h3 className="text-sm font-semibold">Subheading</h3>
+          <p className="text-sm">Body text for primary content and descriptions.</p>
+          <p className="text-sm text-muted-foreground">Muted text for secondary information.</p>
+          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Small label</p>
+          <Label>Form label</Label>
+          <p className="font-mono text-sm">S360-2024-00123 · monospace identifier</p>
+        </div>
+      </Section>
+
+      <Section id="colors" title="Color tokens" description="Rendered from the live CSS variables; switch theme to compare.">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          {SWATCHES.map((s) => (
+            <div key={s.name} className={`${s.bg} ${s.fg} flex h-16 items-end rounded-md border p-2 text-xs font-medium`}>
+              {s.name}
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Section id="buttons" title="Buttons">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button>Default</Button>
+          <Button variant="secondary">Secondary</Button>
+          <Button variant="outline">Outline</Button>
+          <Button variant="ghost">Ghost</Button>
+          <Button variant="destructive">Destructive</Button>
+          <Button variant="link">Link</Button>
+          <Button disabled>Disabled</Button>
+          <Button onClick={simulateLoading} disabled={loading}>
+            {loading && <Loader2 className="animate-spin" />}
+            {loading ? "Saving…" : "Click to load"}
+          </Button>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="xs">Extra small</Button>
+          <Button size="sm">Small</Button>
+          <Button>Default</Button>
+          <Button size="lg">Large</Button>
+          <Button size="icon" aria-label="Search"><Search /></Button>
+        </div>
+      </Section>
+
+      <Section id="forms" title="Form controls">
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="ds-name">Full name</Label>
+            <Input id="ds-name" placeholder="e.g. Aarav Sharma" />
+            <p className="text-xs text-muted-foreground">Helper text appears below the field.</p>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ds-search">Search</Label>
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-2 left-2.5 size-4 text-muted-foreground" />
+              <Input id="ds-search" className="pl-8" placeholder="Search students" value={query} onChange={(e) => setQuery(e.target.value)} />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ds-email">Email (validation)</Label>
+            <Input id="ds-email" aria-invalid={!/^\S+@\S+\.\S+$/.test(email)} value={email} onChange={(e) => setEmail(e.target.value)} />
+            {!/^\S+@\S+\.\S+$/.test(email) && <p className="text-xs text-destructive">Enter a valid email address.</p>}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ds-disabled">Disabled</Label>
+            <Input id="ds-disabled" disabled defaultValue="Read-only value" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ds-dept">Department</Label>
+            <Select>
+              <SelectTrigger id="ds-dept" className="w-full"><SelectValue placeholder="Select department" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="cs">Computer Science</SelectItem>
+                <SelectItem value="me">Mechanical</SelectItem>
+                <SelectItem value="ec">Electronics</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ds-date">Admission date</Label>
+            <DatePicker id="ds-date" value={date} onChange={setDate} className="w-full" />
+          </div>
+          <div className="space-y-1.5 md:col-span-2">
+            <Label htmlFor="ds-notes">Notes</Label>
+            <Textarea id="ds-notes" placeholder="Add remarks" />
+          </div>
+          <div className="flex items-center gap-2">
+            <Checkbox id="ds-check" defaultChecked />
+            <Label htmlFor="ds-check">Send notifications</Label>
+          </div>
+          <div className="flex items-center gap-2">
+            <Switch id="ds-switch" />
+            <Label htmlFor="ds-switch">Active</Label>
+          </div>
+          <RadioGroup defaultValue="full" aria-label="Enrollment type" className="flex gap-4">
+            <div className="flex items-center gap-2"><RadioGroupItem value="full" id="r1" /><Label htmlFor="r1">Full-time</Label></div>
+            <div className="flex items-center gap-2"><RadioGroupItem value="part" id="r2" /><Label htmlFor="r2">Part-time</Label></div>
+          </RadioGroup>
+        </div>
+      </Section>
+
+      <Section id="navigation" title="Navigation">
+        <p className="text-sm text-muted-foreground">
+          The sidebar and breadcrumbs on this page are live. Below: tabs, dropdown menu and pagination.
+        </p>
+        <Tabs defaultValue="overview">
+          <TabsList>
+            <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="academics">Academics</TabsTrigger>
+            <TabsTrigger value="attendance">Attendance</TabsTrigger>
+          </TabsList>
+          <TabsContent value="overview" className="text-sm">Overview tab content.</TabsContent>
+          <TabsContent value="academics" className="text-sm">Academics tab content.</TabsContent>
+          <TabsContent value="attendance" className="text-sm">Attendance tab content.</TabsContent>
+        </Tabs>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline">Actions <ChevronDown /></Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuLabel>Student</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => toast("View profile selected")}>View profile</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => toast("Edit selected")}>Edit</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <Pagination className="justify-start">
+          <PaginationContent>
+            <PaginationItem><PaginationPrevious href="#navigation" /></PaginationItem>
+            <PaginationItem><PaginationLink href="#navigation" isActive>1</PaginationLink></PaginationItem>
+            <PaginationItem><PaginationLink href="#navigation">2</PaginationLink></PaginationItem>
+            <PaginationItem><PaginationNext href="#navigation" /></PaginationItem>
+          </PaginationContent>
+        </Pagination>
+      </Section>
+
+      <Section id="data" title="Data display" description="Sample data — illustrative only, not connected to the database.">
+        <div className="overflow-x-auto rounded-md border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Student ID</TableHead>
+                <TableHead>Name</TableHead>
+                <TableHead>Batch</TableHead>
+                <TableHead>Department</TableHead>
+                <TableHead>Attendance</TableHead>
+                <TableHead>Verification</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {STUDENTS.map((s) => (
+                <TableRow key={s.id}>
+                  <TableCell className="font-mono text-xs">{s.id}</TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-2">
+                      <Avatar className="size-6"><AvatarFallback className="text-[10px]">{s.name.split(" ").map((p) => p[0]).join("")}</AvatarFallback></Avatar>
+                      {s.name}
+                    </div>
+                  </TableCell>
+                  <TableCell>{s.batch}</TableCell>
+                  <TableCell>{s.dept}</TableCell>
+                  <TableCell className="w-40">
+                    <div className="flex items-center gap-2">
+                      <Progress value={s.attendance} aria-label={`Attendance ${s.attendance}%`} />
+                      <span className="text-xs tabular-nums">{s.attendance}%</span>
+                    </div>
+                  </TableCell>
+                  <TableCell><StatusBadge status={s.status}>{s.verification}</StatusBadge></TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Badge>Default</Badge>
+          <Badge variant="secondary">Secondary</Badge>
+          <Badge variant="outline">Outline</Badge>
+          <StatusBadge status="success">Eligible</StatusBadge>
+          <StatusBadge status="warning">At risk</StatusBadge>
+          <StatusBadge status="error">Ineligible</StatusBadge>
+          <StatusBadge status="info">In review</StatusBadge>
+          <StatusBadge status="neutral">Draft</StatusBadge>
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          <EmptyState icon={Inbox} title="No records yet" description="Records you add will appear here." action={<Button size="sm">Add record</Button>} />
+          <div className="space-y-2 rounded-lg border p-4" aria-label="Loading skeleton">
+            <Skeleton className="h-4 w-1/3" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-2/3" />
+          </div>
+        </div>
+      </Section>
+
+      <Section id="feedback" title="Feedback and overlays">
+        <div className="grid gap-2 md:grid-cols-2">
+          <Alert variant="info"><Info /><AlertTitle>Information</AlertTitle><AlertDescription>Marks import is scheduled for tonight.</AlertDescription></Alert>
+          <Alert variant="success"><CheckCircle2 /><AlertTitle>Success</AlertTitle><AlertDescription>Profile verified.</AlertDescription></Alert>
+          <Alert variant="warning"><TriangleAlert /><AlertTitle>Warning</AlertTitle><AlertDescription>Attendance is below the threshold.</AlertDescription></Alert>
+          <Alert variant="destructive"><AlertCircle /><AlertTitle>Error</AlertTitle><AlertDescription>Upload failed. Try again.</AlertDescription></Alert>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Tooltip>
+            <TooltipTrigger asChild><Button variant="outline">Tooltip</Button></TooltipTrigger>
+            <TooltipContent>Helpful hint</TooltipContent>
+          </Tooltip>
+          <Popover>
+            <PopoverTrigger asChild><Button variant="outline">Popover</Button></PopoverTrigger>
+            <PopoverContent className="text-sm">Popover content with supporting details.</PopoverContent>
+          </Popover>
+          <Dialog>
+            <DialogTrigger asChild><Button variant="outline">Open dialog</Button></DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Edit profile</DialogTitle>
+                <DialogDescription>Make changes to the student profile.</DialogDescription>
+              </DialogHeader>
+              <Input aria-label="Name" placeholder="Name" />
+              <DialogFooter>
+                <Button onClick={() => toast.success("Saved")}>Save</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+          <AlertDialog>
+            <AlertDialogTrigger asChild><Button variant="destructive">Delete…</Button></AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete this record?</AlertDialogTitle>
+                <AlertDialogDescription>This action cannot be undone.</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={() => toast.error("Record deleted (demo)")}>Delete</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+          <Button variant="secondary" onClick={() => toast.success("Toast notification", { description: "This is a toast." })}>
+            Show toast
+          </Button>
+        </div>
+      </Section>
+
+      <Section id="states" title="Interaction states" description="Tab through these to see the theme-aware focus ring.">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button>Default</Button>
+          <Button className="bg-primary/90">Hover (use pointer)</Button>
+          <Button className="ring-2 ring-ring">Focus-visible</Button>
+          <Button className="translate-y-px">Active</Button>
+          <Button disabled>Disabled</Button>
+          <Input aria-invalid className="w-48" defaultValue="Invalid" aria-label="Invalid example" />
+        </div>
+      </Section>
+    </div>
+  );
+}
