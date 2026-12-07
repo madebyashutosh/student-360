@@ -45,7 +45,7 @@ export default async function StaticHelpPage({ params }: { params: Promise<{ slu
     <ArticlePage article={article} viewer={ctx.viewer} toc={blocks ? headingsOf(blocks) : []} related={RELATED[slug]}>
       {blocks && <BlockRenderer blocks={blocks} />}
       {slug === "faq" && <FaqList items={FAQS} anchors />}
-      {slug === "glossary" && <GlossaryList items={GLOSSARY} />}
+      {slug === "glossary" && <GlossaryList items={GLOSSARY} shareable />}
     </ArticlePage>
   );
 }

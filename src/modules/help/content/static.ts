@@ -107,6 +107,7 @@ export const GETTING_STARTED: Block[] = [
     ],
   },
   { type: "route", route: "/login", label: "Sign-in page" },
+  { type: "screenshot", title: "Sign in", caption: "The sign-in page.", alt: "The Student 360 sign-in page with email and password fields" },
   {
     type: "callout",
     variant: "info",

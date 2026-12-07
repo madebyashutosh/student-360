@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { loginUrl, sanitizeCallbackUrl } from "@/lib/auth/callback-url";
 import { homeForRoles, levelOf, matchesRoute, normalizeActions } from "@/modules/access/shared";
 import { stripSecrets } from "@/modules/audit/record";
+import { pageWindow } from "@/modules/audit/shared";
 import { csvCell } from "@/modules/users/csv";
 
 describe("sanitizeCallbackUrl", () => {
@@ -70,5 +71,26 @@ describe("secrets and exports", () => {
   it("neutralizes spreadsheet formulas in CSV cells", () => {
     expect(csvCell("=HYPERLINK(\"x\")").startsWith("\"'=")).toBe(true);
     expect(csvCell("plain")).toBe("plain");
+  });
+});
+
+describe("pageWindow", () => {
+  it("handles an empty result", () => {
+    expect(pageWindow(0, 1, 25)).toEqual({ page: 1, pageCount: 1, first: 0, last: 0, hasPrevious: false, hasNext: false });
+  });
+
+  it("reports first and last pages", () => {
+    expect(pageWindow(60, 1, 25)).toMatchObject({ pageCount: 3, first: 1, last: 25, hasPrevious: false, hasNext: true });
+    expect(pageWindow(60, 3, 25)).toMatchObject({ first: 51, last: 60, hasPrevious: true, hasNext: false });
+  });
+
+  it("clamps out-of-range and invalid pages", () => {
+    expect(pageWindow(60, 99, 25).page).toBe(3);
+    expect(pageWindow(60, 0, 25).page).toBe(1);
+    expect(pageWindow(60, Number.NaN, 25).page).toBe(1);
+  });
+
+  it("does not add an empty trailing page on exact multiples", () => {
+    expect(pageWindow(50, 2, 25)).toMatchObject({ pageCount: 2, hasNext: false });
   });
 });

@@ -23,7 +23,7 @@ function Tabs({
   )
 }
 
-// AWS-style tabs: flat row, short vertical separators, accent underline on the active tab.
+// AWS-style tabs: flat row (scrolls sideways on narrow screens without a visible scrollbar; the underline stays inside the list box so it never causes vertical overflow), short vertical separators, accent underline on the active tab.
 function TabsList({
   className,
   ...props
@@ -32,7 +32,7 @@ function TabsList({
     <TabsPrimitive.List
       data-slot="tabs-list"
       className={cn(
-        "flex w-full items-stretch overflow-x-auto border-b text-muted-foreground group-data-[orientation=vertical]/tabs:w-fit group-data-[orientation=vertical]/tabs:flex-col group-data-[orientation=vertical]/tabs:border-b-0",
+        "flex w-full items-stretch overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-b text-muted-foreground group-data-[orientation=vertical]/tabs:w-fit group-data-[orientation=vertical]/tabs:flex-col group-data-[orientation=vertical]/tabs:border-b-0",
         className
       )}
       {...props}
@@ -52,7 +52,7 @@ function TabsTrigger({
         // separator between tabs
         "before:absolute before:top-2.5 before:bottom-2.5 before:left-0 before:w-px before:bg-border first:before:hidden",
         // active underline
-        "after:absolute after:inset-x-0 after:bottom-[-1px] after:h-[3px] after:rounded-full after:bg-informational after:opacity-0 data-[state=active]:after:opacity-100",
+        "after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:rounded-full after:bg-informational after:opacity-0 data-[state=active]:after:opacity-100",
         className
       )}
       {...props}

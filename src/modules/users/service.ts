@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
-import { accountLink, sendEmail } from "@/lib/email";
+import { accountLink, logDevLink, sendEmail } from "@/lib/email";
+import { invitationEmail, passwordResetEmail } from "@/lib/email/templates";
 import { issueAccountToken, unusablePasswordHash } from "@/lib/auth/tokens";
 import { AppError } from "@/lib/errors/app-error";
 import type { Actor } from "@/lib/permissions/types";
@@ -163,20 +164,16 @@ export async function exportUsers(actor: Actor, ids?: string[]): Promise<string>
 
 async function sendInvitationEmail(user: { id: string; email: string; name: string }) {
   const token = await issueAccountToken(user.id, "invite");
-  await sendEmail({
-    to: user.email,
-    subject: "You're invited to Student 360",
-    text: `Hello ${user.name},\n\nAn account has been created for you on Student 360. Set your password here (valid for 72 hours):\n${accountLink("/reset-password", token)}\n`,
-  });
+  const url = accountLink("/reset-password", token);
+  logDevLink("Invitation", url);
+  return sendEmail({ to: user.email, ...invitationEmail({ name: user.name, url }) });
 }
 
 async function sendResetEmail(user: { id: string; email: string; name: string }) {
   const token = await issueAccountToken(user.id, "reset");
-  await sendEmail({
-    to: user.email,
-    subject: "Reset your Student 360 password",
-    text: `Hello ${user.name},\n\nAn administrator started a password reset for your account. Choose a new password here (valid for 1 hour):\n${accountLink("/reset-password", token)}\n`,
-  });
+  const url = accountLink("/reset-password", token);
+  logDevLink("Password reset", url);
+  return sendEmail({ to: user.email, ...passwordResetEmail({ name: user.name, url, byAdmin: true }) });
 }
 
 // ---------- writes ----------

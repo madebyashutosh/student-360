@@ -1,5 +1,15 @@
 /** Client-safe types for the Help Center (no server imports). */
 
+/** A screenshot slot. Omit `src` until an image exists; `alt` describes what the screenshot will show. */
+export interface ScreenshotSpec {
+  /** Short context label, e.g. the screen name. */
+  title?: string;
+  caption: string;
+  alt: string;
+  /** Path under `public/` (e.g. `/help/screenshots/add-user.png`) or an https URL. */
+  src?: string;
+}
+
 export type Block =
   | { type: "h2"; text: string }
   | { type: "p"; text: string }
@@ -7,6 +17,7 @@ export type Block =
   | { type: "steps"; items: string[] }
   | { type: "callout"; variant: "info" | "success" | "warning" | "destructive"; title?: string; text: string }
   | { type: "route"; route: string; label?: string }
+  | ({ type: "screenshot" } & ScreenshotSpec)
   | { type: "faq"; items: FaqItem[] }
   | { type: "glossary"; items: GlossaryItem[] }
   | { type: "troubleshooting"; items: { problem: string; fix: string }[] };
@@ -53,6 +64,7 @@ export interface Workflow {
   moduleKey?: string;
   steps?: string[];
   planned?: string;
+  screenshot?: ScreenshotSpec;
 }
 
 export interface RoleGuideContent {
@@ -72,7 +84,7 @@ export interface ModuleGuideContent {
   sensitive?: boolean;
   rules: string[];
   /** Real, step-by-step usage. Only for modules that have pages. */
-  usage?: { title: string; steps: string[] }[];
+  usage?: { title: string; steps: string[]; screenshot?: ScreenshotSpec }[];
   errors: { problem: string; fix: string }[];
   /** Article ids, e.g. "role:ADMINISTRATOR" or "static:faq". */
   related: string[];

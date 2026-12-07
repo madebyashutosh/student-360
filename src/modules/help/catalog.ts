@@ -35,6 +35,17 @@ export const CATEGORIES: CategoryMeta[] = [
   { id: "glossary", title: "Glossary", description: "Platform terms, in plain language.", icon: "BookText", href: "/help/glossary" },
 ];
 
+/** Breadcrumb trail for an article; skips a category crumb that would repeat the article title. */
+export function articleBreadcrumbs(article: HelpArticle): { label: string; href?: string }[] {
+  const category = CATEGORIES.find((c) => c.id === article.category);
+  const repeated = category?.title.toLowerCase() === article.title.toLowerCase();
+  return [
+    { label: "Help", href: "/help" },
+    ...(category && !repeated ? [{ label: category.title, href: category.href }] : []),
+    { label: article.title },
+  ];
+}
+
 export const roleSlug = (role: Role) => role.toLowerCase().replace(/_/g, "-");
 export const roleFromSlug = (slug: string): Role | undefined => ROLES.find((r) => roleSlug(r) === slug);
 

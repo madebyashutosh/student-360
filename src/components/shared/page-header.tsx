@@ -29,7 +29,7 @@ export function PageHeader({
         <Breadcrumb>
           <BreadcrumbList>
             {breadcrumbs.map((c, i) => (
-              <Fragment key={c.label}>
+              <Fragment key={`${i}-${c.label}`}>
                 {i > 0 && <BreadcrumbSeparator />}
                 <BreadcrumbItem>
                   {c.href && i < breadcrumbs.length - 1 ? (

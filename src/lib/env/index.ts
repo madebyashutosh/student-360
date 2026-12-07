@@ -13,6 +13,12 @@ const serverSchema = z.object({
   STORAGE_SECRET_KEY: z.string().min(1),
   // Browser-reachable endpoint used only for signed URLs, when it differs from STORAGE_ENDPOINT.
   STORAGE_PUBLIC_ENDPOINT: z.string().url().optional(),
+  // Transactional email (Resend). All optional: when unset, development logs a notice and production reports failure.
+  RESEND_API_KEY: z.string().optional(),
+  RESEND_FROM_EMAIL: z.string().email("RESEND_FROM_EMAIL must be a valid email address").optional().or(z.literal("")),
+  RESEND_FROM_NAME: z.string().optional(),
+  // Development only: print action links (which contain tokens) to the server log instead of emailing.
+  EMAIL_LOG_LINKS: z.enum(["true", "false"]).optional(),
 });
 
 export type Env = z.infer<typeof serverSchema>;

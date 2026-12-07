@@ -67,7 +67,7 @@ Never edit applied migrations. Never run migrations against Supabase from a dev 
 
 ## Environment variables
 
-Defined and validated in `src/lib/env/index.ts`; documented with local and production values in `.env.example`: `DATABASE_URL`, `DIRECT_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL`, `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, optional `STORAGE_PUBLIC_ENDPOINT`, optional `SEED_ADMIN_EMAIL`/`SEED_ADMIN_PASSWORD`. Compose-only: `POSTGRES_*`, `MINIO_*`, `APP_PORT`.
+Defined and validated in `src/lib/env/index.ts`; documented with local and production values in `.env.example`: `DATABASE_URL`, `DIRECT_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL`, `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, optional `STORAGE_PUBLIC_ENDPOINT`, optional `SEED_ADMIN_EMAIL`/`SEED_ADMIN_PASSWORD`, optional `RESEND_API_KEY`/`RESEND_FROM_EMAIL`/`RESEND_FROM_NAME`/`EMAIL_LOG_LINKS` (see Email below). Compose-only: `POSTGRES_*`, `MINIO_*`, `APP_PORT`.
 
 ## Tests
 
@@ -104,4 +104,15 @@ npm run test:e2e                  # starts/reuses `npm run dev` on :3000
 
 ## Demo accounts and email links
 
-Set `SEED_ADMIN_*` for the administrator. For one demo user per role set `SEED_DEMO_USERS=true` and `SEED_DEMO_PASSWORD`, then `npm run db:seed` (`student|faculty|mentor|exam|events|placement|hod@example.edu`). Invitation and password-reset links are printed to the server console in development (no SMTP yet).
+Set `SEED_ADMIN_*` for the administrator. For one demo user per role set `SEED_DEMO_USERS=true` and `SEED_DEMO_PASSWORD`, then `npm run db:seed` (`student|faculty|mentor|exam|events|placement|hod@example.edu`).
+
+## Email (Resend)
+
+Invitation and password-reset emails are sent through [Resend](https://resend.com) (`src/lib/email`, HTML + plain-text templates in `src/lib/email/templates.ts`).
+
+1. Create a Resend account and an API key (Dashboard → API Keys; sending access is enough).
+2. **Verify a sending domain** (Dashboard → Domains): add the DNS records Resend shows (SPF/DKIM) and wait until it is verified. Until then Resend only accepts its test sender `onboarding@resend.dev` and delivers to your own account address; an unverified `RESEND_FROM_EMAIL` is rejected by the provider. Check your account's current limits in the Resend dashboard.
+3. Set `RESEND_API_KEY`, `RESEND_FROM_EMAIL` (an address on the verified domain) and `RESEND_FROM_NAME` in `.env` (Vercel project settings in production). These are server-only.
+4. Test: sign in as an administrator, open **Users**, and invite a user (or use *Resend invitation* / *Send password reset*), or use *Forgot password* on `/login` with an active account's address. Check the recipient inbox and the Resend dashboard's Emails log.
+
+Behaviour: password-reset emails are sent in the background so the response never depends on delivery or on whether the account exists. Provider errors are logged by name and status only; message bodies, links and tokens are never logged. With no configuration, development logs a notice and skips sending; production logs an error and reports the email as not delivered. For local work without Resend, set `EMAIL_LOG_LINKS=true` to print invitation/reset links in the server console (ignored in production).

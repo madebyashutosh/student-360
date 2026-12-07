@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db/prisma";
 import { paginationSchema } from "@/lib/validation/common";
 import type { Actor } from "@/lib/permissions/types";
 import { authorizeModule } from "@/modules/access/service";
-import { AUDIT_ACTIONS, type AuditEntryView } from "./shared";
+import { AUDIT_ACTIONS, pageWindow, type AuditEntryView, type PageWindow } from "./shared";
 
 export const auditQuerySchema = paginationSchema.extend({
   q: z.string().trim().max(100).optional(),
@@ -11,6 +11,7 @@ export const auditQuerySchema = paginationSchema.extend({
   targetType: z.enum(["USER", "MODULE", "ROLE"]).optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
+  order: z.enum(["desc", "asc"]).default("desc"),
 });
 
 export type AuditQuery = z.infer<typeof auditQuerySchema>;
@@ -28,11 +29,15 @@ const select = {
   createdAt: true,
 } as const;
 
-/** Read-only, administrator-only history. */
+/**
+ * Read-only, administrator-only history, paginated in the database. Ordering is
+ * (createdAt, id) so entries sharing a timestamp never repeat or vanish across pages.
+ * A page beyond the end is clamped to the last page; `paging` carries the effective numbers.
+ */
 export async function listAuditLogs(
   actor: Actor,
   query: AuditQuery,
-): Promise<{ items: AuditEntryView[]; total: number }> {
+): Promise<{ items: AuditEntryView[]; total: number; paging: PageWindow }> {
   await authorizeModule(actor, "audit-logs", "VIEW");
   const where = {
     ...(query.action ? { action: query.action } : {}),
@@ -48,17 +53,18 @@ export async function listAuditLogs(
         }
       : {}),
   };
-  const [items, total] = await Promise.all([
-    prisma.auditLog.findMany({
-      where,
-      select,
-      orderBy: { createdAt: "desc" },
-      skip: (query.page - 1) * query.pageSize,
-      take: query.pageSize,
-    }),
-    prisma.auditLog.count({ where }),
-  ]);
-  return { items, total };
+  const total = await prisma.auditLog.count({ where });
+  const paging = pageWindow(total, query.page, query.pageSize);
+  const items = total
+    ? await prisma.auditLog.findMany({
+        where,
+        select,
+        orderBy: [{ createdAt: query.order }, { id: query.order }],
+        skip: (paging.page - 1) * query.pageSize,
+        take: query.pageSize,
+      })
+    : [];
+  return { items, total, paging };
 }
 
 /** Latest entries, optionally split between sign-ins and administrative changes. */
@@ -72,7 +78,7 @@ export async function listRecentAudit(
   return prisma.auditLog.findMany({
     where: { action: kind === "activity" ? { in: logins } : { notIn: logins } },
     select,
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: limit,
   });
 }

@@ -48,3 +48,27 @@ export interface AuditEntryView {
   changes: unknown;
   createdAt: Date;
 }
+
+export interface PageWindow {
+  page: number;
+  pageCount: number;
+  /** 1-based index of the first / last record on this page (0 when empty). */
+  first: number;
+  last: number;
+  hasPrevious: boolean;
+  hasNext: boolean;
+}
+
+/** Clamps a requested page into range and derives the numbers shown by pagination controls. */
+export function pageWindow(total: number, requestedPage: number, pageSize: number): PageWindow {
+  const pageCount = Math.max(Math.ceil(total / pageSize), 1);
+  const page = Math.min(Math.max(Math.trunc(requestedPage) || 1, 1), pageCount);
+  return {
+    page,
+    pageCount,
+    first: total === 0 ? 0 : (page - 1) * pageSize + 1,
+    last: Math.min(page * pageSize, total),
+    hasPrevious: page > 1,
+    hasNext: page < pageCount,
+  };
+}

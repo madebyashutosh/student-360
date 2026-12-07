@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { MODULE_DEFINITIONS } from "@/modules/access/registry";
 import { ROLES } from "@/modules/access/shared";
+import { buildAbsoluteUrl } from "@/lib/absolute-url";
 import {
   MODULE_GUIDES,
   ROLE_GUIDES,
+  ALL_ARTICLES,
+  articleBreadcrumbs,
   buildSearchIndex,
   roleFromSlug,
   roleSlug,
@@ -22,6 +25,15 @@ describe("help catalog", () => {
   it("has a guide for every role and module in the registries", () => {
     for (const role of ROLES) expect(ROLE_GUIDES[role]).toBeDefined();
     for (const m of MODULE_DEFINITIONS) expect(MODULE_GUIDES[m.key]).toBeDefined();
+  });
+
+  it("never repeats a breadcrumb label (duplicate React keys crashed the glossary page)", () => {
+    for (const article of visibleArticles(admin)) {
+      const labels = articleBreadcrumbs(article).map((c) => c.label);
+      expect(new Set(labels).size, article.id).toBe(labels.length);
+    }
+    const glossary = visibleArticles(admin).find((a) => a.id === "static:glossary");
+    expect(glossary && articleBreadcrumbs(glossary).map((c) => c.label)).toEqual(["Help", "Glossary"]);
   });
 
   it("round-trips role slugs", () => {
@@ -53,5 +65,14 @@ describe("help catalog", () => {
 
   it("reads record scope from the role grants", () => {
     expect(scopesFor(["ADMINISTRATOR"], "dashboard")).toBeDefined();
+  });
+});
+
+describe("shareable links", () => {
+  it("every article builds a clean absolute URL", () => {
+    for (const article of ALL_ARTICLES) {
+      const url = buildAbsoluteUrl("https://app.example.edu/", article.href);
+      expect(url).toBe(`https://app.example.edu${article.href}`);
+    }
   });
 });

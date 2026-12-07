@@ -7,7 +7,8 @@ import { ACTION_LABELS, ACTIONS, LEVEL_LABELS, ROLE_META, type ModuleAction } fr
 import type { ModuleLiveInfo, RoleAccessTable } from "@/modules/help";
 import type { ModuleGuideContent, RoleGuideContent } from "@/modules/help/types";
 import { Callout, FaqList, H2, Steps, TroubleshootingList } from "./blocks";
-import { CopyRoute } from "./copy-route";
+import { HelpLink } from "./copy-link";
+import { Screenshot } from "./screenshot";
 import { ActionChips } from "./permission-ui";
 
 const MODULE_NOT_BUILT = "This module is registered but does not have pages yet.";
@@ -28,7 +29,10 @@ function WorkflowList({ workflows }: { workflows: RoleGuideContent["workflows"] 
               {w.moduleKey && !built && <StatusBadge status="info">Not yet available</StatusBadge>}
             </div>
             {w.steps && built ? (
-              <Steps items={w.steps} />
+              <>
+                <Steps items={w.steps} />
+                {w.screenshot && <Screenshot {...w.screenshot} />}
+              </>
             ) : (
               <p className="text-sm text-muted-foreground">
                 {MODULE_NOT_BUILT} {w.planned ?? "Step-by-step instructions will be added when it is released."}
@@ -163,7 +167,7 @@ export function ModuleGuideView({
       <p className="text-sm leading-relaxed">{content.summary}</p>
       {def && (
         <div className="flex flex-wrap items-center gap-2">
-          <CopyRoute route={def.route} label="Route" href={access.implemented ? def.route : undefined} />
+          {access.implemented && <HelpLink path={def.route} label={def.name} prefix="Open" />}
           <Badge variant="outline">{moduleKey}</Badge>
         </div>
       )}
@@ -214,6 +218,7 @@ export function ModuleGuideView({
               <section key={u.title} className="space-y-3 rounded-lg border bg-card p-4">
                 <h3 className="text-sm font-semibold">{u.title}</h3>
                 <Steps items={u.steps} />
+                {u.screenshot && <Screenshot {...u.screenshot} />}
               </section>
             ))}
           </div>

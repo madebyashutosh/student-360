@@ -36,6 +36,7 @@ export const ROLE_GUIDES: Record<Role, RoleGuideContent> = {
           "Set the department / school, batch, division, institutional ID, phone and account status where they apply.",
           "Save. No password is set: the user receives a link to choose one, valid for 72 hours.",
         ],
+        screenshot: { title: "Add user", caption: "The Add user drawer on the Users page.", alt: "The Add user drawer with name, email, role and department fields" },
       },
       {
         title: "Assign or change roles",
@@ -82,6 +83,7 @@ export const ROLE_GUIDES: Record<Role, RoleGuideContent> = {
           "Use Restore preset on a role's column to return it to the built-in defaults.",
           "Changes apply on the next request; there is no cache to refresh.",
         ],
+        screenshot: { title: "Permission matrix", caption: "Choosing an access level for a role in the permission matrix.", alt: "The permission matrix with access levels per module and role" },
       },
       {
         title: "Review audit logs",
@@ -91,6 +93,7 @@ export const ROLE_GUIDES: Record<Role, RoleGuideContent> = {
           "Search or filter by action, then read who changed what and when.",
           "Entries are read-only and never contain passwords or tokens.",
         ],
+        screenshot: { title: "Audit logs", caption: "Searching and paging through the audit trail.", alt: "The audit logs table with search, action filter and pagination" },
       },
     ],
     faqs: [

@@ -117,8 +117,9 @@ export function LoginForm({
             <Button
               type="button"
               variant="ghost"
-              size="icon"
-              className="absolute top-0 right-0 size-9"
+              size="icon-sm"
+              // Inset inside the 32px input so hover/focus states stay within its border box.
+              className="absolute top-0.5 right-0.5 size-7"
               onClick={() => setShow((v) => !v)}
               aria-label={show ? "Hide password" : "Show password"}
               aria-pressed={show}

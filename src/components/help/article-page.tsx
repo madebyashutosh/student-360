@@ -1,12 +1,9 @@
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import Link from "next/link";
+import { ArticleToc, type TocItem } from "@/components/help/article-toc";
+import { CopyLinkButton } from "@/components/help/copy-link";
 import { PageHeader } from "@/components/shared/page-header";
-import { CATEGORIES, findArticle, neighbours, visibleArticles, type HelpArticle, type Viewer } from "@/modules/help";
-
-export interface TocItem {
-  id: string;
-  text: string;
-}
+import { articleBreadcrumbs, findArticle, neighbours, visibleArticles, type HelpArticle, type Viewer } from "@/modules/help";
 
 /** Shared frame for every documentation article: header, content, table of contents, related and prev / next. */
 export function ArticlePage({
@@ -26,7 +23,6 @@ export function ArticlePage({
   title?: string;
   description?: string;
 }) {
-  const category = CATEGORIES.find((c) => c.id === article.category);
   const visible = new Set(visibleArticles(viewer).map((a) => a.id));
   const relatedArticles = related.filter((id) => visible.has(id) && id !== article.id).flatMap((id) => findArticle(id) ?? []);
   const { prev, next } = neighbours(article.id, viewer);
@@ -36,11 +32,8 @@ export function ArticlePage({
       <PageHeader
         title={title ?? article.title}
         description={description ?? article.description}
-        breadcrumbs={[
-          { label: "Help", href: "/help" },
-          ...(category ? [{ label: category.title, href: category.href }] : []),
-          { label: article.title },
-        ]}
+        breadcrumbs={articleBreadcrumbs(article)}
+        actions={<CopyLinkButton path={article.href} label={article.title} text="Copy link" size="xs" />}
       />
       <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_12rem]">
         <article className="min-w-0 space-y-6">
@@ -87,22 +80,7 @@ export function ArticlePage({
             </nav>
           )}
         </article>
-        {toc.length > 1 && (
-          <aside className="hidden xl:block">
-            <nav aria-label="On this page" className="sticky top-16 space-y-1.5 text-sm">
-              <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">On this page</p>
-              <ul className="space-y-1 border-l">
-                {toc.map((t) => (
-                  <li key={t.id}>
-                    <a href={`#${t.id}`} className="-ml-px block border-l border-transparent pl-3 text-muted-foreground hover:border-foreground hover:text-foreground">
-                      {t.text}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          </aside>
-        )}
+        <ArticleToc items={toc} />
       </div>
     </div>
   );

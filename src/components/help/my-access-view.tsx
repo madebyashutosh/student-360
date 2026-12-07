@@ -8,7 +8,7 @@ import { ACTION_LABELS, ACTIONS } from "@/modules/access/shared";
 import type { AccessRow, MyAccess } from "@/modules/help";
 import { STATUS_BADGE, STATUS_LABELS } from "@/modules/users/shared";
 import type { AccountStatus } from "@/modules/users/shared";
-import { CopyRoute } from "./copy-route";
+import { CopyLinkButton } from "./copy-link";
 import { ActionCell, PermissionLegend, cellState } from "./permission-ui";
 
 function ModuleName({ row }: { row: AccessRow }) {
@@ -16,15 +16,17 @@ function ModuleName({ row }: { row: AccessRow }) {
     <div className="space-y-0.5">
       <div className="flex flex-wrap items-center gap-1.5">
         {row.implemented && row.granted.includes("VIEW") ? (
-          <Link href={row.route} className="font-medium hover:underline">
-            {row.name}
-          </Link>
+          <>
+            <Link href={row.route} className="font-medium hover:underline">
+              {row.name}
+            </Link>
+            <CopyLinkButton path={row.route} label={row.name} />
+          </>
         ) : (
           <span className="font-medium">{row.name}</span>
         )}
         {!row.implemented && <StatusBadge status="info">Not yet available</StatusBadge>}
       </div>
-      <CopyRoute route={row.route} />
     </div>
   );
 }

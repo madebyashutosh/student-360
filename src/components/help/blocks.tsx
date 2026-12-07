@@ -3,7 +3,8 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { faqAnchor, glossaryAnchor, headingId } from "@/modules/help/catalog";
 import type { Block } from "@/modules/help/types";
-import { CopyRoute } from "./copy-route";
+import { CopyLinkButton, HelpLink } from "./copy-link";
+import { Screenshot } from "./screenshot";
 
 const CALLOUT_ICON = { info: Info, success: CircleCheck, warning: AlertTriangle, destructive: OctagonAlert } as const;
 
@@ -50,7 +51,14 @@ export function FaqList({ items, anchors = false }: { items: { q: string; a: str
       {items.map((item, i) => (
         <AccordionItem key={item.q} value={item.q} id={anchors ? faqAnchor(i) : undefined} className="scroll-mt-20">
           <AccordionTrigger>{item.q}</AccordionTrigger>
-          <AccordionContent>{item.a}</AccordionContent>
+          <AccordionContent>
+            {item.a}
+            {anchors && (
+              <span className="mt-2 flex">
+                <CopyLinkButton path={`/help/faq#${faqAnchor(i)}`} label={item.q} text="Copy link" size="xs" />
+              </span>
+            )}
+          </AccordionContent>
         </AccordionItem>
       ))}
     </Accordion>
@@ -70,12 +78,20 @@ export function TroubleshootingList({ items }: { items: { problem: string; fix: 
   );
 }
 
-export function GlossaryList({ items }: { items: { term: string; definition: string }[] }) {
+export function GlossaryList({ items, shareable = false }: { items: { term?: string; definition?: string }[]; shareable?: boolean }) {
+  // Skip malformed entries so one bad item cannot take the page down.
+  const valid = items.filter((g): g is { term: string; definition: string } => !!g?.term?.trim() && !!g?.definition?.trim());
+  if (valid.length === 0) {
+    return <p className="rounded-lg border px-4 py-6 text-sm text-muted-foreground">No glossary terms are available.</p>;
+  }
   return (
     <dl className="divide-y rounded-lg border">
-      {items.map((g) => (
-        <div key={g.term} id={glossaryAnchor(g.term)} className="scroll-mt-20 space-y-1 px-4 py-3">
-          <dt className="text-sm font-semibold">{g.term}</dt>
+      {valid.map((g, i) => (
+        <div key={`${i}-${g.term}`} id={glossaryAnchor(g.term)} className="scroll-mt-20 space-y-1 px-4 py-3">
+          <dt className="flex items-center gap-1 text-sm font-semibold">
+            {g.term}
+            {shareable && <CopyLinkButton path={`/help/glossary#${glossaryAnchor(g.term)}`} label={g.term} />}
+          </dt>
           <dd className="text-sm text-muted-foreground">{g.definition}</dd>
         </div>
       ))}
@@ -123,9 +139,11 @@ export function BlockRenderer({ blocks }: { blocks: Block[] }) {
           case "route":
             return (
               <div key={i}>
-                <CopyRoute route={block.route} label={block.label} href={block.route} />
+                <HelpLink path={block.route} label={block.label ?? block.route} />
               </div>
             );
+          case "screenshot":
+            return <Screenshot key={i} {...block} />;
           case "faq":
             return <FaqList key={i} items={block.items} />;
           case "glossary":

@@ -4,7 +4,8 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/db/prisma";
-import { accountLink, sendEmail } from "@/lib/email";
+import { accountLink, deliverInBackground, logDevLink, sendEmail } from "@/lib/email";
+import { passwordResetEmail } from "@/lib/email/templates";
 import { recordAudit } from "@/modules/audit/record";
 
 export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
@@ -31,11 +32,11 @@ function createAuth() {
           select: { status: true },
         });
         if (profile?.status !== "ACTIVE" && profile?.status !== "INVITED") return;
-        await sendEmail({
-          to: user.email,
-          subject: "Reset your Student 360 password",
-          text: `Use this link to choose a new password (valid for 1 hour):\n${accountLink("/reset-password", token)}\n\nIf you did not request this, you can ignore this email.`,
-        });
+        const url = accountLink("/reset-password", token);
+        logDevLink("Password reset", url);
+        deliverInBackground(
+          sendEmail({ to: user.email, ...passwordResetEmail({ name: user.name, url }) }),
+        );
       },
       onPasswordReset: async ({ user }) => {
         const profile = await prisma.userProfile.findUnique({ where: { userId: user.id } });

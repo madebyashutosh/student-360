@@ -15,6 +15,7 @@ import {
   setModuleState,
   setRolePermission,
 } from "@/modules/access";
+import { auditQuerySchema, listAuditLogs } from "@/modules/audit";
 import { getModuleLiveInfo, getRoleAccessTable, getRoleComparison } from "@/modules/help";
 import { createUser, listUsers, performBulkAction, performUserAction, updateUser } from "@/modules/users";
 
@@ -211,6 +212,60 @@ describe.skipIf(!configured)("access management (database)", () => {
 
     it("requires VIEW on a module to read its live info", async () => {
       await expect(getModuleLiveInfo(faculty.actor, "audit-logs")).rejects.toBeInstanceOf(AppError);
+    });
+  });
+
+  describe("audit log pagination", () => {
+    const sameInstant = new Date("2031-01-01T00:00:00Z");
+    const query = (o: Record<string, unknown>) => auditQuerySchema.parse({ q: `${tag}.page`, pageSize: 10, ...o });
+
+    beforeAll(async () => {
+      // 25 entries sharing one timestamp: ordering must still be stable across pages.
+      await prisma.auditLog.createMany({
+        data: Array.from({ length: 25 }, (_, n) => ({
+          actorLabel: `${tag}.page`,
+          action: n % 2 ? "USER_UPDATED" : "USER_CREATED",
+          targetType: "USER",
+          summary: `entry ${n}`,
+          createdAt: sameInstant,
+        })),
+      });
+    });
+
+    it("pages without duplicating or skipping records and reports boundaries", async () => {
+      const seen: string[] = [];
+      for (const page of [1, 2, 3]) {
+        const r = await listAuditLogs(admin.actor, query({ page }));
+        expect(r.total).toBe(25);
+        expect(r.paging).toMatchObject({ page, pageCount: 3, hasPrevious: page > 1, hasNext: page < 3 });
+        seen.push(...r.items.map((e) => e.id));
+      }
+      expect(seen).toHaveLength(25);
+      expect(new Set(seen).size).toBe(25);
+      const last = await listAuditLogs(admin.actor, query({ page: 3 }));
+      expect(last.items).toHaveLength(5);
+      expect(last.paging).toMatchObject({ first: 21, last: 25 });
+    });
+
+    it("clamps an out-of-range page to the last page", async () => {
+      const r = await listAuditLogs(admin.actor, query({ page: 99 }));
+      expect(r.paging.page).toBe(3);
+      expect(r.items).toHaveLength(5);
+    });
+
+    it("applies filters before pagination and supports ascending order", async () => {
+      const filtered = await listAuditLogs(admin.actor, query({ action: "USER_UPDATED" }));
+      expect(filtered.total).toBe(12);
+      expect(filtered.paging.pageCount).toBe(2);
+      const desc = await listAuditLogs(admin.actor, query({ page: 1 }));
+      const asc = await listAuditLogs(admin.actor, query({ page: 1, order: "asc" }));
+      expect(asc.items.map((e) => e.id)).not.toEqual(desc.items.map((e) => e.id));
+      const none = await listAuditLogs(admin.actor, query({ q: `${tag}-no-match` }));
+      expect(none).toMatchObject({ total: 0, items: [], paging: { page: 1, pageCount: 1, hasNext: false } });
+    });
+
+    it("stays restricted to authorized actors", async () => {
+      await expect(listAuditLogs(faculty.actor, query({}))).rejects.toBeInstanceOf(AppError);
     });
   });
 });

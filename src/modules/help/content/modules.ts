@@ -106,8 +106,10 @@ export const MODULE_GUIDES: Record<string, ModuleGuideContent> = {
       "Every change is written to the audit log.",
     ],
     usage: [
-      { title: "Find a user", steps: ["Open Users.", "Search by name, email or institutional ID, or filter by role, department, status and creation date.", "Use View to show or hide columns and the pager to change page size.", "Select a name to open the user's page."] },
-      { title: "Add a user", steps: ["Select Add user.", "Fill in name, institutional email, roles and the optional fields, then save.", "The user receives a link to choose a password."] },
+      { title: "Find a user", steps: ["Open Users.", "Search by name, email or institutional ID, or filter by role, department, status and creation date.", "Use View to show or hide columns and the pager to change page size.", "Select a name to open the user's page."],
+        screenshot: { title: "Users table", caption: "Search, filters, column visibility and pagination above and below the users table.", alt: "The users table with its toolbar and pager" } },
+      { title: "Add a user", steps: ["Select Add user.", "Fill in name, institutional email, roles and the optional fields, then save.", "The user receives a link to choose a password."],
+        screenshot: { title: "Add user", caption: "The Add user drawer on the Users page.", alt: "The Add user drawer with name, email, role and department fields" } },
       { title: "Act on several users", steps: ["Tick the rows you want.", "Choose a bulk action: Activate, Deactivate, Assign role, Resend invitation or Export selected.", "Confirm sensitive actions. Rows that cannot be changed are reported with a reason."] },
       { title: "Export users", steps: ["Apply any filters, then select Export. The file reflects the current filters."] },
     ],
@@ -132,7 +134,8 @@ export const MODULE_GUIDES: Record<string, ModuleGuideContent> = {
       "There are no per-user permission overrides; assign roles instead.",
     ],
     usage: [
-      { title: "Change what a role can do", steps: ["Open Modules & Permissions, Permission matrix tab.", "In a module's row choose No access, View only, Create / edit or Full management for the role.", "Only actions that fit the module are offered."] },
+      { title: "Change what a role can do", steps: ["Open Modules & Permissions, Permission matrix tab.", "In a module's row choose No access, View only, Create / edit or Full management for the role.", "Only actions that fit the module are offered."],
+        screenshot: { title: "Permission matrix", caption: "Choosing an access level for a role in the permission matrix.", alt: "The permission matrix with access levels per module and role" } },
       { title: "Restore defaults", steps: ["Choose Restore preset on the role's column and confirm."] },
       { title: "Enable or disable a module", steps: ["Open the Module registry tab.", "Switch Enabled, and confirm when disabling."] },
       { title: "Compare roles", steps: ["Open Help & documentation, Roles & Permissions comparison for a read-only live matrix."] },
@@ -162,7 +165,8 @@ export const MODULE_GUIDES: Record<string, ModuleGuideContent> = {
       "Nobody can edit or delete entries.",
     ],
     usage: [
-      { title: "Review changes", steps: ["Open Audit Logs.", "Search the summary, actor or target, or filter by action.", "Page through older entries."] },
+      { title: "Review changes", steps: ["Open Audit Logs.", "Search the summary, actor or target, or filter by action.", "Page through older entries."],
+        screenshot: { title: "Audit logs", caption: "Searching and paging through the audit trail.", alt: "The audit logs table with search, action filter and pagination" } },
     ],
     errors: [FORBIDDEN],
     related: ["module:user-management", "module:module-management"],

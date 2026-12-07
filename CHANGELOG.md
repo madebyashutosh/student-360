@@ -9,3 +9,6 @@
 - Design system: AWS-inspired semantic tokens, Light/Dark/System themes (`next-themes`), shadcn components, app shell, restyled sign-in, `/design-system` preview page.
 - Access management: shared `/login`, forgot/reset password, role-based redirects, protected pages/APIs, `/admin/users` (TanStack Table v9), module registry + role permission matrix, admin overview, audit logs; migration `access_management`.
 - Help Center (`/help`): role guides, module guides, getting started, FAQ, glossary, permission-aware search, live "My access" and admin role/permission comparison read from the access registry; contextual help on `/access-denied`. No schema change.
+- Resend email integration (invitation + password reset; HTML/text templates, background reset delivery, no tokens in logs); env `RESEND_*`, `EMAIL_LOG_LINKS`.
+- Fixes: login eye-button sizing, tab-list scrollbar, glossary duplicate-key error (breadcrumbs). Audit logs: server-side pagination with stable ordering, sort and loading/error states.
+- Help Center: absolute copy/open links (`NEXT_PUBLIC_APP_URL`), scroll-spy table of contents, screenshot placeholders (`public/help/screenshots/`; set `src` + `alt` on a `screenshot` entry in `src/modules/help/content`).

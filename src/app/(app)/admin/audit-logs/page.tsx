@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import Link from "next/link";
 import { AuditFilters } from "@/components/admin/audit-filters";
 import { PageHeader } from "@/components/shared/page-header";
-import { Button } from "@/components/ui/button";
+import { AuditPagination } from "@/components/admin/audit-pagination";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDateTime } from "@/lib/utils";
 import { requireModulePage } from "@/modules/access";
@@ -20,16 +21,21 @@ export default async function AuditLogsPage({
   const raw = await searchParams;
   const parsed = auditQuerySchema.safeParse({ ...raw, pageSize: 25 });
   const query = parsed.success ? parsed.data : auditQuerySchema.parse({ pageSize: 25 });
-  const { items, total } = await listAuditLogs(actor, query);
-  const pages = Math.max(Math.ceil(total / query.pageSize), 1);
+  const { items, total, paging } = await listAuditLogs(actor, query);
 
-  const link = (page: number) => {
+  const href = (overrides: { page?: number; order?: "asc" | "desc" }) => {
     const p = new URLSearchParams();
     if (query.q) p.set("q", query.q);
     if (query.action) p.set("action", query.action);
-    p.set("page", String(page));
-    return `/admin/audit-logs?${p.toString()}`;
+    const order = overrides.order ?? query.order;
+    if (order !== "desc") p.set("order", order);
+    const page = overrides.page ?? paging.page;
+    if (page > 1) p.set("page", String(page));
+    const qs = p.toString();
+    return qs ? `/admin/audit-logs?${qs}` : "/admin/audit-logs";
   };
+  const nextOrder = query.order === "desc" ? "asc" : "desc";
+  const SortIcon = query.order === "desc" ? ArrowDown : ArrowUp;
 
   return (
     <>
@@ -43,7 +49,15 @@ export default async function AuditLogsPage({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Time</TableHead>
+              <TableHead aria-sort={query.order === "desc" ? "descending" : "ascending"}>
+                <Link
+                  href={href({ order: nextOrder, page: 1 })}
+                  className="inline-flex items-center gap-1 hover:underline"
+                  aria-label={`Time, sorted ${query.order === "desc" ? "newest" : "oldest"} first. Sort ${nextOrder === "desc" ? "newest" : "oldest"} first`}
+                >
+                  Time <SortIcon aria-hidden className="size-3" />
+                </Link>
+              </TableHead>
               <TableHead>Action</TableHead>
               <TableHead>Actor</TableHead>
               <TableHead>Target</TableHead>
@@ -73,19 +87,12 @@ export default async function AuditLogsPage({
           </TableBody>
         </Table>
       </div>
-      <div className="flex items-center justify-between text-sm">
-        <span className="text-muted-foreground">
-          {total} entr{total === 1 ? "y" : "ies"} · page {query.page} of {pages}
-        </span>
-        <div className="flex gap-2">
-          <Button asChild variant="outline" size="sm" disabled={query.page <= 1}>
-            <Link href={link(Math.max(query.page - 1, 1))} aria-disabled={query.page <= 1}>Previous</Link>
-          </Button>
-          <Button asChild variant="outline" size="sm" disabled={query.page >= pages}>
-            <Link href={link(Math.min(query.page + 1, pages))} aria-disabled={query.page >= pages}>Next</Link>
-          </Button>
-        </div>
-      </div>
+      <AuditPagination
+        total={total}
+        paging={paging}
+        previousHref={href({ page: paging.page - 1 })}
+        nextHref={href({ page: paging.page + 1 })}
+      />
     </>
   );
 }
