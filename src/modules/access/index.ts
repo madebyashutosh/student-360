@@ -4,6 +4,7 @@ export {
   canAccessPath,
   describeRoleAccess,
   ensureRegistry,
+  getEffectiveAccess,
   getNavigation,
   getPermissionMatrix,
   listModules,
@@ -12,7 +13,8 @@ export {
   setModuleState,
   setRolePermission,
 } from "./service";
-export type { ModuleView, PermissionMatrix, RoleAccessRow, RoleSummary } from "./service";
+export type { EffectiveModuleAccess, ModuleView, PermissionMatrix, RoleAccessRow, RoleSummary } from "./service";
 export * from "./schemas";
 export * from "./shared";
-export { requireModulePage, requirePageActor, requireRoleDashboard } from "./guards";
+export { denyAccess, requireModulePage, requirePageActor, requireRoleDashboard } from "./guards";
+export { moduleKeyForPath } from "./registry";

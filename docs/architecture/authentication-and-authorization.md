@@ -39,3 +39,12 @@ Authenticate first, then authorize in the service for every protected operation.
 - **Safeguards:** no self-deactivation, last active administrator protected, only administrators manage administrator accounts.
 - **Audit:** every administrative change writes `AuditLog` via `recordAudit`; secrets are stripped by `stripSecrets`.
 - **Demo data:** `SEED_DEMO_USERS=true` with `SEED_DEMO_PASSWORD` in `npm run db:seed` creates one user per role.
+
+## Help Center (`/help`)
+
+`src/modules/help` adds documentation without a second permission engine or registry.
+
+- **Live data:** `getEffectiveAccess` / `getPermissionMatrix` / `describeRoleAccess` (module + `RolePermission`, disabled modules shown as unavailable), `ROLE_META`, `MODULE_DEFINITIONS` (names, routes, `implemented`) and `ROLE_GRANTS` (record scope, mapped per module in `help/scope.ts`).
+- **Written content:** `src/modules/help/content/*.ts`, keyed by role and module key. Add or edit prose there; only document features that exist and mark the rest "Not yet available" (driven by `implemented`). A unit test fails if a role or module lacks a guide.
+- **Visibility:** every article has a rule (`all`, own `role` or `module-management` VIEW, or VIEW on a `module`), applied on the server to navigation, the search index and each page. `/help/roles-permissions` needs `module-management` VIEW and the service re-authorizes.
+- **Access denied:** `/access-denied?from=<path>` names only the module and links to help; it never reveals which roles hold a permission.

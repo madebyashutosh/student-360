@@ -1,0 +1,132 @@
+import { MODULE_DEFINITIONS } from "@/modules/access/registry";
+import { CATEGORY_LABELS, ROLES, ROLE_META, type Role } from "@/modules/access/shared";
+import { FAQS, GLOSSARY } from "./content/static";
+import type { CategoryMeta, HelpCategory, SearchEntry } from "./types";
+
+/** Who may see an article. Evaluated on the server for navigation, search and every page. */
+export type VisibilityRule =
+  | { kind: "all" }
+  | { kind: "role"; role: Role }
+  | { kind: "module"; moduleKey: string };
+
+export interface HelpArticle {
+  id: string;
+  href: string;
+  title: string;
+  description: string;
+  category: HelpCategory;
+  keywords: string[];
+  rule: VisibilityRule;
+}
+
+/** The viewer's live access: roles plus the enabled modules whose VIEW permission they hold. */
+export interface Viewer {
+  roles: readonly Role[];
+  viewableModules: ReadonlySet<string>;
+}
+
+export const CATEGORIES: CategoryMeta[] = [
+  { id: "getting-started", title: "Getting Started", description: "Sign in, find your way around and learn what is available.", icon: "Rocket", href: "/help/getting-started" },
+  { id: "role-guides", title: "Role-Based Guides", description: "Responsibilities and workflows for each role.", icon: "UserCog", href: "/help/roles" },
+  { id: "module-docs", title: "Module Documentation", description: "What each module does and the rules behind it.", icon: "LayoutGrid", href: "/help/modules" },
+  { id: "roles-permissions", title: "Roles & Permissions", description: "How access is decided, and what you hold right now.", icon: "ShieldCheck", href: "/help/how-access-works" },
+  { id: "account-security", title: "Account & Security", description: "Passwords, sessions and account status.", icon: "KeyRound", href: "/help/account-security" },
+  { id: "faq", title: "FAQs & Troubleshooting", description: "Quick answers to common questions.", icon: "CircleHelp", href: "/help/faq" },
+  { id: "glossary", title: "Glossary", description: "Platform terms, in plain language.", icon: "BookText", href: "/help/glossary" },
+];
+
+export const roleSlug = (role: Role) => role.toLowerCase().replace(/_/g, "-");
+export const roleFromSlug = (slug: string): Role | undefined => ROLES.find((r) => roleSlug(r) === slug);
+
+export const STATIC_SLUGS = ["getting-started", "how-access-works", "account-security", "faq", "glossary"] as const;
+export type StaticSlug = (typeof STATIC_SLUGS)[number];
+
+const ALL: VisibilityRule = { kind: "all" };
+
+const STATIC_ARTICLES: HelpArticle[] = [
+  { id: "static:getting-started", href: "/help/getting-started", title: "Getting started", description: "Sign in, find your way around and see what is available today.", category: "getting-started", keywords: ["login", "sign in", "first time", "invitation", "welcome", "navigation"], rule: ALL },
+  { id: "static:how-access-works", href: "/help/how-access-works", title: "How access works", description: "Accounts, module permissions, disabled modules and data scope explained.", category: "roles-permissions", keywords: ["permissions", "roles", "scope", "rbac", "denied", "restricted"], rule: ALL },
+  { id: "page:my-access", href: "/help/my-access", title: "My access", description: "Your role, account status and what you can do in each module.", category: "roles-permissions", keywords: ["effective permissions", "my role", "my permissions", "restricted modules"], rule: ALL },
+  { id: "page:roles-permissions", href: "/help/roles-permissions", title: "Roles & permissions comparison", description: "Live matrix of what every role can do in every module.", category: "roles-permissions", keywords: ["matrix", "compare roles", "permission matrix", "administration"], rule: { kind: "module", moduleKey: "module-management" } },
+  { id: "static:account-security", href: "/help/account-security", title: "Account & security", description: "Passwords, sessions, account status and staying safe.", category: "account-security", keywords: ["password", "reset", "session", "deactivated", "suspended", "sign out"], rule: ALL },
+  { id: "static:faq", href: "/help/faq", title: "FAQs & troubleshooting", description: "Answers to the questions people ask most.", category: "faq", keywords: ["questions", "help", "problem", "troubleshooting"], rule: ALL },
+  { id: "static:glossary", href: "/help/glossary", title: "Glossary", description: "Meanings of the terms used across Student 360.", category: "glossary", keywords: ["terms", "definitions", "vocabulary"], rule: ALL },
+];
+
+const ROLE_ARTICLES: HelpArticle[] = ROLES.map((role) => ({
+  id: `role:${role}`,
+  href: `/help/roles/${roleSlug(role)}`,
+  title: `${ROLE_META[role].label} guide`,
+  description: ROLE_META[role].description,
+  category: "role-guides",
+  keywords: [ROLE_META[role].label, role.replace(/_/g, " ").toLowerCase(), "role", "guide", "workflow"],
+  rule: { kind: "role", role },
+}));
+
+const MODULE_ARTICLES: HelpArticle[] = MODULE_DEFINITIONS.map((m) => ({
+  id: `module:${m.key}`,
+  href: `/help/modules/${m.key}`,
+  title: m.name,
+  description: m.description,
+  category: "module-docs",
+  keywords: [m.name, CATEGORY_LABELS[m.category], m.route, "module"],
+  rule: { kind: "module", moduleKey: m.key },
+}));
+
+const CATEGORY_INDEX = new Map(CATEGORIES.map((c, i) => [c.id, i]));
+
+/** Every article in reading order (prev / next follows this order). */
+export const ALL_ARTICLES: HelpArticle[] = [...STATIC_ARTICLES, ...ROLE_ARTICLES, ...MODULE_ARTICLES].sort(
+  (a, b) => (CATEGORY_INDEX.get(a.category) ?? 0) - (CATEGORY_INDEX.get(b.category) ?? 0),
+);
+
+export function isVisible(rule: VisibilityRule, viewer: Viewer): boolean {
+  switch (rule.kind) {
+    case "all":
+      return true;
+    case "role":
+      // Your own role's guide, or any guide if you administer access.
+      return viewer.roles.includes(rule.role) || viewer.viewableModules.has("module-management");
+    case "module":
+      return viewer.viewableModules.has(rule.moduleKey);
+  }
+}
+
+export function visibleArticles(viewer: Viewer): HelpArticle[] {
+  return ALL_ARTICLES.filter((a) => isVisible(a.rule, viewer));
+}
+
+export function findArticle(id: string): HelpArticle | undefined {
+  return ALL_ARTICLES.find((a) => a.id === id);
+}
+
+export function neighbours(articleId: string, viewer: Viewer) {
+  const list = visibleArticles(viewer);
+  const i = list.findIndex((a) => a.id === articleId);
+  return { prev: i > 0 ? list[i - 1] : undefined, next: i >= 0 ? list[i + 1] : undefined };
+}
+
+const slugify = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+export const faqAnchor = (index: number) => `faq-${index + 1}`;
+export const glossaryAnchor = (term: string) => `term-${slugify(term)}`;
+export const headingId = slugify;
+
+/** Search index built only from what the viewer may see; nothing else reaches the browser. */
+export function buildSearchIndex(viewer: Viewer): SearchEntry[] {
+  const categoryTitle = new Map(CATEGORIES.map((c) => [c.id, c.title]));
+  const entries: SearchEntry[] = visibleArticles(viewer).map((a) => ({
+    id: a.id,
+    title: a.title,
+    description: a.description,
+    href: a.href,
+    group: categoryTitle.get(a.category) ?? "Help",
+    keywords: a.keywords,
+  }));
+  FAQS.forEach((f, i) =>
+    entries.push({ id: `faq:${i}`, title: f.q, description: f.a, href: `/help/faq#${faqAnchor(i)}`, group: "FAQs", keywords: [f.a] }),
+  );
+  GLOSSARY.forEach((g) =>
+    entries.push({ id: `term:${g.term}`, title: g.term, description: g.definition, href: `/help/glossary#${glossaryAnchor(g.term)}`, group: "Glossary", keywords: [g.definition] }),
+  );
+  return entries;
+}

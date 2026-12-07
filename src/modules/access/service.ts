@@ -352,3 +352,58 @@ export async function describeRoleAccess(roles: readonly Role[]): Promise<RoleAc
       : [];
   });
 }
+
+export interface EffectiveModuleAccess {
+  key: string;
+  name: string;
+  description: string;
+  route: string;
+  category: ModuleCategory;
+  enabled: boolean;
+  implemented: boolean;
+  /** Actions the module offers at all. */
+  available: ModuleAction[];
+  /** Actions the actor holds. Always empty while the module is disabled. */
+  granted: ModuleAction[];
+}
+
+/**
+ * The actor's own effective access to every registered module, including disabled ones
+ * (reported as such, never as accessible). Uses the same rules as `authorizeModule`.
+ */
+export async function getEffectiveAccess(actor: Actor): Promise<EffectiveModuleAccess[]> {
+  await ensureRegistry();
+  const rows = await prisma.appModule.findMany({
+    orderBy: { sortOrder: "asc" },
+    select: {
+      key: true,
+      name: true,
+      description: true,
+      route: true,
+      category: true,
+      enabled: true,
+      actions: true,
+      permissions: { where: { role: { in: actor.roles } }, select: { action: true } },
+    },
+  });
+  return rows
+    .map((m) => {
+      const held = isAdministrator(actor) ? m.actions : m.permissions.map((p) => p.action);
+      return {
+        key: m.key,
+        name: m.name,
+        description: m.description,
+        route: m.route,
+        category: m.category,
+        enabled: m.enabled,
+        implemented: MODULE_BY_KEY.get(m.key)?.implemented ?? false,
+        available: m.actions,
+        granted: m.enabled ? ACTIONS.filter((a) => held.includes(a) && m.actions.includes(a)) : [],
+      };
+    })
+    .sort(
+      (a, b) =>
+        CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category) ||
+        (MODULE_BY_KEY.get(a.key)?.sortOrder ?? 0) - (MODULE_BY_KEY.get(b.key)?.sortOrder ?? 0),
+    );
+}

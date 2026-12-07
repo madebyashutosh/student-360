@@ -22,9 +22,15 @@ export async function requirePageActor(): Promise<Actor> {
   redirect(loginUrl(requestHeaders.get("x-pathname"), hadCookie ? "expired" : undefined));
 }
 
+/** Sends the user to the explanatory page, remembering which path they attempted. */
+export async function denyAccess(): Promise<never> {
+  const attempted = (await headers()).get("x-pathname");
+  redirect(attempted ? `/access-denied?from=${encodeURIComponent(attempted)}` : "/access-denied");
+}
+
 export async function requireModulePage(moduleKey: string, action: ModuleAction = "VIEW"): Promise<Actor> {
   const actor = await requirePageActor();
-  if (!(await canAccessModule(actor, moduleKey, action))) redirect("/access-denied");
+  if (!(await canAccessModule(actor, moduleKey, action))) return denyAccess();
   return actor;
 }
 
@@ -32,7 +38,7 @@ export async function requireModulePage(moduleKey: string, action: ModuleAction 
 export async function requireRoleDashboard(role: Role): Promise<Actor> {
   const actor = await requirePageActor();
   if (!actor.roles.includes(role) || !(await canAccessModule(actor, "dashboard", "VIEW"))) {
-    redirect("/access-denied");
+    return denyAccess();
   }
   return actor;
 }

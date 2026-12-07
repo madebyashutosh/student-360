@@ -1,0 +1,79 @@
+/** Client-safe types for the Help Center (no server imports). */
+
+export type Block =
+  | { type: "h2"; text: string }
+  | { type: "p"; text: string }
+  | { type: "list"; items: string[] }
+  | { type: "steps"; items: string[] }
+  | { type: "callout"; variant: "info" | "success" | "warning" | "destructive"; title?: string; text: string }
+  | { type: "route"; route: string; label?: string }
+  | { type: "faq"; items: FaqItem[] }
+  | { type: "glossary"; items: GlossaryItem[] }
+  | { type: "troubleshooting"; items: { problem: string; fix: string }[] };
+
+export interface FaqItem {
+  q: string;
+  a: string;
+}
+
+export interface GlossaryItem {
+  term: string;
+  definition: string;
+}
+
+export type HelpCategory =
+  | "getting-started"
+  | "role-guides"
+  | "module-docs"
+  | "roles-permissions"
+  | "account-security"
+  | "faq"
+  | "glossary";
+
+export interface CategoryMeta {
+  id: HelpCategory;
+  title: string;
+  description: string;
+  icon: string;
+  href: string;
+}
+
+export interface SearchEntry {
+  id: string;
+  title: string;
+  description: string;
+  href: string;
+  group: string;
+  keywords: string[];
+}
+
+/** A workflow in a role guide. Modules without pages yet describe intent only, never steps. */
+export interface Workflow {
+  title: string;
+  moduleKey?: string;
+  steps?: string[];
+  planned?: string;
+}
+
+export interface RoleGuideContent {
+  overview: string;
+  responsibilities: string[];
+  /** Notes on scope and restricted data beyond what the live permission tables show. */
+  restrictions: string[];
+  workflows: Workflow[];
+  faqs: FaqItem[];
+  troubleshooting: { problem: string; fix: string }[];
+}
+
+export interface ModuleGuideContent {
+  summary: string;
+  audience: string;
+  /** Sensitive modules get a reminder that access is audited and scoped. */
+  sensitive?: boolean;
+  rules: string[];
+  /** Real, step-by-step usage. Only for modules that have pages. */
+  usage?: { title: string; steps: string[] }[];
+  errors: { problem: string; fix: string }[];
+  /** Article ids, e.g. "role:ADMINISTRATOR" or "static:faq". */
+  related: string[];
+}

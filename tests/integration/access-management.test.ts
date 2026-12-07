@@ -10,10 +10,12 @@ import {
   canAccessModule,
   canAccessPath,
   ensureRegistry,
+  getEffectiveAccess,
   getNavigation,
   setModuleState,
   setRolePermission,
 } from "@/modules/access";
+import { getModuleLiveInfo, getRoleAccessTable, getRoleComparison } from "@/modules/help";
 import { createUser, listUsers, performBulkAction, performUserAction, updateUser } from "@/modules/users";
 
 // Runs against the local database (`npm run infra:up` + `npm run db:migrate`). Every row it
@@ -187,5 +189,28 @@ describe.skipIf(!configured)("access management (database)", () => {
     const token = await issueAccountToken(faculty.user.id, "reset");
     expect(await isAccountTokenValid(token)).toBe(true);
     expect(await isAccountTokenValid("not-a-real-token")).toBe(false);
+  });
+
+  describe("help center data", () => {
+    it("lists a disabled module with no granted actions", async () => {
+      await setModuleState(admin.actor, "attendance", { enabled: false });
+      try {
+        const row = (await getEffectiveAccess(admin.actor)).find((m) => m.key === "attendance");
+        expect(row).toMatchObject({ enabled: false, granted: [] });
+      } finally {
+        await setModuleState(admin.actor, "attendance", { enabled: true });
+      }
+    });
+
+    it("restricts the role comparison and other roles' access tables", async () => {
+      await expect(getRoleComparison(faculty.actor)).rejects.toBeInstanceOf(AppError);
+      await expect(getRoleAccessTable(faculty.actor, "ADMINISTRATOR")).rejects.toBeInstanceOf(AppError);
+      await expect(getRoleAccessTable(faculty.actor, "FACULTY")).resolves.toBeDefined();
+      await expect(getRoleComparison(admin.actor)).resolves.toBeDefined();
+    });
+
+    it("requires VIEW on a module to read its live info", async () => {
+      await expect(getModuleLiveInfo(faculty.actor, "audit-logs")).rejects.toBeInstanceOf(AppError);
+    });
   });
 });

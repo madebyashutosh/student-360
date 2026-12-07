@@ -11,6 +11,11 @@ test("protected pages redirect anonymous users to login and keep the target", as
   await expect(page).toHaveURL(/\/login\?callbackUrl=%2Fstudents%2F123$/);
 });
 
+test("help center requires sign-in", async ({ page }) => {
+  await page.goto("/help/my-access");
+  await expect(page).toHaveURL(/\/login\?callbackUrl=%2Fhelp%2Fmy-access$/);
+});
+
 test("protected APIs reject anonymous requests", async ({ request }) => {
   const res = await request.get("/api/v1/admin/users");
   expect(res.status()).toBe(401);

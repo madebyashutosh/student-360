@@ -1,6 +1,6 @@
 "use client";
 
-import { Palette } from "lucide-react";
+import { CircleHelp, Palette } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ModuleIcon } from "@/components/shared/module-icon";
@@ -70,6 +70,14 @@ export function AppSidebar({ nav }: { nav: NavModule[] }) {
           <SidebarGroupLabel>Reference</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild tooltip="Help & documentation" isActive={pathname === "/help" || pathname.startsWith("/help/")}>
+                  <Link href="/help">
+                    <CircleHelp />
+                    <span>Help &amp; documentation</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton asChild tooltip="Design system" isActive={pathname === "/design-system"}>
                   <Link href="/design-system">

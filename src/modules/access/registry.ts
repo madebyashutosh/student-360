@@ -255,3 +255,14 @@ export function presetFor(role: Role, moduleKey: string): ModuleAction[] {
 export const EXTRA_ROUTES: { moduleKey: string; key: string; name: string; icon: string; route: string }[] = [
   { moduleKey: "module-management", key: "roles", name: "Roles", icon: "KeyRound", route: "/admin/roles" },
 ];
+
+/** Module that owns `pathname` (longest route match), or undefined for unregistered paths. */
+export function moduleKeyForPath(pathname: string): string | undefined {
+  const candidates = [
+    ...MODULE_DEFINITIONS.map((m) => ({ key: m.key, route: m.route })),
+    ...EXTRA_ROUTES.map((e) => ({ key: e.moduleKey, route: e.route })),
+  ]
+    .filter((r) => pathname === r.route || pathname.startsWith(`${r.route}/`))
+    .sort((a, b) => b.route.length - a.route.length);
+  return candidates[0]?.key;
+}
