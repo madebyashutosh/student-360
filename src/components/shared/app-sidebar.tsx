@@ -34,7 +34,7 @@ export function AppSidebar() {
     <Sidebar collapsible="icon">
       <SidebarHeader className="h-12 justify-center border-b">
         <Link href="/" className="flex items-center gap-2 px-2 font-semibold">
-          <span className="flex size-6 shrink-0 items-center justify-center rounded-sm bg-sidebar-primary text-xs text-sidebar-primary-foreground">
+          <span className="flex size-6 shrink-0 items-center justify-center rounded-sm bg-primary text-xs text-primary-foreground">
             S
           </span>
           <span className="truncate group-data-[collapsible=icon]:hidden">Student 360</span>

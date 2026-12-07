@@ -2,17 +2,21 @@ import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
+// Persistent inline banner: tinted surface, 3px semantic left strip.
 const alertVariants = cva(
-  "relative grid w-full grid-cols-[0_1fr] items-start gap-y-0.5 rounded-lg border px-4 py-3 text-sm has-[>svg]:grid-cols-[calc(var(--spacing)*4)_1fr] has-[>svg]:gap-x-3 [&>svg]:size-4 [&>svg]:translate-y-0.5 [&>svg]:text-current",
+  "relative grid w-full grid-cols-[0_1fr] items-start gap-y-0.5 rounded-md border border-l-[3px] px-3 py-2.5 text-sm has-[>svg]:grid-cols-[calc(var(--spacing)*4)_1fr] has-[>svg]:gap-x-2.5 [&>svg]:size-4 [&>svg]:translate-y-0.5 [&>svg]:text-current",
   {
     variants: {
       variant: {
         default: "bg-card text-card-foreground",
         destructive:
-          "bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 [&>svg]:text-current",
-        success: "border-success/50 bg-card text-success [&>svg]:text-current *:data-[slot=alert-description]:text-foreground",
-        warning: "border-warning/50 bg-card text-warning [&>svg]:text-current *:data-[slot=alert-description]:text-foreground",
-        info: "border-informational/50 bg-card text-informational [&>svg]:text-current *:data-[slot=alert-description]:text-foreground",
+          "border-destructive/40 border-l-destructive bg-[color-mix(in_oklab,var(--destructive)_12%,var(--card))] text-destructive *:data-[slot=alert-description]:text-foreground",
+        success:
+          "border-success/40 border-l-success bg-[color-mix(in_oklab,var(--success)_12%,var(--card))] text-success *:data-[slot=alert-description]:text-foreground",
+        warning:
+          "border-warning/40 border-l-warning bg-[color-mix(in_oklab,var(--warning)_12%,var(--card))] text-warning *:data-[slot=alert-description]:text-foreground",
+        info:
+          "border-informational/40 border-l-informational bg-[color-mix(in_oklab,var(--informational)_12%,var(--card))] text-informational *:data-[slot=alert-description]:text-foreground",
       },
     },
     defaultVariants: {

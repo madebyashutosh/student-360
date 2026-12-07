@@ -1,10 +1,9 @@
 "use client";
 
-import { AlertCircle } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ThemeSwitcher } from "@/components/shared/theme-switcher";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { FormMessage } from "@/components/shared/form-message";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -64,12 +63,7 @@ export default function SignInPage() {
                 aria-invalid={error ? true : undefined}
               />
             </div>
-            {error && (
-              <Alert variant="destructive">
-                <AlertCircle />
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            )}
+            <FormMessage>{error}</FormMessage>
             <Button type="submit" disabled={pending}>
               {pending ? "Signing in…" : "Sign in"}
             </Button>

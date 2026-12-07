@@ -7,7 +7,9 @@ import {
   Info,
   Inbox,
   Loader2,
-  ArrowUp,
+  ArrowUpDown,
+  Copy,
+  X,
   RefreshCw,
   Search,
   TriangleAlert,
@@ -16,6 +18,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { DatePicker } from "@/components/shared/date-picker";
 import { EmptyState } from "@/components/shared/empty-state";
+import { FormMessage } from "@/components/shared/form-message";
 import { StatusBadge, type Status } from "@/components/shared/status-badge";
 import { ThemeToggleGroup, useMounted } from "@/components/shared/theme-switcher";
 import { useTheme } from "next-themes";
@@ -32,7 +35,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -155,6 +158,7 @@ export function DesignSystemPreview() {
   const resolvedTheme = mounted ? rawResolved : undefined;
   const [date, setDate] = useState<Date | undefined>();
   const [loading, setLoading] = useState(false);
+  const [banner, setBanner] = useState(true);
   const [query, setQuery] = useState("");
   const [email, setEmail] = useState("not-an-email");
 
@@ -177,7 +181,7 @@ export function DesignSystemPreview() {
 
       <Section id="typography" title="Typography">
         <div className="space-y-2">
-          <h1 className="text-2xl font-semibold tracking-tight">Page title</h1>
+          <h1 className="text-xl font-semibold">Page title</h1>
           <h2 className="text-lg font-semibold">Section heading</h2>
           <h3 className="text-sm font-semibold">Subheading</h3>
           <p className="text-sm">Body text for primary content and descriptions.</p>
@@ -198,11 +202,11 @@ export function DesignSystemPreview() {
         </div>
       </Section>
 
-      <Section id="shape" title="Shape" description="Subtle rounding from one radius token: controls and badges 4px, cards/tables/menus 6px, dialogs 10px.">
+      <Section id="shape" title="Shape" description="Subtle rounding from one radius token: controls and badges 3px, cards/tables/menus 4px, dialogs 6px.">
         <div className="flex flex-wrap items-center gap-3 text-xs">
-          <div className="flex h-10 w-28 items-center justify-center rounded-md border bg-elevated">4px · controls</div>
-          <div className="flex h-10 w-28 items-center justify-center rounded-lg border bg-elevated">6px · cards</div>
-          <div className="flex h-10 w-28 items-center justify-center rounded-xl border bg-elevated">10px · dialogs</div>
+          <div className="flex h-10 w-28 items-center justify-center rounded-md border bg-elevated">3px · controls</div>
+          <div className="flex h-10 w-28 items-center justify-center rounded-lg border bg-elevated">4px · cards</div>
+          <div className="flex h-10 w-28 items-center justify-center rounded-xl border bg-elevated">6px · dialogs</div>
         </div>
       </Section>
 
@@ -246,7 +250,7 @@ export function DesignSystemPreview() {
           <div className="space-y-1.5">
             <Label htmlFor="ds-email">Email (validation)</Label>
             <Input id="ds-email" aria-invalid={!/^\S+@\S+\.\S+$/.test(email)} value={email} onChange={(e) => setEmail(e.target.value)} />
-            {!/^\S+@\S+\.\S+$/.test(email) && <p className="text-xs text-destructive">Enter a valid email address.</p>}
+            <FormMessage>{/^\S+@\S+\.\S+$/.test(email) ? null : "Enter a valid email address."}</FormMessage>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="ds-disabled">Disabled</Label>
@@ -321,6 +325,75 @@ export function DesignSystemPreview() {
         </Pagination>
       </Section>
 
+      <Section id="profile" title="Student profile (example)" description="Composition of the production components as a detail page: header, overview panels, tabs, banner.">
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className="text-xl font-semibold">Aarav Sharma</h2>
+              <StatusBadge status="success">Verified</StatusBadge>
+            </div>
+            <div className="flex items-center gap-2">
+              <Tooltip>
+                <TooltipTrigger asChild><Button variant="outline" size="icon" aria-label="Refresh profile"><RefreshCw /></Button></TooltipTrigger>
+                <TooltipContent>Refresh profile</TooltipContent>
+              </Tooltip>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild><Button variant="outline">Actions <ChevronDown /></Button></DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem>Request verification</DropdownMenuItem>
+                  <DropdownMenuItem>Export profile</DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem>Suspend</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <Button>Edit profile</Button>
+            </div>
+          </div>
+          <div className="grid gap-3 lg:grid-cols-2">
+            <Card>
+              <CardHeader><CardTitle>Student overview</CardTitle></CardHeader>
+              <CardContent>
+                <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-sm">
+                  <div><dt className="text-xs font-semibold text-muted-foreground">Student ID</dt><dd className="mt-0.5 flex items-center gap-1.5 font-mono text-xs">S360-0001 <Copy aria-hidden className="size-3.5 text-muted-foreground" /></dd></div>
+                  <div><dt className="text-xs font-semibold text-muted-foreground">Status</dt><dd className="mt-0.5"><StatusBadge status="success">Active</StatusBadge></dd></div>
+                  <div><dt className="text-xs font-semibold text-muted-foreground">Department</dt><dd className="mt-0.5">Computer Science</dd></div>
+                  <div><dt className="text-xs font-semibold text-muted-foreground">Batch</dt><dd className="mt-0.5">2024</dd></div>
+                </dl>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="grid-cols-[1fr_auto]"><CardTitle>Eligibility</CardTitle><CardAction><Button variant="outline" size="sm">Review</Button></CardAction></CardHeader>
+              <CardContent>
+                <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-sm">
+                  <div><dt className="text-xs font-semibold text-muted-foreground">Attendance</dt><dd className="mt-0.5 tabular-nums">92%</dd></div>
+                  <div><dt className="text-xs font-semibold text-muted-foreground">Placement</dt><dd className="mt-0.5"><StatusBadge status="pending">Pending</StatusBadge></dd></div>
+                  <div><dt className="text-xs font-semibold text-muted-foreground">Conduct</dt><dd className="mt-0.5"><StatusBadge status="neutral">No records</StatusBadge></dd></div>
+                  <div><dt className="text-xs font-semibold text-muted-foreground">Documents</dt><dd className="mt-0.5"><StatusBadge status="info">2 in review</StatusBadge></dd></div>
+                </dl>
+              </CardContent>
+            </Card>
+          </div>
+          <Tabs defaultValue="academics">
+            <TabsList>
+              <TabsTrigger value="overview">Overview</TabsTrigger>
+              <TabsTrigger value="academics">Academics</TabsTrigger>
+              <TabsTrigger value="attendance">Attendance</TabsTrigger>
+              <TabsTrigger value="events">Events</TabsTrigger>
+              <TabsTrigger value="audit">Audit</TabsTrigger>
+            </TabsList>
+            <TabsContent value="academics">
+              {banner && (
+                <Alert variant="info" className="pr-10">
+                  <Info /><AlertTitle>Marks import</AlertTitle>
+                  <AlertDescription>Semester 3 marks were imported on 12 Aug.</AlertDescription>
+                  <button type="button" aria-label="Dismiss" onClick={() => setBanner(false)} className="absolute top-2.5 right-2.5 rounded-sm p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"><X className="size-4" /></button>
+                </Alert>
+              )}
+            </TabsContent>
+          </Tabs>
+        </div>
+      </Section>
+
       <Section id="data" title="Data display" description="Sample data — illustrative only, not connected to the database.">
         <div className="rounded-lg border">
           <div className="flex flex-wrap items-center gap-2 border-b p-3">
@@ -352,7 +425,7 @@ export function DesignSystemPreview() {
               <TableRow>
                 <TableHead className="w-8"><Checkbox aria-label="Select all" /></TableHead>
                 <TableHead aria-sort="ascending">
-                  <button type="button" className="inline-flex items-center gap-1 hover:text-foreground">Student ID <ArrowUp className="size-3" /></button>
+                  <button type="button" className="inline-flex items-center gap-1 hover:text-foreground">Student ID <ArrowUpDown className="size-3" /></button>
                 </TableHead>
                 <TableHead>Name</TableHead>
                 <TableHead>Batch</TableHead>
@@ -367,7 +440,7 @@ export function DesignSystemPreview() {
                   <TableCell className="w-8"><Checkbox aria-label={`Select ${s.name}`} defaultChecked={i === 0} /></TableCell>
                   <TableCell className="font-mono text-xs">{s.id}</TableCell>
                   <TableCell>
-                    <span className="font-medium text-primary dark:text-ring">{s.name}</span>
+                    <span className="underline decoration-muted-foreground/60 underline-offset-2">{s.name}</span>
                   </TableCell>
                   <TableCell>{s.batch}</TableCell>
                   <TableCell>{s.dept}</TableCell>
@@ -408,8 +481,8 @@ export function DesignSystemPreview() {
               ] as [Status, string][]
             ).map(([st, label]) => (
               <div key={st} className="flex items-center justify-between gap-2 bg-card px-3 py-2">
+                <span className="text-xs text-muted-foreground">{st}</span>
                 <StatusBadge status={st}>{label}</StatusBadge>
-                <StatusBadge status={st} variant="label">{label}</StatusBadge>
               </div>
             ))}
           </dl>

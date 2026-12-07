@@ -9,43 +9,32 @@ import {
 import { cn } from "@/lib/utils";
 
 const STATUS = {
-  success: { icon: CircleCheckIcon, text: "text-success", label: "border-success/30 bg-success/10" },
-  warning: { icon: TriangleAlertIcon, text: "text-warning", label: "border-warning/35 bg-warning/10" },
-  pending: { icon: ClockIcon, text: "text-warning", label: "border-warning/35 bg-warning/10" },
-  error: { icon: CircleAlertIcon, text: "text-destructive", label: "border-destructive/30 bg-destructive/10" },
-  info: { icon: InfoIcon, text: "text-informational", label: "border-informational/30 bg-informational/10" },
-  neutral: { icon: MinusCircleIcon, text: "text-muted-foreground", label: "border-border bg-muted" },
+  success: { icon: CircleCheckIcon, style: "bg-success/15 text-success" }, // OK, Verified, Active
+  pending: { icon: ClockIcon, style: "bg-warning/15 text-warning" }, // Pending, In progress
+  warning: { icon: TriangleAlertIcon, style: "bg-warning/15 text-warning" }, // Warning, At risk
+  error: { icon: CircleAlertIcon, style: "bg-destructive/15 text-destructive" }, // Severe, Rejected
+  info: { icon: InfoIcon, style: "bg-informational/15 text-informational" }, // Info, In review
+  neutral: { icon: MinusCircleIcon, style: "bg-muted-foreground/15 text-muted-foreground" }, // Suspended, Inactive
 } as const;
 
 export type Status = keyof typeof STATUS;
 
 /**
- * The single status indicator for the whole app (icon + text, never colour alone).
- * `inline` (default) suits table cells and key-value lists; `label` is a tinted
- * chip for headers and emphasis.
+ * The single status indicator for the whole app: compact icon + short text on a
+ * tinted background. Identical in tables, profiles, dashboards and detail panels.
  */
-export function StatusBadge({
-  status,
-  variant = "inline",
-  children,
-}: {
-  status: Status;
-  variant?: "inline" | "label";
-  children: React.ReactNode;
-}) {
-  const s = STATUS[status];
-  const Icon = s.icon;
+export function StatusBadge({ status, children }: { status: Status; children: React.ReactNode }) {
+  const { icon: Icon, style } = STATUS[status];
   return (
     <span
       data-status={status}
       className={cn(
-        "inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap",
-        s.text,
-        variant === "label" && cn("rounded-md border px-1.5 py-0.5", s.label),
+        "inline-flex h-5 items-center gap-1 rounded-md px-1.5 text-xs leading-none font-semibold whitespace-nowrap",
+        style,
       )}
     >
       <Icon aria-hidden className="size-3.5 shrink-0" />
-      <span className={cn(status === "neutral" ? "text-foreground" : "text-foreground/90")}>{children}</span>
+      {children}
     </span>
   );
 }
