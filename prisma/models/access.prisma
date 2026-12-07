@@ -1,0 +1,56 @@
+// Application module registry and role-based module permissions.
+// Roles themselves are the `Role` enum (institutional-roles.prisma).
+
+enum ModuleCategory {
+  STUDENT_OPERATIONS
+  ACADEMIC_OPERATIONS
+  STUDENT_DEVELOPMENT
+  ADMINISTRATION
+  GOVERNANCE
+}
+
+enum ModuleAction {
+  VIEW
+  CREATE
+  EDIT
+  DELETE
+  EXPORT
+  APPROVE
+  MANAGE
+}
+
+model AppModule {
+  key         String           @id
+  name        String
+  description String
+  icon        String
+  route       String
+  category    ModuleCategory
+  /// Disabled modules are unreachable (pages and APIs) for everyone.
+  enabled     Boolean          @default(true)
+  /// Core modules cannot be disabled (they keep administrators able to recover).
+  isCore      Boolean          @default(false)
+  showInNav   Boolean          @default(true)
+  sortOrder   Int              @default(0)
+  /// Actions that are meaningful for this module.
+  actions     ModuleAction[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  permissions RolePermission[]
+
+  @@index([category, sortOrder])
+  @@map("app_module")
+}
+
+model RolePermission {
+  id        String       @id @default(uuid()) @db.Uuid
+  role      Role
+  moduleKey String
+  module    AppModule    @relation(fields: [moduleKey], references: [key], onDelete: Cascade)
+  action    ModuleAction
+  createdAt DateTime     @default(now())
+
+  @@unique([role, moduleKey, action])
+  @@index([moduleKey])
+  @@map("role_permission")
+}

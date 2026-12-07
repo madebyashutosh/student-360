@@ -1,0 +1,257 @@
+import { ACTIONS, type ModuleAction, type ModuleCategory, type Role } from "./shared";
+
+export interface ModuleDefinition {
+  key: string;
+  name: string;
+  /** Shorter label for the sidebar. */
+  navLabel?: string;
+  description: string;
+  /** Lucide icon name; resolved in the UI layer. */
+  icon: string;
+  route: string;
+  category: ModuleCategory;
+  sortOrder: number;
+  /** Core modules cannot be disabled. */
+  isCore?: boolean;
+  /** Only modules with real pages appear in navigation. */
+  implemented: boolean;
+  actions: ModuleAction[];
+}
+
+const V: ModuleAction[] = ["VIEW"];
+
+export const MODULE_DEFINITIONS: ModuleDefinition[] = [
+  {
+    key: "dashboard",
+    name: "Dashboard",
+    description: "Role-specific landing page with an overview of the user's workspace.",
+    icon: "LayoutDashboard",
+    route: "/dashboard",
+    category: "STUDENT_OPERATIONS",
+    sortOrder: 10,
+    isCore: true,
+    implemented: true,
+    actions: V,
+  },
+  {
+    key: "students",
+    name: "Student Management",
+    description: "Unified student profiles, enrolment and institutional identity.",
+    icon: "GraduationCap",
+    route: "/students",
+    category: "STUDENT_OPERATIONS",
+    sortOrder: 20,
+    implemented: false,
+    actions: ["VIEW", "CREATE", "EDIT", "DELETE", "EXPORT", "MANAGE"],
+  },
+  {
+    key: "academics",
+    name: "Academic Records",
+    description: "Marks, results and academic history.",
+    icon: "BookOpenCheck",
+    route: "/academics",
+    category: "ACADEMIC_OPERATIONS",
+    sortOrder: 30,
+    implemented: false,
+    actions: ["VIEW", "CREATE", "EDIT", "DELETE", "EXPORT", "APPROVE", "MANAGE"],
+  },
+  {
+    key: "attendance",
+    name: "Attendance",
+    description: "Attendance tracking and eligibility.",
+    icon: "CalendarCheck",
+    route: "/attendance",
+    category: "ACADEMIC_OPERATIONS",
+    sortOrder: 40,
+    implemented: false,
+    actions: ["VIEW", "CREATE", "EDIT", "EXPORT", "MANAGE"],
+  },
+  {
+    key: "mentoring",
+    name: "Mentoring",
+    description: "Mentor assignments, sessions and notes.",
+    icon: "Users",
+    route: "/mentoring",
+    category: "STUDENT_DEVELOPMENT",
+    sortOrder: 50,
+    implemented: false,
+    actions: ["VIEW", "CREATE", "EDIT", "MANAGE"],
+  },
+  {
+    key: "events",
+    name: "Events & Achievements",
+    description: "Events, participation and verified achievements.",
+    icon: "Trophy",
+    route: "/events",
+    category: "STUDENT_DEVELOPMENT",
+    sortOrder: 60,
+    implemented: false,
+    actions: ["VIEW", "CREATE", "EDIT", "DELETE", "APPROVE", "MANAGE"],
+  },
+  {
+    key: "placements",
+    name: "Placement Records",
+    description: "Basic placement and internship records.",
+    icon: "Briefcase",
+    route: "/placements",
+    category: "STUDENT_DEVELOPMENT",
+    sortOrder: 70,
+    implemented: false,
+    actions: ["VIEW", "CREATE", "EDIT", "DELETE", "EXPORT", "MANAGE"],
+  },
+  {
+    key: "recognition-conduct",
+    name: "Recognition & Conduct",
+    description: "Recognition and restricted conduct records.",
+    icon: "Award",
+    route: "/recognition",
+    category: "STUDENT_DEVELOPMENT",
+    sortOrder: 80,
+    implemented: false,
+    actions: ["VIEW", "CREATE", "EDIT", "APPROVE", "MANAGE"],
+  },
+  {
+    key: "reports",
+    name: "Reports & Analytics",
+    description: "Permission-aware reports and basic exports.",
+    icon: "BarChart3",
+    route: "/reports",
+    category: "STUDENT_DEVELOPMENT",
+    sortOrder: 90,
+    implemented: false,
+    actions: ["VIEW", "EXPORT", "MANAGE"],
+  },
+  {
+    key: "user-management",
+    name: "User Management",
+    navLabel: "Users",
+    description: "Create and manage user accounts, roles and account status.",
+    icon: "UserCog",
+    route: "/admin/users",
+    category: "ADMINISTRATION",
+    sortOrder: 100,
+    isCore: true,
+    implemented: true,
+    actions: ["VIEW", "CREATE", "EDIT", "EXPORT", "MANAGE"],
+  },
+  {
+    key: "module-management",
+    name: "Module & Permission Management",
+    navLabel: "Modules & Permissions",
+    description: "Enable modules and configure which roles can use them.",
+    icon: "ShieldCheck",
+    route: "/admin/modules",
+    category: "ADMINISTRATION",
+    sortOrder: 110,
+    isCore: true,
+    implemented: true,
+    actions: ["VIEW", "EDIT", "MANAGE"],
+  },
+  {
+    key: "settings",
+    name: "Institutional Settings",
+    description: "Institution-wide configuration.",
+    icon: "Settings",
+    route: "/admin/settings",
+    category: "ADMINISTRATION",
+    sortOrder: 120,
+    implemented: false,
+    actions: ["VIEW", "EDIT", "MANAGE"],
+  },
+  {
+    key: "audit-logs",
+    name: "Audit Logs",
+    description: "Read-only history of administrative changes.",
+    icon: "ScrollText",
+    route: "/admin/audit-logs",
+    category: "GOVERNANCE",
+    sortOrder: 130,
+    isCore: true,
+    implemented: true,
+    actions: ["VIEW", "EXPORT"],
+  },
+];
+
+export const MODULE_BY_KEY = new Map(MODULE_DEFINITIONS.map((m) => [m.key, m]));
+
+type Preset = Record<string, ModuleAction[]>;
+
+const FULL: ModuleAction[] = [...ACTIONS];
+const EDIT_LEVEL: ModuleAction[] = ["VIEW", "CREATE", "EDIT"];
+
+/**
+ * Starting permissions per role. Applied to new modules and via "Reset to preset";
+ * enforcement always reads the stored RolePermission rows, never this table.
+ * Data scope (own / assigned / department) is enforced separately by `can()`.
+ */
+export const ROLE_PRESETS: Record<Role, Preset> = {
+  ADMINISTRATOR: Object.fromEntries(MODULE_DEFINITIONS.map((m) => [m.key, m.actions])),
+  STUDENT: {
+    dashboard: V,
+    students: V,
+    academics: V,
+    attendance: V,
+    mentoring: V,
+    events: ["VIEW", "CREATE"],
+    placements: V,
+    "recognition-conduct": V,
+  },
+  FACULTY: {
+    dashboard: V,
+    students: V,
+    academics: V,
+    attendance: EDIT_LEVEL,
+    events: V,
+    "recognition-conduct": ["VIEW", "CREATE"],
+    reports: V,
+  },
+  MENTOR: {
+    dashboard: V,
+    students: V,
+    academics: V,
+    attendance: V,
+    mentoring: EDIT_LEVEL,
+    "recognition-conduct": ["VIEW", "CREATE"],
+  },
+  EXAMINATION_STAFF: {
+    dashboard: V,
+    students: V,
+    academics: FULL,
+    reports: V,
+  },
+  EVENTS_COORDINATOR: {
+    dashboard: V,
+    students: V,
+    events: FULL,
+    "recognition-conduct": ["VIEW", "CREATE", "APPROVE"],
+  },
+  PLACEMENT_STAFF: {
+    dashboard: V,
+    students: V,
+    placements: FULL,
+    reports: V,
+  },
+  HOD_DEAN: {
+    dashboard: V,
+    students: ["VIEW", "EXPORT"],
+    academics: V,
+    attendance: V,
+    mentoring: V,
+    events: ["VIEW", "APPROVE"],
+    placements: V,
+    "recognition-conduct": ["VIEW", "CREATE", "EDIT", "APPROVE"],
+    reports: ["VIEW", "EXPORT"],
+  },
+};
+
+/** Preset rows for one role, restricted to actions the module actually offers. */
+export function presetFor(role: Role, moduleKey: string): ModuleAction[] {
+  const def = MODULE_BY_KEY.get(moduleKey);
+  const wanted = ROLE_PRESETS[role][moduleKey] ?? [];
+  return def ? wanted.filter((a) => def.actions.includes(a)) : [];
+}
+
+/** Extra pages that belong to a module and share its permissions. */
+export const EXTRA_ROUTES: { moduleKey: string; key: string; name: string; icon: string; route: string }[] = [
+  { moduleKey: "module-management", key: "roles", name: "Roles", icon: "KeyRound", route: "/admin/roles" },
+];

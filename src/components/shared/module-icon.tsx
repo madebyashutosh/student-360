@@ -1,0 +1,45 @@
+import { createElement } from "react";
+import {
+  Award,
+  BarChart3,
+  BookOpenCheck,
+  Briefcase,
+  CalendarCheck,
+  GraduationCap,
+  KeyRound,
+  LayoutDashboard,
+  ScrollText,
+  Settings,
+  ShieldCheck,
+  Trophy,
+  UserCog,
+  Users,
+  Blocks,
+  type LucideIcon,
+} from "lucide-react";
+
+const ICONS: Record<string, LucideIcon> = {
+  Award,
+  BarChart3,
+  BookOpenCheck,
+  Briefcase,
+  CalendarCheck,
+  GraduationCap,
+  KeyRound,
+  LayoutDashboard,
+  ScrollText,
+  Settings,
+  ShieldCheck,
+  Trophy,
+  UserCog,
+  Users,
+};
+
+/** Module icons are stored by name in the registry; unknown names fall back to a neutral icon. */
+export function moduleIcon(name: string): LucideIcon {
+  return ICONS[name] ?? Blocks;
+}
+
+export function ModuleIcon({ name, className }: { name: string; className?: string }) {
+  return createElement(moduleIcon(name), { "aria-hidden": true, className });
+}

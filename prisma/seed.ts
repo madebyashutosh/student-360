@@ -1,6 +1,25 @@
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
+import type { Role } from "../src/generated/prisma/enums";
+import { syncModuleRegistry } from "../src/modules/access/sync";
+
+const DEPARTMENTS = [
+  { code: "CSE", name: "Computer Science & Engineering" },
+  { code: "ECE", name: "Electronics & Communication" },
+  { code: "MBA", name: "School of Management" },
+];
+
+// Clearly fake accounts, only created when SEED_DEMO_USERS=true (never in production).
+const DEMO_USERS: { name: string; email: string; role: Role; id?: string; dept?: string }[] = [
+  { name: "Demo Student", email: "student@example.edu", role: "STUDENT", id: "DEMO-STU-001", dept: "CSE" },
+  { name: "Demo Faculty", email: "faculty@example.edu", role: "FACULTY", dept: "CSE" },
+  { name: "Demo Mentor", email: "mentor@example.edu", role: "MENTOR", dept: "CSE" },
+  { name: "Demo Examination Staff", email: "exam@example.edu", role: "EXAMINATION_STAFF" },
+  { name: "Demo Events Coordinator", email: "events@example.edu", role: "EVENTS_COORDINATOR" },
+  { name: "Demo Placement Staff", email: "placement@example.edu", role: "PLACEMENT_STAFF" },
+  { name: "Demo HoD", email: "hod@example.edu", role: "HOD_DEAN", dept: "CSE" },
+];
 
 // Dev seed: idempotent. Creates one administrator via Better Auth's own API so
 // password hashing and account records match what Better Auth expects.
@@ -16,27 +35,53 @@ async function main() {
   });
 
   try {
-    let user = await prisma.user.findUnique({ where: { email } });
-    if (!user) {
-      const { betterAuth } = await import("better-auth");
-      const { prismaAdapter } = await import("better-auth/adapters/prisma");
-      const auth = betterAuth({
-        secret: process.env.BETTER_AUTH_SECRET,
-        baseURL: process.env.BETTER_AUTH_URL,
-        database: prismaAdapter(prisma, { provider: "postgresql" }),
-        emailAndPassword: { enabled: true },
-      });
-      await auth.api.signUpEmail({
-        body: { email, password, name: "Administrator" },
-      });
-      user = await prisma.user.findUniqueOrThrow({ where: { email } });
-    }
-    await prisma.userRole.upsert({
-      where: { userId_role: { userId: user.id, role: "ADMINISTRATOR" } },
-      create: { userId: user.id, role: "ADMINISTRATOR" },
-      update: {},
+    const { betterAuth } = await import("better-auth");
+    const { prismaAdapter } = await import("better-auth/adapters/prisma");
+    const auth = betterAuth({
+      secret: process.env.BETTER_AUTH_SECRET,
+      baseURL: process.env.BETTER_AUTH_URL,
+      database: prismaAdapter(prisma, { provider: "postgresql" }),
+      emailAndPassword: { enabled: true },
     });
-    console.log(`Seeded administrator ${email}`);
+
+    await syncModuleRegistry(prisma);
+    for (const d of DEPARTMENTS) {
+      await prisma.department.upsert({ where: { code: d.code }, create: d, update: { name: d.name } });
+    }
+
+    async function ensureUser(name: string, userEmail: string, pass: string, role: Role, extra: { id?: string; dept?: string } = {}) {
+      let user = await prisma.user.findUnique({ where: { email: userEmail } });
+      if (!user) {
+        await auth.api.signUpEmail({ body: { email: userEmail, password: pass, name } });
+        user = await prisma.user.findUniqueOrThrow({ where: { email: userEmail } });
+      }
+      const department = extra.dept ? await prisma.department.findUnique({ where: { code: extra.dept } }) : null;
+      await prisma.userRole.upsert({
+        where: { userId_role: { userId: user.id, role } },
+        create: { userId: user.id, role },
+        update: {},
+      });
+      await prisma.userProfile.upsert({
+        where: { userId: user.id },
+        create: {
+          userId: user.id,
+          status: "ACTIVE",
+          activatedAt: new Date(),
+          institutionalId: extra.id ?? null,
+          departmentId: department?.id ?? null,
+        },
+        update: { status: "ACTIVE" },
+      });
+      console.log(`Seeded ${role} ${userEmail}`);
+    }
+
+    await ensureUser("Administrator", email, password, "ADMINISTRATOR");
+
+    if (process.env.SEED_DEMO_USERS === "true") {
+      const demoPassword = process.env.SEED_DEMO_PASSWORD;
+      if (!demoPassword) throw new Error("Set SEED_DEMO_PASSWORD to seed demo users.");
+      for (const u of DEMO_USERS) await ensureUser(u.name, u.email, demoPassword, u.role, u);
+    }
   } finally {
     await prisma.$disconnect();
   }

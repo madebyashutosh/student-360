@@ -35,7 +35,7 @@ export function UserMenu({ user }: { user: { name?: string | null; email: string
         <DropdownMenuItem
           onSelect={async () => {
             await signOut();
-            router.push("/sign-in");
+            router.push("/login");
           }}
         >
           <LogOut /> Sign out

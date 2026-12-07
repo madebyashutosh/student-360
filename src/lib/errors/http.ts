@@ -50,3 +50,11 @@ export function parse<T>(schema: ZodType<T>, input: unknown): T {
   }
   return result.data;
 }
+
+export async function readJson(request: Request): Promise<unknown> {
+  try {
+    return await request.json();
+  } catch {
+    throw AppError.validation("Request body must be valid JSON");
+  }
+}

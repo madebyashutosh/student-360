@@ -29,3 +29,13 @@ Authenticate first, then authorize in the service for every protected operation.
 ## Required configuration
 
 `BETTER_AUTH_SECRET` (≥32 chars), `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL`; tables created via `npm run db:migrate`.
+
+## Access management (login, users, modules)
+
+- **Login:** `/login` (shared). Post-login, `/auth/continue` resolves the destination server-side: a sanitized `callbackUrl` (same-origin path only) if the actor may access it, else the role home from `ROLE_META` (`src/modules/access/shared.ts`). `src/proxy.ts` is only an optimistic cookie gate; pages call guards (`requirePageActor`, `requireModulePage`) and APIs call `authorizeModule`.
+- **Account state:** `UserProfile.status` (ACTIVE, INVITED, PENDING_ACTIVATION, SUSPENDED, DEACTIVATED). Better Auth session creation fails closed unless ACTIVE; `resolveActor()` re-reads status and roles on every request, and deactivation deletes sessions.
+- **Invitations / password reset:** single-use expiring tokens stored as Better Auth verification rows (`/reset-password?token=`). The forgot-password response never reveals whether an email exists. In development the link is printed to the server console; no mail transport is configured.
+- **Module permissions:** `AppModule` registry + `RolePermission` (role, module, action), read per request. Administrator grants are fixed; core modules cannot be disabled; a disabled module is denied for everyone. Module access is orthogonal to scope grants in `src/lib/permissions` (department, assigned student, self), which still apply.
+- **Safeguards:** no self-deactivation, last active administrator protected, only administrators manage administrator accounts.
+- **Audit:** every administrative change writes `AuditLog` via `recordAudit`; secrets are stripped by `stripSecrets`.
+- **Demo data:** `SEED_DEMO_USERS=true` with `SEED_DEMO_PASSWORD` in `npm run db:seed` creates one user per role.

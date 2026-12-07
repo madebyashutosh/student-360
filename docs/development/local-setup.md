@@ -101,3 +101,7 @@ npm run test:e2e                  # starts/reuses `npm run dev` on :3000
 - **Storage `AccessDenied`/`InvalidAccessKeyId`:** re-run `docker compose run --rm minio-init` so the app user matches `STORAGE_ACCESS_KEY`/`STORAGE_SECRET_KEY`.
 - **Changed `POSTGRES_PASSWORD` has no effect:** it is applied only on first volume init; use `npm run infra:reset` (deletes data) or alter the role manually.
 - **Signed URLs unreachable from the browser:** `STORAGE_ENDPOINT` must be browser-reachable, or set `STORAGE_PUBLIC_ENDPOINT`.
+
+## Demo accounts and email links
+
+Set `SEED_ADMIN_*` for the administrator. For one demo user per role set `SEED_DEMO_USERS=true` and `SEED_DEMO_PASSWORD`, then `npm run db:seed` (`student|faculty|mentor|exam|events|placement|hod@example.edu`). Invitation and password-reset links are printed to the server console in development (no SMTP yet).

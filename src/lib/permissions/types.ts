@@ -6,6 +6,9 @@ export type { Role };
 export interface Actor {
   userId: string;
   roles: Role[];
+  /** Display identity, used for audit snapshots. */
+  name?: string;
+  email?: string;
   /** Set when the actor is a student. */
   studentId?: string;
   departmentIds?: string[];

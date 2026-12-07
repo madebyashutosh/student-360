@@ -1,0 +1,58 @@
+import type { AccountStatus, Role } from "@/generated/prisma/enums";
+
+export type { AccountStatus, Role };
+
+export const ACCOUNT_STATUSES = [
+  "ACTIVE",
+  "INVITED",
+  "PENDING_ACTIVATION",
+  "SUSPENDED",
+  "DEACTIVATED",
+] as const satisfies readonly AccountStatus[];
+
+export const STATUS_LABELS: Record<AccountStatus, string> = {
+  ACTIVE: "Active",
+  INVITED: "Invited",
+  PENDING_ACTIVATION: "Pending activation",
+  SUSPENDED: "Suspended",
+  DEACTIVATED: "Deactivated",
+};
+
+/** Maps account status onto the shared StatusBadge variants. */
+export const STATUS_BADGE: Record<AccountStatus, "success" | "info" | "pending" | "warning" | "neutral"> = {
+  ACTIVE: "success",
+  INVITED: "info",
+  PENDING_ACTIVATION: "pending",
+  SUSPENDED: "warning",
+  DEACTIVATED: "neutral",
+};
+
+export interface UserRow {
+  id: string;
+  name: string;
+  email: string;
+  image: string | null;
+  institutionalId: string | null;
+  roles: Role[];
+  department: { id: string; name: string; code: string } | null;
+  batch: string | null;
+  division: string | null;
+  phone: string | null;
+  status: AccountStatus;
+  lastLoginAt: Date | null;
+  createdAt: Date;
+}
+
+export interface DepartmentOption {
+  id: string;
+  name: string;
+  code: string;
+}
+
+export type BulkAction = "activate" | "deactivate" | "assign_role" | "resend_invitation";
+export type UserAction = "activate" | "suspend" | "deactivate" | "reset_password" | "revoke_sessions" | "resend_invitation";
+
+export interface BulkResult {
+  succeeded: number;
+  failed: { id: string; label: string; reason: string }[];
+}

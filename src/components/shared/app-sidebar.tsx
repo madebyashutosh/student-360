@@ -1,8 +1,9 @@
 "use client";
 
-import { LayoutDashboard, Palette } from "lucide-react";
+import { Palette } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ModuleIcon } from "@/components/shared/module-icon";
 import {
   Sidebar,
   SidebarContent,
@@ -15,21 +16,22 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar";
+import { CATEGORY_LABELS, CATEGORY_ORDER, type NavModule } from "@/modules/access/shared";
 
-// Only list routes that exist. Add module links as modules ship.
-const NAV = [
-  {
-    label: "Overview",
-    items: [{ title: "Dashboard", href: "/dashboard", icon: LayoutDashboard }],
-  },
-  {
-    label: "Reference",
-    items: [{ title: "Design system", href: "/design-system", icon: Palette }],
-  },
-];
-
-export function AppSidebar() {
+/** Navigation arrives pre-filtered from the server (enabled + permitted); this only renders it. */
+export function AppSidebar({ nav }: { nav: NavModule[] }) {
   const pathname = usePathname();
+  const workspace = nav.filter((n) => n.key === "dashboard");
+  const groups = CATEGORY_ORDER.map((category) => ({
+    label: CATEGORY_LABELS[category],
+    items: nav.filter((n) => n.category === category && n.key !== "dashboard"),
+  })).filter((g) => g.items.length > 0);
+
+  const sections = [
+    ...(workspace.length ? [{ label: "Workspace", items: workspace }] : []),
+    ...groups,
+  ];
+
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader className="h-12 justify-center border-b">
@@ -41,21 +43,21 @@ export function AppSidebar() {
         </Link>
       </SidebarHeader>
       <SidebarContent>
-        {NAV.map((group) => (
-          <SidebarGroup key={group.label}>
-            <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+        {sections.map((section) => (
+          <SidebarGroup key={section.label}>
+            <SidebarGroupLabel>{section.label}</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {group.items.map((item) => (
-                  <SidebarMenuItem key={item.href}>
+                {section.items.map((item) => (
+                  <SidebarMenuItem key={item.key}>
                     <SidebarMenuButton
                       asChild
-                      tooltip={item.title}
-                      isActive={pathname === item.href}
+                      tooltip={item.name}
+                      isActive={pathname === item.route || pathname.startsWith(`${item.route}/`)}
                     >
-                      <Link href={item.href}>
-                        <item.icon />
-                        <span>{item.title}</span>
+                      <Link href={item.route}>
+                        <ModuleIcon name={item.icon} />
+                        <span>{item.name}</span>
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -64,6 +66,21 @@ export function AppSidebar() {
             </SidebarGroupContent>
           </SidebarGroup>
         ))}
+        <SidebarGroup>
+          <SidebarGroupLabel>Reference</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild tooltip="Design system" isActive={pathname === "/design-system"}>
+                  <Link href="/design-system">
+                    <Palette />
+                    <span>Design system</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
       </SidebarContent>
       <SidebarRail />
     </Sidebar>

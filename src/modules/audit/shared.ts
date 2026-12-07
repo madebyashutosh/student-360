@@ -1,0 +1,50 @@
+export const AUDIT_ACTIONS = [
+  "USER_CREATED",
+  "USER_UPDATED",
+  "USER_STATUS_CHANGED",
+  "USER_ROLES_CHANGED",
+  "USER_INVITATION_SENT",
+  "USER_PASSWORD_RESET_REQUESTED",
+  "USER_SESSIONS_REVOKED",
+  "USER_LOGIN",
+  "USER_PASSWORD_SET",
+  "MODULE_ENABLED",
+  "MODULE_DISABLED",
+  "MODULE_UPDATED",
+  "PERMISSION_CHANGED",
+  "ROLE_PRESET_RESET",
+] as const;
+
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
+  USER_CREATED: "User created",
+  USER_UPDATED: "User updated",
+  USER_STATUS_CHANGED: "Account status changed",
+  USER_ROLES_CHANGED: "Roles changed",
+  USER_INVITATION_SENT: "Invitation sent",
+  USER_PASSWORD_RESET_REQUESTED: "Password reset requested",
+  USER_SESSIONS_REVOKED: "Sessions revoked",
+  USER_LOGIN: "Signed in",
+  USER_PASSWORD_SET: "Password set",
+  MODULE_ENABLED: "Module enabled",
+  MODULE_DISABLED: "Module disabled",
+  MODULE_UPDATED: "Module updated",
+  PERMISSION_CHANGED: "Permissions changed",
+  ROLE_PRESET_RESET: "Role preset restored",
+};
+
+export type AuditTargetType = "USER" | "MODULE" | "ROLE";
+
+export interface AuditEntryView {
+  id: string;
+  action: string;
+  actorId: string | null;
+  actorLabel: string | null;
+  targetType: string;
+  targetId: string | null;
+  targetLabel: string | null;
+  summary: string;
+  changes: unknown;
+  createdAt: Date;
+}

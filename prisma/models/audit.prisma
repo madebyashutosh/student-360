@@ -1,0 +1,24 @@
+// Append-only administrative audit trail. Never store secrets (passwords, tokens) here.
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  /// Null for system events or when the actor account was removed.
+  actorId     String?
+  actor       User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  /// Snapshot so history stays readable after renames/removals.
+  actorLabel  String?
+  action      String
+  targetType  String
+  targetId    String?
+  targetLabel String?
+  summary     String
+  /// Non-secret before/after values.
+  changes     Json?
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([actorId])
+  @@index([targetType, targetId])
+  @@index([action])
+  @@map("audit_log")
+}
