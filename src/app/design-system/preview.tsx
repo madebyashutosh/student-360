@@ -9,7 +9,6 @@ import {
   Loader2,
   ArrowUpDown,
   Copy,
-  X,
   RefreshCw,
   Search,
   TriangleAlert,
@@ -22,7 +21,7 @@ import { FormMessage } from "@/components/shared/form-message";
 import { StatusBadge, type Status } from "@/components/shared/status-badge";
 import { ThemeToggleGroup, useMounted } from "@/components/shared/theme-switcher";
 import { useTheme } from "next-themes";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertClose, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -386,7 +385,7 @@ export function DesignSystemPreview() {
                 <Alert variant="info" className="pr-10">
                   <Info /><AlertTitle>Marks import</AlertTitle>
                   <AlertDescription>Semester 3 marks were imported on 12 Aug.</AlertDescription>
-                  <button type="button" aria-label="Dismiss" onClick={() => setBanner(false)} className="absolute top-2.5 right-2.5 rounded-sm p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"><X className="size-4" /></button>
+                  <AlertClose onClick={() => setBanner(false)} />
                 </Alert>
               )}
             </TabsContent>
@@ -499,10 +498,10 @@ export function DesignSystemPreview() {
 
       <Section id="feedback" title="Feedback and overlays">
         <div className="grid gap-2 md:grid-cols-2">
-          <Alert variant="info"><Info /><AlertTitle>Information</AlertTitle><AlertDescription>Marks import is scheduled for tonight.</AlertDescription></Alert>
-          <Alert variant="success"><CheckCircle2 /><AlertTitle>Success</AlertTitle><AlertDescription>Profile verified.</AlertDescription></Alert>
-          <Alert variant="warning"><TriangleAlert /><AlertTitle>Warning</AlertTitle><AlertDescription>Attendance is below the threshold.</AlertDescription></Alert>
-          <Alert variant="destructive"><AlertCircle /><AlertTitle>Error</AlertTitle><AlertDescription>Upload failed. Try again.</AlertDescription></Alert>
+          <Alert variant="info" className="pr-10"><Info /><AlertTitle>Information</AlertTitle><AlertDescription>Marks import is scheduled for tonight.</AlertDescription><AlertClose /></Alert>
+          <Alert variant="success" className="pr-10"><CheckCircle2 /><AlertTitle>Success</AlertTitle><AlertDescription>Profile verified.</AlertDescription><AlertClose /></Alert>
+          <Alert variant="warning" className="pr-10"><TriangleAlert /><AlertTitle>Warning</AlertTitle><AlertDescription>Attendance is below the threshold.</AlertDescription><AlertClose /></Alert>
+          <Alert variant="destructive" className="pr-10"><AlertCircle /><AlertTitle>Error</AlertTitle><AlertDescription>Upload failed. Try again.</AlertDescription><AlertClose /></Alert>
         </div>
         <div className="flex flex-wrap gap-2">
           <Tooltip>

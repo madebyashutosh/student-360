@@ -170,16 +170,20 @@
 
 /* Toast close button: inline top-right instead of Sonner's floating circle. */
 [data-sonner-toast] [data-close-button] {
-  top: 8px !important;
-  right: 8px !important;
+  top: 6px !important;
+  right: 6px !important;
   left: auto !important;
   transform: none !important;
-  width: 20px !important;
-  height: 20px !important;
+  width: 28px !important;
+  height: 28px !important;
   border: 0 !important;
   border-radius: var(--radius-sm) !important;
   background: transparent !important;
   color: var(--muted-foreground) !important;
+}
+[data-sonner-toast] [data-close-button] svg {
+  width: 18px !important;
+  height: 18px !important;
 }
 [data-sonner-toast] [data-close-button]:hover {
   background: var(--accent) !important;

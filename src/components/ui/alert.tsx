@@ -1,3 +1,4 @@
+import { XIcon } from "lucide-react"
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
@@ -69,4 +70,24 @@ function AlertDescription({
   )
 }
 
-export { Alert, AlertTitle, AlertDescription }
+function AlertClose({
+  className,
+  ...props
+}: React.ComponentProps<"button">) {
+  return (
+    <button
+      type="button"
+      aria-label="Dismiss"
+      data-slot="alert-close"
+      className={cn(
+        "absolute top-1.5 right-1.5 inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+        className
+      )}
+      {...props}
+    >
+      <XIcon className="size-[18px]" />
+    </button>
+  )
+}
+
+export { Alert, AlertTitle, AlertDescription, AlertClose }
