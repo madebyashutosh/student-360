@@ -7,6 +7,8 @@ import {
   Info,
   Inbox,
   Loader2,
+  ArrowUp,
+  RefreshCw,
   Search,
   TriangleAlert,
 } from "lucide-react";
@@ -29,8 +31,6 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -100,7 +100,7 @@ function Section({
     <section id={id} aria-labelledby={`${id}-h`} className="scroll-mt-16">
       <Card>
         <CardHeader>
-          <CardTitle id={`${id}-h`} className="text-base">
+          <CardTitle id={`${id}-h`}>
             {title}
           </CardTitle>
           {description && <CardDescription>{description}</CardDescription>}
@@ -114,7 +114,9 @@ function Section({
 const SWATCHES: { name: string; bg: string; fg: string }[] = [
   { name: "background", bg: "bg-background", fg: "text-foreground" },
   { name: "foreground", bg: "bg-foreground", fg: "text-background" },
+  { name: "header", bg: "bg-header", fg: "text-foreground" },
   { name: "card", bg: "bg-card", fg: "text-card-foreground" },
+  { name: "elevated", bg: "bg-elevated", fg: "text-foreground" },
   { name: "primary", bg: "bg-primary", fg: "text-primary-foreground" },
   { name: "secondary", bg: "bg-secondary", fg: "text-secondary-foreground" },
   { name: "muted", bg: "bg-muted", fg: "text-muted-foreground" },
@@ -193,6 +195,14 @@ export function DesignSystemPreview() {
               {s.name}
             </div>
           ))}
+        </div>
+      </Section>
+
+      <Section id="shape" title="Shape" description="Subtle rounding from one radius token: controls and badges 4px, cards/tables/menus 6px, dialogs 10px.">
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <div className="flex h-10 w-28 items-center justify-center rounded-md border bg-elevated">4px · controls</div>
+          <div className="flex h-10 w-28 items-center justify-center rounded-lg border bg-elevated">6px · cards</div>
+          <div className="flex h-10 w-28 items-center justify-center rounded-xl border bg-elevated">10px · dialogs</div>
         </div>
       </Section>
 
@@ -312,11 +322,38 @@ export function DesignSystemPreview() {
       </Section>
 
       <Section id="data" title="Data display" description="Sample data — illustrative only, not connected to the database.">
-        <div className="overflow-x-auto rounded-md border">
+        <div className="rounded-lg border">
+          <div className="flex flex-wrap items-center gap-2 border-b p-3">
+            <div className="relative w-full max-w-xs">
+              <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input aria-label="Find students" placeholder="Find students" className="pl-8" />
+            </div>
+            <Select defaultValue="all">
+              <SelectTrigger aria-label="Verification filter" className="w-40"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All statuses</SelectItem>
+                <SelectItem value="verified">Verified</SelectItem>
+                <SelectItem value="pending">Pending</SelectItem>
+                <SelectItem value="rejected">Rejected</SelectItem>
+              </SelectContent>
+            </Select>
+            <div className="ml-auto flex items-center gap-2">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button variant="outline" size="icon" aria-label="Refresh"><RefreshCw /></Button>
+                </TooltipTrigger>
+                <TooltipContent>Refresh</TooltipContent>
+              </Tooltip>
+              <Button size="sm">Add student</Button>
+            </div>
+          </div>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Student ID</TableHead>
+                <TableHead className="w-8"><Checkbox aria-label="Select all" /></TableHead>
+                <TableHead aria-sort="ascending">
+                  <button type="button" className="inline-flex items-center gap-1 hover:text-foreground">Student ID <ArrowUp className="size-3" /></button>
+                </TableHead>
                 <TableHead>Name</TableHead>
                 <TableHead>Batch</TableHead>
                 <TableHead>Department</TableHead>
@@ -325,14 +362,12 @@ export function DesignSystemPreview() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {STUDENTS.map((s) => (
-                <TableRow key={s.id}>
+              {STUDENTS.map((s, i) => (
+                <TableRow key={s.id} data-state={i === 0 ? "selected" : undefined}>
+                  <TableCell className="w-8"><Checkbox aria-label={`Select ${s.name}`} defaultChecked={i === 0} /></TableCell>
                   <TableCell className="font-mono text-xs">{s.id}</TableCell>
                   <TableCell>
-                    <div className="flex items-center gap-2">
-                      <Avatar className="size-6"><AvatarFallback className="text-[10px]">{s.name.split(" ").map((p) => p[0]).join("")}</AvatarFallback></Avatar>
-                      {s.name}
-                    </div>
+                    <span className="font-medium text-primary dark:text-ring">{s.name}</span>
                   </TableCell>
                   <TableCell>{s.batch}</TableCell>
                   <TableCell>{s.dept}</TableCell>
@@ -347,16 +382,37 @@ export function DesignSystemPreview() {
               ))}
             </TableBody>
           </Table>
+          <div className="flex items-center justify-between border-t px-3 py-2 text-xs text-muted-foreground">
+            <span>1 of {STUDENTS.length} selected</span>
+            <Pagination className="mx-0 w-auto justify-end">
+              <PaginationContent>
+                <PaginationItem><PaginationPrevious href="#data" /></PaginationItem>
+                <PaginationItem><PaginationLink href="#data" isActive>1</PaginationLink></PaginationItem>
+                <PaginationItem><PaginationLink href="#data">2</PaginationLink></PaginationItem>
+                <PaginationItem><PaginationNext href="#data" /></PaginationItem>
+              </PaginationContent>
+            </Pagination>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Badge>Default</Badge>
-          <Badge variant="secondary">Secondary</Badge>
-          <Badge variant="outline">Outline</Badge>
-          <StatusBadge status="success">Eligible</StatusBadge>
-          <StatusBadge status="warning">At risk</StatusBadge>
-          <StatusBadge status="error">Ineligible</StatusBadge>
-          <StatusBadge status="info">In review</StatusBadge>
-          <StatusBadge status="neutral">Draft</StatusBadge>
+        <div className="rounded-lg border">
+          <div className="border-b px-3 py-2 text-xs font-medium text-muted-foreground">Semantic status</div>
+          <dl className="grid gap-px bg-border text-sm sm:grid-cols-3">
+            {(
+              [
+                ["success", "Verified"],
+                ["pending", "Pending verification"],
+                ["warning", "At risk"],
+                ["error", "Rejected"],
+                ["neutral", "Suspended"],
+                ["info", "In review"],
+              ] as [Status, string][]
+            ).map(([st, label]) => (
+              <div key={st} className="flex items-center justify-between gap-2 bg-card px-3 py-2">
+                <StatusBadge status={st}>{label}</StatusBadge>
+                <StatusBadge status={st} variant="label">{label}</StatusBadge>
+              </div>
+            ))}
+          </dl>
         </div>
         <div className="grid gap-4 md:grid-cols-2">
           <EmptyState icon={Inbox} title="No records yet" description="Records you add will appear here." action={<Button size="sm">Add record</Button>} />
@@ -410,9 +466,10 @@ export function DesignSystemPreview() {
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
-          <Button variant="secondary" onClick={() => toast.success("Toast notification", { description: "This is a toast." })}>
-            Show toast
-          </Button>
+          <Button variant="secondary" onClick={() => toast.success("Profile verified", { description: "S360-0001 is now verified." })}>Success toast</Button>
+          <Button variant="secondary" onClick={() => toast.info("Import scheduled", { description: "Marks import runs tonight at 22:00." })}>Info toast</Button>
+          <Button variant="secondary" onClick={() => toast.warning("Attendance below threshold", { description: "3 students need review." })}>Warning toast</Button>
+          <Button variant="secondary" onClick={() => toast.error("Upload failed", { description: "File exceeds the 5 MB limit." })}>Error toast</Button>
         </div>
       </Section>
 

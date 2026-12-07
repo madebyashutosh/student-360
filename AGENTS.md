@@ -88,7 +88,12 @@ Reference: `docs/development/design-system.md` and the live `/design-system` pag
 7. Every screen must support Light, Dark and System themes (`next-themes`; no second theme system).
 8. Every interactive control must perform its advertised action.
 9. Preserve accessibility and responsive behaviour.
-10. The `/design-system` page is the visual reference. Add new shared UI there and review significant UI work in both Light and Dark before finalizing.
+10. Shape: subtly rounded, never square or pill-shaped. Radii come only from `--radius` in `globals.css`: buttons/inputs/selects/badges `rounded-md`, cards/panels/tables/menus `rounded-lg`, dialogs/drawers `rounded-xl`. No `rounded-full` controls or badges, no larger radii.
+11. Palette: derived from shadcnspace "Dashboard Shell 01" (navy-tinted neutrals, white light surfaces, blue as the only accent); dark mode is a deep charcoal/near-black AWS-style variant (low chroma, same hue) — do not tint every surface blue. Do not invent new palettes or hex values; change tokens centrally in `globals.css`. Use `bg-background|sidebar|header|card|elevated`. Blue only for primary actions, links, active navigation and focus; status colours stay muted and semantic. Subtle borders, minimal shadows, no gradients or glassmorphism.
+12. Status: use only `StatusBadge` (`@/components/shared/status-badge`) — icon + text, statuses `success|pending|warning|error|info|neutral`. `inline` in tables and lists, `label` (tinted chip) for headers/emphasis. Never colour-code statuses ad hoc or add per-module badge treatments.
+13. Notifications: use `toast` from `sonner` (one `Toaster` in the root layout): top-right, compact, semantic accent strip + icon, dismiss button. No centred or banner-style toasts; use `Alert` for persistent in-page messages.
+14. Data and panels: tables are dense (36px header, ~40px rows, subtle separators, no row cards), long text truncates, selection uses `data-state="selected"`, toolbars carry search/filter/actions above and pagination below. Cards are for structural grouping only: compact bordered header (`CardHeader`), `CardContent` body; no decorative icons, gradients or identical stat-card grids.
+15. The `/design-system` page is the visual reference. Add new shared UI there and review significant UI work in both Light and Dark before finalizing.
 
 ## 8. Commands
 

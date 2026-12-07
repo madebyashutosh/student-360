@@ -15,9 +15,13 @@ Student 360 uses **shadcn/ui** components styled with a centralized token set. T
 
 All colours are semantic CSS variables defined in `:root` (light) and `.dark` in `src/app/globals.css`, exposed to Tailwind through `@theme inline` as `--color-*`. Use utilities like `bg-card`, `text-muted-foreground`, `border-border`; **never hardcode hex/rgb colours in components**.
 
-Tokens: `background foreground card popover primary secondary muted accent destructive border input ring`, status tokens `success warning informational` (each with `-foreground`), `sidebar-*`, `chart-1..5`. Status colours mean the same everywhere (use `StatusBadge`, `Alert` variants `info|success|warning|destructive`, `Badge` variants).
+Source: shadcnspace "Dashboard Shell 01" (palette and shape language); AWS Console is the design philosophy (dense, structured, restrained).
 
-Radius scale: `--radius: 0.25rem` (`rounded-sm/md/lg/xl` derive from it). Controls are 32px high (`h-8`); `lg` buttons are 36px.
+Surface tokens: `background` (page), `sidebar`, `header`, `card` (panels), `elevated` (raised/popover surfaces). Light follows the reference: white page/cards/header, `oklch(0.985 0 0)` sidebar, navy-tinted neutral borders and text (hue ~261). Dark keeps the reference hue/chroma at lower lightness (page 0.12, sidebar 0.105, card 0.16, elevated 0.20) for an AWS-style dark. Blue (the Tailwind blue used by the reference) is the only accent: primary actions, links, active navigation, focus. Deliberate deviation: light `--input` is darker than the reference for visible control borders; primary uses blue-600 for AA contrast. The font stays Geist (no extra dependency).
+
+Tokens: `background foreground card popover primary secondary muted accent destructive border input ring`, status tokens `success warning informational` (each with `-foreground`), `sidebar-*`, `chart-1..5`. Status colours mean the same everywhere (use only `StatusBadge` — icon + text, `inline` or `label` variant — and `Alert` variants `info|success|warning|destructive`; `Badge` has no status variants).
+
+Shape follows the reference formulas with a smaller base (`--radius: 0.375rem`): `rounded-sm` 2px, `rounded-md` 4px (buttons, inputs, selects, badges), `rounded-lg` 6px (cards, panels, tables, menus, nav items), `rounded-xl` 10px (dialogs, drawers). No pills or larger radii. Controls are 32px high (`h-8`); `lg` buttons are 36px.
 
 To change the palette, edit only `globals.css`, then review `/design-system` in both themes.
 
@@ -47,4 +51,4 @@ Put reusable, domain-agnostic UI in `src/components/shared` (e.g. `PageHeader`, 
 
 ## `/design-system`
 
-Public page showing every themed component with working interactions (theme switching, Select, date picker, dialogs, toast, tabs, menus) and illustrative sample data (no database). Review new or changed UI there in Light and Dark before finishing. Playwright coverage: `tests/e2e/design-system.spec.ts`.
+Toasts are Sonner, top-right, compact, with a semantic accent strip and dismiss button (`src/components/ui/sonner.tsx`). Dark surfaces are low-chroma charcoal (background 0.13, card 0.17, elevated 0.21). Public page showing every themed component with working interactions (theme switching, Select, date picker, dialogs, toast, tabs, menus) and illustrative sample data (no database). Review new or changed UI there in Light and Dark before finishing. Playwright coverage: `tests/e2e/design-system.spec.ts`.

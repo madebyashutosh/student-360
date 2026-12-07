@@ -13,11 +13,20 @@ export default async function DashboardPage() {
       />
       <Card>
         <CardHeader>
-          <CardTitle>Welcome</CardTitle>
-          <CardDescription>Signed in as {session?.user.email}</CardDescription>
+          <CardTitle>Account</CardTitle>
+          <CardDescription>Current session</CardDescription>
         </CardHeader>
-        <CardContent className="text-sm text-muted-foreground">
-          Modules will appear here as they are built.
+        <CardContent>
+          <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-xs text-muted-foreground">Name</dt>
+              <dd>{session?.user.name}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Email</dt>
+              <dd className="truncate">{session?.user.email}</dd>
+            </div>
+          </dl>
         </CardContent>
       </Card>
     </>

@@ -10,7 +10,7 @@ export type ShellUser = { name?: string | null; email: string };
 
 export function AppHeader({ user }: { user: ShellUser | null }) {
   return (
-    <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b bg-card px-3">
+    <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b bg-header px-3">
       <SidebarTrigger />
       <Separator orientation="vertical" className="h-4" />
       <span className="text-sm font-medium">Student 360</span>
