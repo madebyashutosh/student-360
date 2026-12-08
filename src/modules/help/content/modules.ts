@@ -5,6 +5,25 @@ const FORBIDDEN = { problem: "I am sent to the access-denied page", fix: "Your r
 
 const COMMON = ["static:how-access-works", "page:my-access"];
 
+/** Limits and behaviour shared by both bulk imports; keep in step with IMPORT_LIMITS in `@/lib/import/types`. */
+const IMPORT_RULES = [
+  "Bulk import accepts Excel (.xlsx) files only: up to 1,000 data rows and 4 MB per file.",
+  "Rows are imported in batches of 20 with a progress bar. Keep the dialog open until it finishes.",
+  "Valid rows are imported even when other rows fail. Failed rows are never skipped silently: each is listed with the reason.",
+  "Existing records are rejected, never updated. Import cannot be used to edit people already in Student 360.",
+  "Every row goes through the same validation, permissions and audit logging as adding one person by hand.",
+];
+
+const IMPORT_FLOW = (noun: string, page: string) => [
+  `Open ${page} and select Bulk add (next to Add ${noun}).`,
+  "Select Download sample Excel. The file has a Data sheet with example rows (grey italic, delete them before importing) and an Instructions sheet describing every field.",
+  "Fill in one person per row on the Data sheet. Columns marked * are required. Use the dropdowns where offered. Leave unused optional cells empty.",
+  "Back in Bulk add, choose your .xlsx file. It is checked and a preview appears with valid and invalid counts.",
+  "Fix any problems in your spreadsheet. Use Download error report for a CSV of the failed rows with their reasons, then choose another file to re-check. Use Show only rows with errors to focus on problem rows.",
+  "When the preview looks right, select Import. Progress is shown as batches are processed; do not close the dialog.",
+  "Review the summary of created and failed rows. Download the error report for failed rows, fix them and import that file again; rows that already exist will be rejected as duplicates.",
+];
+
 /**
  * Written guidance per module, keyed by the module registry key. Names, routes, available actions
  * and availability come live from the registry; only prose lives here. Modules without pages
@@ -34,9 +53,40 @@ export const MODULE_GUIDES: Record<string, ModuleGuideContent> = {
       "Changes to batch, division or semester are kept as history, not overwritten.",
       "Other modules refer to students by id and never copy their data.",
       "Scope applies: own record, assigned students, department or all records depending on role.",
+      "You can add students one at a time (Add student) or many at once from an Excel file (Bulk add). Both sit in the Students toolbar and use the same validation.",
+      "Bulk add requires permission to create students. If your access is limited to certain departments, you can only import students into those departments.",
+      ...IMPORT_RULES,
     ],
-    errors: [NOT_VISIBLE, FORBIDDEN],
-    related: ["static:glossary", ...COMMON],
+    usage: [
+      {
+        title: "Add one student or many",
+        steps: ["To add a single student, select Add student, fill in the form and save.", "To add many students at once, use Bulk add as follows.", ...IMPORT_FLOW("student", "Students")],
+        screenshot: { title: "Bulk add students", caption: "Previewing an Excel file before importing students.", alt: "The Bulk add dialog showing a preview of student rows with validation results" },
+      },
+      {
+        title: "Fill in the student template",
+        steps: [
+          "Required: Full name, Login email (unique, used to sign in), Student ID (unique), Admission number (unique) and Admission year (four digits, 1990 up to next year).",
+          "Optional: Department (name or code from the dropdown), Batch, Division, Semester (1–12), Academic status, Account status, Date of birth, Gender, Personal email, Phone, Admission date.",
+          "Dates must be written as YYYY-MM-DD, for example 2006-08-15. Phone numbers have 7–20 digits and may start with +.",
+          "Guardian and Emergency contact: leave all four fields empty, or fill name, relationship and phone (email is optional).",
+          "Account status: Invited (default) emails each student a link to set a password. Pending activation creates the account without sending anything; send invitations later from Users.",
+          "Department must already exist, and Batch and Division are free text. The dropdowns list existing values, but a new batch is allowed.",
+        ],
+      },
+    ],
+    errors: [
+      NOT_VISIBLE,
+      FORBIDDEN,
+      { problem: "Bulk add says a row is a duplicate of another row in the file", fix: "Two rows share a login email, Student ID or admission number. Make each unique, or delete the repeated row." },
+      { problem: "Bulk add says the email, Student ID or admission number already exists", fix: "That student is already in Student 360 and is never updated by import. Remove the row, or edit the existing student on their profile." },
+      { problem: "Department \"…\" not found", fix: "Pick the department from the dropdown (name or code). Departments are not created by import." },
+      { problem: "Enter the date as YYYY-MM-DD", fix: "Rewrite the date such as 2006-08-15. Cells are text, so avoid locale formats like 15/08/2006." },
+      { problem: "Missing required column or the file could not be read", fix: "Use the downloaded template without renaming or removing the header row, and save as .xlsx (not .xls or .csv)." },
+      { problem: "The file has more than 1,000 rows or is over 4 MB", fix: "Split it into several files and import them one after another." },
+      { problem: "You can only add students to departments within your access", fix: "Use a department you are assigned to, or ask an administrator to import those rows." },
+    ],
+    related: ["module:user-management", "static:glossary", ...COMMON],
   },
   academics: {
     summary: "Marks, results and academic history.",
@@ -104,22 +154,46 @@ export const MODULE_GUIDES: Record<string, ModuleGuideContent> = {
       "Only administrators can assign or change the Administrator role.",
       "Deactivating or suspending signs the user out everywhere immediately.",
       "Every change is written to the audit log.",
+      "You can add users one at a time (Add user) or many at once from an Excel file (Bulk add). Both sit in the Users toolbar and use the same validation.",
+      "Bulk add requires permission to create users. Student accounts cannot be imported here: use Students → Bulk add.",
+      "Administrator accounts can only be imported by an administrator.",
+      "Bulk add with account status Invited emails every user an invitation, so a large file sends many emails. Use Pending activation to create accounts without sending anything.",
+      ...IMPORT_RULES,
     ],
     usage: [
       { title: "Find a user", steps: ["Open Users.", "Search by name, email or institutional ID, or filter by role, department, status and creation date.", "Use View to show or hide columns and the pager to change page size.", "Select a name to open the user's page."],
         screenshot: { title: "Users table", caption: "Search, filters, column visibility and pagination above and below the users table.", alt: "The users table with its toolbar and pager" } },
-      { title: "Add a user", steps: ["Select Add user.", "Fill in name, institutional email, roles and the optional fields, then save.", "The user receives a link to choose a password."],
+      { title: "Add a user", steps: ["To add one person, select Add user. To add many at once, use Bulk add (see below).", "Fill in name, institutional email, roles and the optional fields, then save.", "The user receives a link to choose a password."],
         screenshot: { title: "Add user", caption: "The Add user drawer on the Users page.", alt: "The Add user drawer with name, email, role and department fields" } },
       { title: "Act on several users", steps: ["Tick the rows you want.", "Choose a bulk action: Activate, Deactivate, Assign role, Resend invitation or Export selected.", "Confirm sensitive actions. Rows that cannot be changed are reported with a reason."] },
       { title: "Export users", steps: ["Apply any filters, then select Export. The file reflects the current filters."] },
+      {
+        title: "Bulk add many users from Excel",
+        steps: IMPORT_FLOW("user", "Users"),
+        screenshot: { title: "Bulk add users", caption: "Previewing an Excel file before importing users.", alt: "The Bulk add dialog showing a preview of user rows with validation results" },
+      },
+      {
+        title: "Fill in the user template",
+        steps: [
+          "Required: Full name, Email (unique, used to sign in) and Roles.",
+          "Roles: pick from the dropdown. Type several roles separated by commas, for example Teacher / Faculty, Mentor. Student is not accepted.",
+          "Optional: User ID (employee ID, unique when given), Department (name or code; required for Head of Department / Dean), Batch, Division, Phone and Account status.",
+          "Account status: Invited (default) sends each user an email to set a password. Pending activation creates the account without sending anything.",
+        ],
+      },
     ],
     errors: [
       { problem: "Creating a user says the email already exists", fix: "Accounts are unique by email. Search for the existing user instead." },
       { problem: "I cannot deactivate or demote an account", fix: "It is your own account or the last active administrator." },
+      { problem: "Bulk add says Students are imported from Students → Bulk add", fix: "Remove the Student role from that row and import students with the Students template, which captures admission details." },
+      { problem: "Bulk add says Unknown role", fix: "Choose the role name exactly as in the dropdown (for example Teacher / Faculty). Separate several roles with commas." },
+      { problem: "Only administrators can create administrator accounts", fix: "Ask an administrator to import that row, or remove the Administrator role." },
+      { problem: "Bulk add says the email or User ID already exists, or is a duplicate of another row", fix: "Each email and User ID must be unique, both within the file and across Student 360. Existing users are never updated by import." },
+      { problem: "Bulk add says the file is too large or has too many rows", fix: "Keep files to 1,000 rows and 4 MB, and split larger lists into several files." },
       { problem: "A user did not receive their invitation", fix: "Use Resend invitation. If your deployment has no email transport connected, links are not delivered." },
       FORBIDDEN,
     ],
-    related: ["role:ADMINISTRATOR", "module:module-management", "module:audit-logs"],
+    related: ["role:ADMINISTRATOR", "module:students", "module:module-management", "module:audit-logs"],
   },
   "module-management": {
     summary: "Enable modules and configure which roles can use them and what each role may do.",
