@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { IMPORT_FIELDS, SEMESTER_NUMBERS } from "./shared";
+import { semesterNumber } from "@/modules/institution";
+import { IMPORT_FIELDS } from "./shared";
 
 const uuid = z.uuid("Invalid selection");
-const semester = z.coerce.number().int().min(1).max(SEMESTER_NUMBERS.length);
+const semester = semesterNumber;
 const code = z
   .string()
   .trim()
@@ -97,7 +98,7 @@ export const academicFilterSchema = z.object({
   dept: z.string().optional(),
   batch: z.string().optional(),
   division: z.string().optional(),
-  semester: z.coerce.number().int().min(1).max(12).optional().catch(undefined),
+  semester: semesterNumber.optional().catch(undefined),
 });
 
 export type SubjectInput = z.infer<typeof subjectSchema>;

@@ -59,6 +59,10 @@ describe.skipIf(!configured)("student directory (database)", () => {
     const b = await prisma.department.create({ data: { name: `${tag} B`, code: `${tag}-B` } });
     deptA = a.id;
     deptB = b.id;
+    await prisma.batch.create({ data: { departmentId: a.id, name: "2024-28", admissionYear: 2024 } });
+    await prisma.semester.createMany({
+      data: [a.id, b.id].flatMap((departmentId) => [1, 2, 3].map((number) => ({ departmentId, number, name: `Semester ${number}` }))),
+    });
     admin = await makeActor("admin", "ADMINISTRATOR");
     faculty = await makeActor("faculty", "FACULTY", [deptA]);
     otherFaculty = await makeActor("otherfaculty", "FACULTY", [deptB]);
@@ -67,6 +71,10 @@ describe.skipIf(!configured)("student directory (database)", () => {
   afterAll(async () => {
     await prisma.user.deleteMany({ where: { email: { startsWith: `${tag}.` } } });
     await prisma.auditLog.deleteMany({ where: { OR: [{ actorLabel: { startsWith: `${tag}.` } }, { targetLabel: { startsWith: `${tag}.` } }] } });
+    await prisma.studentAcademicMapping.deleteMany({ where: { department: { code: { startsWith: tag } } } });
+    await prisma.division.deleteMany({ where: { batch: { department: { code: { startsWith: tag } } } } });
+    await prisma.batch.deleteMany({ where: { department: { code: { startsWith: tag } } } });
+    await prisma.semester.deleteMany({ where: { department: { code: { startsWith: tag } } } });
     await prisma.department.deleteMany({ where: { code: { startsWith: tag } } });
   });
 

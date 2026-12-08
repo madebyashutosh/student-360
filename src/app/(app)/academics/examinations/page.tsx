@@ -26,7 +26,7 @@ export default async function ExaminationsPage() {
       <ExaminationManager
         examinations={examinations}
         schemes={schemes}
-        departments={options.departments.map((d) => ({ id: d.id, name: d.name }))}
+        structure={options.structure}
         can={{ create, publish, withdraw }}
       />
     </>

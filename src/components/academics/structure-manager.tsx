@@ -4,6 +4,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { PlacementSelects } from "@/components/shared/placement-selects";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
@@ -16,11 +17,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApiClientError, apiRequest } from "@/lib/api/client";
 import type { GradingSchemeView, SubjectView } from "@/modules/academics/shared";
+import type { StructureTree } from "@/modules/institution/shared";
 
 interface Props {
   subjects: SubjectView[];
   schemes: GradingSchemeView[];
-  departments: { id: string; name: string }[];
+  structure: StructureTree;
   can: { subjects: boolean; allocate: boolean; configure: boolean };
 }
 
@@ -47,15 +49,15 @@ function useSave(onDone: () => void) {
   return { busy, error, run, setError };
 }
 
-function SubjectDialog({ subject, open, onClose, departments }: { subject: SubjectView | null; open: boolean; onClose: () => void; departments: Props["departments"] }) {
-  const [form, setForm] = useState({ departmentId: "", code: "", name: "", credits: "4", semester: "1", isActive: true });
+function SubjectDialog({ subject, open, onClose, structure }: { subject: SubjectView | null; open: boolean; onClose: () => void; structure: StructureTree }) {
+  const [form, setForm] = useState({ departmentId: "", code: "", name: "", credits: "", semester: "", isActive: true });
   const [seed, setSeed] = useState<string | null>(null);
   const { busy, error, run, setError } = useSave(onClose);
   const key = open ? (subject?.id ?? "new") : null;
   if (key !== seed) {
     setSeed(key);
     if (open) {
-      setForm(subject ? { departmentId: subject.departmentId, code: subject.code, name: subject.name, credits: String(subject.credits), semester: String(subject.semester), isActive: subject.isActive } : { departmentId: "", code: "", name: "", credits: "4", semester: "1", isActive: true });
+      setForm(subject ? { departmentId: subject.departmentId, code: subject.code, name: subject.name, credits: String(subject.credits), semester: String(subject.semester), isActive: subject.isActive } : { departmentId: "", code: "", name: "", credits: "", semester: "", isActive: true });
       setError(null);
     }
   }
@@ -68,17 +70,17 @@ function SubjectDialog({ subject, open, onClose, departments }: { subject: Subje
           <DialogDescription>Credits and semester are locked once results exist for the subject.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label>Department</Label>
-            <Select value={form.departmentId} onValueChange={(v) => setForm({ ...form, departmentId: v })} disabled={!!subject}>
-              <SelectTrigger className="w-full"><SelectValue placeholder="Select department" /></SelectTrigger>
-              <SelectContent>{departments.map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}</SelectContent>
-            </Select>
-          </div>
+          <PlacementSelects
+            idPrefix="sub"
+            tree={structure}
+            value={{ departmentId: form.departmentId, batch: "", division: "", semester: form.semester }}
+            onChange={(p) => setForm({ ...form, departmentId: p.departmentId, semester: p.semester })}
+            show={{ semester: true }}
+            lockDepartment={!!subject}
+          />
           <div className="space-y-1.5"><Label htmlFor="sub-code">Subject code</Label><Input id="sub-code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} /></div>
           <div className="space-y-1.5"><Label htmlFor="sub-name">Subject name</Label><Input id="sub-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
           <div className="space-y-1.5"><Label htmlFor="sub-credits">Credits</Label><Input id="sub-credits" inputMode="decimal" value={form.credits} onChange={(e) => setForm({ ...form, credits: e.target.value })} /></div>
-          <div className="space-y-1.5"><Label htmlFor="sub-sem">Semester</Label><Input id="sub-sem" inputMode="numeric" value={form.semester} onChange={(e) => setForm({ ...form, semester: e.target.value })} /></div>
           <div className="flex items-center gap-2 sm:col-span-2"><Checkbox id="sub-active" checked={form.isActive} onCheckedChange={(v) => setForm({ ...form, isActive: v === true })} /><Label htmlFor="sub-active" className="font-normal">Active (can be used in examinations)</Label></div>
         </div>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -91,8 +93,8 @@ function SubjectDialog({ subject, open, onClose, departments }: { subject: Subje
   );
 }
 
-function CohortAllocationDialog({ open, onClose, subjects, departments }: { open: boolean; onClose: () => void; subjects: SubjectView[]; departments: Props["departments"] }) {
-  const [form, setForm] = useState({ departmentId: "", batch: "", division: "", semester: "1", academicYear: "" });
+function CohortAllocationDialog({ open, onClose, subjects, structure }: { open: boolean; onClose: () => void; subjects: SubjectView[]; structure: StructureTree }) {
+  const [form, setForm] = useState({ departmentId: "", batch: "", division: "", semester: "", academicYear: "" });
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const { busy, error, run } = useSave(onClose);
   const available = subjects.filter((s) => s.isActive && s.departmentId === form.departmentId && s.semester === Number(form.semester));
@@ -104,21 +106,18 @@ function CohortAllocationDialog({ open, onClose, subjects, departments }: { open
           <DialogDescription>Allocates the chosen subjects to every student of the batch (and division). Students who already have a subject for the semester are skipped.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label>Department</Label>
-            <Select value={form.departmentId} onValueChange={(v) => { setForm({ ...form, departmentId: v }); setPicked(new Set()); }}>
-              <SelectTrigger className="w-full"><SelectValue placeholder="Select department" /></SelectTrigger>
-              <SelectContent>{departments.map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}</SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5"><Label htmlFor="al-batch">Batch</Label><Input id="al-batch" placeholder="2024-28" value={form.batch} onChange={(e) => setForm({ ...form, batch: e.target.value })} /></div>
-          <div className="space-y-1.5"><Label htmlFor="al-div">Division (optional)</Label><Input id="al-div" value={form.division} onChange={(e) => setForm({ ...form, division: e.target.value })} /></div>
-          <div className="space-y-1.5"><Label htmlFor="al-sem">Semester</Label><Input id="al-sem" inputMode="numeric" value={form.semester} onChange={(e) => { setForm({ ...form, semester: e.target.value }); setPicked(new Set()); }} /></div>
+          <PlacementSelects
+            idPrefix="al"
+            tree={structure}
+            value={{ departmentId: form.departmentId, batch: form.batch, division: form.division, semester: form.semester }}
+            onChange={(p) => { setForm({ ...form, ...p }); setPicked(new Set()); }}
+            show={{ batch: true, division: true, semester: true }}
+          />
           <div className="space-y-1.5"><Label htmlFor="al-year">Academic year</Label><Input id="al-year" placeholder="2025-26" value={form.academicYear} onChange={(e) => setForm({ ...form, academicYear: e.target.value })} /></div>
         </div>
         <fieldset className="space-y-1.5">
-          <legend className="text-sm font-medium">Subjects of semester {form.semester}</legend>
-          {available.length === 0 ? <p className="text-sm text-muted-foreground">Select a department and semester with defined subjects.</p> : available.map((s) => (
+          <legend className="text-sm font-medium">Subjects of the selected semester</legend>
+          {available.length === 0 ? <p className="text-sm text-muted-foreground">Select a department and semester that have defined subjects.</p> : available.map((s) => (
             <div key={s.id} className="flex items-center gap-2">
               <Checkbox id={`al-${s.id}`} checked={picked.has(s.id)} onCheckedChange={(v) => setPicked((p) => { const n = new Set(p); if (v === true) n.add(s.id); else n.delete(s.id); return n; })} />
               <Label htmlFor={`al-${s.id}`} className="font-normal"><span className="font-mono text-xs">{s.code}</span> {s.name} · {s.credits} cr</Label>
@@ -210,7 +209,7 @@ function SchemeDialog({ scheme, open, onClose }: { scheme: GradingSchemeView | n
   );
 }
 
-export function StructureManager({ subjects, schemes, departments, can }: Props) {
+export function StructureManager({ subjects, schemes, structure, can }: Props) {
   const [subjectDialog, setSubjectDialog] = useState<{ open: boolean; subject: SubjectView | null }>({ open: false, subject: null });
   const [schemeDialog, setSchemeDialog] = useState<{ open: boolean; scheme: GradingSchemeView | null }>({ open: false, scheme: null });
   const [allocating, setAllocating] = useState(false);
@@ -279,8 +278,8 @@ export function StructureManager({ subjects, schemes, departments, can }: Props)
         )}
       </TabsContent>
 
-      <SubjectDialog open={subjectDialog.open} subject={subjectDialog.subject} onClose={() => setSubjectDialog({ open: false, subject: null })} departments={departments} />
-      <CohortAllocationDialog open={allocating} onClose={() => setAllocating(false)} subjects={subjects} departments={departments} />
+      <SubjectDialog open={subjectDialog.open} subject={subjectDialog.subject} onClose={() => setSubjectDialog({ open: false, subject: null })} structure={structure} />
+      <CohortAllocationDialog open={allocating} onClose={() => setAllocating(false)} subjects={subjects} structure={structure} />
       <SchemeDialog open={schemeDialog.open} scheme={schemeDialog.scheme} onClose={() => setSchemeDialog({ open: false, scheme: null })} />
     </Tabs>
   );

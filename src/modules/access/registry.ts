@@ -135,6 +135,18 @@ export const MODULE_DEFINITIONS: ModuleDefinition[] = [
     actions: ["VIEW", "CREATE", "EDIT", "EXPORT", "MANAGE"],
   },
   {
+    key: "institution-structure",
+    name: "Institutional Structure",
+    navLabel: "Structure",
+    description: "Schools, departments, batches, divisions and semesters.",
+    icon: "Network",
+    route: "/admin/structure",
+    category: "ADMINISTRATION",
+    sortOrder: 105,
+    implemented: true,
+    actions: ["VIEW", "CREATE", "EDIT", "MANAGE"],
+  },
+  {
     key: "module-management",
     name: "Module & Permission Management",
     navLabel: "Modules & Permissions",

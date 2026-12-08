@@ -30,6 +30,12 @@ export const AUDIT_ACTIONS = [
   "RESULT_EDITED",
   "RESULTS_PUBLISHED",
   "RESULTS_UNPUBLISHED",
+  "STRUCTURE_CREATED",
+  "STRUCTURE_UPDATED",
+  "STRUCTURE_ACTIVATED",
+  "STRUCTURE_DEACTIVATED",
+  "STRUCTURE_DELETED",
+  "STUDENTS_DIVISION_REASSIGNED",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -66,9 +72,15 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   RESULT_EDITED: "Draft result edited",
   RESULTS_PUBLISHED: "Results published",
   RESULTS_UNPUBLISHED: "Results withdrawn",
+  STRUCTURE_CREATED: "Institutional structure created",
+  STRUCTURE_UPDATED: "Institutional structure updated",
+  STRUCTURE_ACTIVATED: "Institutional structure activated",
+  STRUCTURE_DEACTIVATED: "Institutional structure deactivated",
+  STRUCTURE_DELETED: "Institutional structure deleted",
+  STUDENTS_DIVISION_REASSIGNED: "Students moved between divisions",
 };
 
-export type AuditTargetType = "USER" | "STUDENT" | "MODULE" | "ROLE" | "SUBJECT" | "EXAMINATION" | "GRADING_SCHEME";
+export type AuditTargetType = "USER" | "STUDENT" | "MODULE" | "ROLE" | "SUBJECT" | "EXAMINATION" | "GRADING_SCHEME" | "STRUCTURE";
 
 export interface AuditEntryView {
   id: string;

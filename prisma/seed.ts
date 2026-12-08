@@ -84,6 +84,31 @@ async function main() {
       });
     }
 
+    // Demo-only batch / division / semesters for local development; the app manages the real structure.
+    async function ensureDemoPlacement() {
+      const dept = await prisma.department.findUnique({ where: { code: "CSE" } });
+      if (!dept) return null;
+      const batch = await prisma.batch.upsert({
+        where: { departmentId_name: { departmentId: dept.id, name: "2024-28" } },
+        create: { departmentId: dept.id, name: "2024-28", admissionYear: 2024, startYear: 2024, expectedEndYear: 2028 },
+        update: {},
+      });
+      const division = await prisma.division.upsert({
+        where: { batchId_name: { batchId: batch.id, name: "A" } },
+        create: { batchId: batch.id, name: "A" },
+        update: {},
+      });
+      for (let n = 1; n <= 8; n++) {
+        await prisma.semester.upsert({
+          where: { departmentId_number: { departmentId: dept.id, number: n } },
+          create: { departmentId: dept.id, number: n, name: `Semester ${n}` },
+          update: {},
+        });
+      }
+      return { batch, division };
+    }
+    const demoPlacement = process.env.SEED_DEMO_USERS === "true" ? await ensureDemoPlacement() : null;
+
     async function ensureUser(name: string, userEmail: string, pass: string, role: Role, extra: { id?: string; dept?: string } = {}) {
       let user = await prisma.user.findUnique({ where: { email: userEmail } });
       if (!user) {
@@ -114,9 +139,11 @@ async function main() {
             userId: user.id,
             admissionNumber: "ADM-DEMO-001",
             admissionYear: new Date().getFullYear() - 1,
-            batch: "2024-28",
-            division: "A",
-            semester: 3,
+            batch: demoPlacement?.batch.name ?? null,
+            batchId: demoPlacement?.batch.id ?? null,
+            division: demoPlacement?.division.name ?? null,
+            divisionId: demoPlacement?.division.id ?? null,
+            semester: demoPlacement ? 3 : null,
           },
           update: {},
         });

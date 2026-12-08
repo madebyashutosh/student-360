@@ -5,6 +5,7 @@ import type { ImportCommitResult, ImportFieldError, ImportPreview } from "@/lib/
 import { buildTemplate, readSheet, type TemplateColumn } from "@/lib/import/workbook";
 import type { Actor } from "@/lib/permissions/types";
 import { authorizeModule, ROLE_META, ROLES } from "@/modules/access";
+import { loadStructure } from "@/modules/institution";
 import { createUser } from "./service";
 import { createUserSchema, type CreateUserInput } from "./schemas";
 import type { Role } from "./shared";
@@ -38,8 +39,8 @@ function columns(departments: string[], batches: string[], divisions: string[]):
       accepted: "A department name or code from the dropdown.",
       list: { values: departments, strict: true },
     },
-    { key: "batch", header: "Batch", required: false, width: 14, description: "Batch the person is attached to (e.g. a mentor's batch).", accepted: "Free text (max 40). Dropdown lists existing batches.", list: { values: batches, strict: false } },
-    { key: "division", header: "Division", required: false, width: 12, description: "Division the person is attached to.", accepted: "Free text (max 40). Dropdown lists existing divisions.", list: { values: divisions, strict: false } },
+    { key: "batch", header: "Batch", required: false, width: 14, description: "Batch the person is attached to (e.g. a mentor's batch).", accepted: "Free text (max 40). Dropdown lists the configured batches.", list: { values: batches, strict: false } },
+    { key: "division", header: "Division", required: false, width: 12, description: "Division the person is attached to.", accepted: "Free text (max 40). Dropdown lists the configured divisions.", list: { values: divisions, strict: false } },
     { key: "phone", header: "Phone", required: false, width: 18, description: "Contact number.", accepted: "7–20 digits; may start with + and include spaces, brackets or hyphens." },
     {
       key: "status",
@@ -54,27 +55,29 @@ function columns(departments: string[], batches: string[], divisions: string[]):
 }
 
 async function references() {
-  const [departments, batchRows, divisionRows] = await Promise.all([
-    prisma.department.findMany({ select: { id: true, name: true, code: true }, orderBy: { name: "asc" } }),
-    prisma.userProfile.findMany({ where: { batch: { not: null } }, select: { batch: true }, distinct: ["batch"], orderBy: { batch: "asc" }, take: 200 }),
-    prisma.userProfile.findMany({ where: { division: { not: null } }, select: { division: true }, distinct: ["division"], orderBy: { division: "asc" }, take: 200 }),
-  ]);
+  const tree = await loadStructure({ includeInactive: false });
+  const unique = (values: string[]) => [...new Set(values)];
   return {
-    departments,
-    batches: batchRows.flatMap((b) => (b.batch ? [b.batch] : [])),
-    divisions: divisionRows.flatMap((d) => (d.division ? [d.division] : [])),
+    tree,
+    departments: tree.departments,
+    batches: unique(tree.batches.map((b) => b.name)),
+    divisions: unique(tree.divisions.map((d) => d.name)),
   };
 }
 
 export async function buildUserTemplate(actor: Actor): Promise<Buffer> {
   await authorizeModule(actor, MODULE, "CREATE");
   const ref = await references();
-  const dept = ref.departments[0]?.name ?? "";
+  // Sample rows use whatever this institution has configured.
+  const deptRow = ref.departments.find((d) => ref.tree.batches.some((b) => b.departmentId === d.id)) ?? ref.departments[0];
+  const dept = deptRow?.name ?? "";
+  const batch = ref.tree.batches.find((b) => b.departmentId === deptRow?.id);
+  const division = ref.tree.divisions.find((d) => d.batchId === batch?.id);
   return buildTemplate({
     columns: columns(ref.departments.map((d) => d.name), ref.batches, ref.divisions),
     examples: [
       { name: "Asha Verma (example)", email: "asha.verma@example.edu", roles: "Teacher / Faculty", institutionalId: "EMP-1001", department: dept, phone: "+91 98765 43210", status: "Invited" },
-      { name: "Rahul Nair (example)", email: "rahul.nair@example.edu", roles: "Teacher / Faculty, Mentor", institutionalId: "EMP-1002", department: dept, batch: "2024-28", division: "A", status: "Pending activation" },
+      { name: "Rahul Nair (example)", email: "rahul.nair@example.edu", roles: "Teacher / Faculty, Mentor", institutionalId: "EMP-1002", department: dept, batch: batch?.name ?? "", division: division?.name ?? "", status: "Pending activation" },
       { name: "Meera Iyer (example)", email: "meera.iyer@example.edu", roles: "Examination Staff", status: "Invited" },
     ],
     notes: [

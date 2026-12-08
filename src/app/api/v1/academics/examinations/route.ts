@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { semesterNumber } from "@/modules/institution";
 import { handle, ok, parse, readJson } from "@/lib/errors/http";
 import { requireActor } from "@/lib/auth/session";
 import { createExamination, examinationSchema, listExaminations } from "@/modules/academics";
@@ -6,7 +7,7 @@ import { createExamination, examinationSchema, listExaminations } from "@/module
 const querySchema = z.object({
   departmentId: z.string().uuid().optional(),
   batch: z.string().optional(),
-  semester: z.coerce.number().int().min(1).max(12).optional(),
+  semester: semesterNumber.optional(),
 });
 
 export const GET = handle(async (request: Request) => {

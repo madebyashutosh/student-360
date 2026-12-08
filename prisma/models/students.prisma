@@ -27,7 +27,10 @@ model School {
   id          String       @id @default(uuid()) @db.Uuid
   code        String       @unique
   name        String
+  description String?
+  isActive    Boolean      @default(true)
   createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @default(now()) @updatedAt
   departments Department[]
 
   @@map("school")
@@ -44,7 +47,11 @@ model StudentProfile {
   /// Personal contact address. Never used to sign in; that is `User.email`.
   personalEmail   String?
   batch           String?
+  batchId         String?                  @db.Uuid
+  batchRef        Batch?                   @relation(fields: [batchId], references: [id], onDelete: Restrict)
   division        String?
+  divisionId      String?                  @db.Uuid
+  divisionRef     Division?                @relation(fields: [divisionId], references: [id], onDelete: Restrict)
   semester        Int?
   academicStatus  AcademicStatus           @default(ACTIVE)
   createdAt       DateTime                 @default(now())

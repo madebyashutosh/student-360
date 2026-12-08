@@ -22,6 +22,7 @@ import { BulkImportDialog } from "@/components/shared/bulk-import-dialog";
 import { DataTable } from "@/components/data-table/data-table";
 import { DataTableFacetedFilter } from "@/components/data-table/faceted-filter";
 import { dataTableFeatures, type DataTableFeatures } from "@/components/data-table/features";
+import { FILTER_DOWNSTREAM, narrowStructure } from "@/modules/institution/shared";
 import { DataTableViewOptions } from "@/components/data-table/view-options";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -338,7 +339,7 @@ export function StudentsTable({ result, options, sort, can }: Props) {
   });
 
   const selectFilter = (key: SingleFilter, label: string, values: { value: string; label: string }[]) => (
-    <Select value={single(key)} onValueChange={(v) => update({ [key]: v === ALL ? null : v })}>
+    <Select value={single(key)} onValueChange={(v) => update({ [key]: v === ALL ? null : v, ...Object.fromEntries((FILTER_DOWNSTREAM[key] ?? []).map((k) => [k, null])) })}>
       <SelectTrigger size="sm" className={cn("h-8 w-auto min-w-28 gap-1", params.get(key) && "border-informational")} aria-label={label}>
         <span className="text-muted-foreground">{label}:</span>
         <SelectValue />
@@ -352,7 +353,7 @@ export function StudentsTable({ result, options, sort, can }: Props) {
 
   const first = result.total === 0 ? 0 : (result.page - 1) * result.pageSize + 1;
   const last = Math.min(result.page * result.pageSize, result.total);
-  const visibleDepartments = options.departments.filter((d) => !params.get("school") || d.schoolId === params.get("school"));
+  const narrowed = narrowStructure(options.structure, { school: params.get("school"), dept: params.get("dept"), batch: params.get("batch") });
 
   return (
     <div className="space-y-3">
@@ -366,10 +367,10 @@ export function StudentsTable({ result, options, sort, can }: Props) {
           inputClassName="h-8"
         />
         {selectFilter("school", "School", options.schools.map((s) => ({ value: s.id, label: s.name })))}
-        {selectFilter("dept", "Department", visibleDepartments.map((d) => ({ value: d.id, label: d.name })))}
-        {selectFilter("batch", "Batch", options.batches.map((b) => ({ value: b, label: b })))}
-        {selectFilter("division", "Division", options.divisions.map((d) => ({ value: d, label: d })))}
-        {selectFilter("semester", "Semester", options.semesters.map((s) => ({ value: String(s), label: String(s) })))}
+        {selectFilter("dept", "Department", narrowed.departments.map((d) => ({ value: d.id, label: d.name })))}
+        {selectFilter("batch", "Batch", narrowed.batches.map((b) => ({ value: b, label: b })))}
+        {selectFilter("division", "Division", narrowed.divisions.map((d) => ({ value: d, label: d })))}
+        {selectFilter("semester", "Semester", narrowed.semesters.map((s) => ({ value: String(s), label: String(s) })))}
         {selectFilter("year", "Year", options.admissionYears.map((y) => ({ value: String(y), label: String(y) })))}
         <DataTableFacetedFilter
           title="Academic"

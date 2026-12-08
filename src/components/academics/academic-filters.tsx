@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { AcademicFilterOptions } from "@/modules/academics/shared";
+import { FILTER_DOWNSTREAM, narrowStructure } from "@/modules/institution/shared";
 
 const ALL = "__all__";
 const KEYS = ["school", "dept", "batch", "division", "semester"] as const;
@@ -19,16 +20,18 @@ export function AcademicFilters({ options }: { options: AcademicFilterOptions })
     const next = new URLSearchParams(params.toString());
     if (value === ALL) next.delete(key);
     else next.set(key, value);
+    for (const k of FILTER_DOWNSTREAM[key] ?? []) next.delete(k);
     router.replace(`${pathname}?${next.toString()}`);
   }
   const active = KEYS.some((k) => params.get(k));
 
+  const narrowed = narrowStructure(options.structure, { school: params.get("school"), dept: params.get("dept"), batch: params.get("batch") });
   const fields = [
     { key: "school", label: "School", items: options.schools.map((s) => ({ value: s.id, label: s.name })) },
-    { key: "dept", label: "Department", items: options.departments.map((d) => ({ value: d.id, label: d.name })) },
-    { key: "batch", label: "Batch", items: options.batches.map((b) => ({ value: b, label: b })) },
-    { key: "division", label: "Division", items: options.divisions.map((d) => ({ value: d, label: d })) },
-    { key: "semester", label: "Semester", items: options.semesters.map((s) => ({ value: String(s), label: `Semester ${s}` })) },
+    { key: "dept", label: "Department", items: narrowed.departments.map((d) => ({ value: d.id, label: d.name })) },
+    { key: "batch", label: "Batch", items: narrowed.batches.map((b) => ({ value: b, label: b })) },
+    { key: "division", label: "Division", items: narrowed.divisions.map((d) => ({ value: d, label: d })) },
+    { key: "semester", label: "Semester", items: narrowed.semesters.map((s) => ({ value: String(s), label: `Semester ${s}` })) },
   ] as const;
 
   return (

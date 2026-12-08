@@ -24,6 +24,7 @@ const examSelect = {
   name: true,
   semester: true,
   batch: true,
+  batchId: true,
   academicYear: true,
   departmentId: true,
   defaultMaxMarks: true,
@@ -90,7 +91,7 @@ async function buildContext(db: Db, exam: ExamRow, headers: string[], staged: St
 
   const [students, subjects, existing] = await Promise.all([
     db.studentProfile.findMany({
-      where: { batch: exam.batch, user: { profile: { departmentId: exam.departmentId } } },
+      where: { ...(exam.batchId ? { batchId: exam.batchId } : { batch: exam.batch }), user: { profile: { departmentId: exam.departmentId } } },
       select: { userId: true, admissionNumber: true, user: { select: { profile: { select: { institutionalId: true } } } } },
       take: 5000,
     }),

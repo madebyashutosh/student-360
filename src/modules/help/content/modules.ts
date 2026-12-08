@@ -143,6 +143,21 @@ export const MODULE_GUIDES: Record<string, ModuleGuideContent> = {
     errors: [NOT_VISIBLE, FORBIDDEN],
     related: COMMON,
   },
+  "institution-structure": {
+    summary: "Configure schools, departments, batches, divisions and semesters.",
+    audience: "Administrators.",
+    rules: [
+      "Everything students, subjects, examinations and marks uploads refer to is configured here; nothing is built into the application.",
+      "Schools contain departments; departments contain batches and semesters; batches contain divisions.",
+      "Deactivate, do not delete: inactive entries disappear from new assignments but stay visible on existing records and history.",
+      "Deactivate from the bottom up (divisions, then batches, then departments, then schools); reactivate from the top down.",
+      "Only entries nothing refers to can be deleted.",
+      "Renaming a batch or division updates current records; closed academic-mapping history keeps the name it had.",
+      "Every change is written to the audit log.",
+    ],
+    errors: [FORBIDDEN],
+    related: ["module:user-management", "module:academics"],
+  },
   "user-management": {
     summary: "Create and manage accounts, role assignments and account status.",
     audience: "Administrators.",

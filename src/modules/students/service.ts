@@ -16,6 +16,7 @@ import {
   withStudentIdentity,
 } from "@/modules/access";
 import { syncStudentMapping } from "@/modules/academics";
+import { getStructureTree, resolveAssignment } from "@/modules/institution";
 import { listAuditForTarget, recordAudit } from "@/modules/audit";
 import { sendInvitationEmail } from "@/modules/users";
 import type { CreateStudentInput, StudentListQuery, UpdateStudentInput } from "./schemas";
@@ -179,24 +180,24 @@ export async function getStudentSummary(actor: Actor): Promise<StudentSummary> {
 
 export async function getStudentFilterOptions(actor: Actor): Promise<StudentFilterOptions> {
   await authorizeModule(actor, MODULE, "VIEW");
-  const [schools, departments, profiles] = await Promise.all([
-    prisma.school.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
-    prisma.department.findMany({ select: { id: true, name: true, code: true, schoolId: true }, orderBy: { name: "asc" } }),
+  const [structure, years] = await Promise.all([
+    getStructureTree(actor),
     prisma.studentProfile.findMany({
       where: { user: scopedWhere(actor) },
-      select: { batch: true, division: true, semester: true, admissionYear: true },
-      distinct: ["batch", "division", "semester", "admissionYear"],
-      take: 2000,
+      select: { admissionYear: true },
+      distinct: ["admissionYear"],
+      take: 200,
     }),
   ]);
-  const uniq = <T>(values: (T | null)[]) => [...new Set(values.filter((v): v is T => v !== null))];
+  const uniq = <T>(values: T[]) => [...new Set(values)];
   return {
-    schools,
-    departments,
-    batches: uniq(profiles.map((p) => p.batch)).sort(),
-    divisions: uniq(profiles.map((p) => p.division)).sort(),
-    semesters: uniq(profiles.map((p) => p.semester)).sort((a, b) => a - b),
-    admissionYears: uniq(profiles.map((p) => p.admissionYear)).sort((a, b) => b - a),
+    schools: structure.schools.map(({ id, name }) => ({ id, name })),
+    departments: structure.departments.map(({ id, name, code, schoolId }) => ({ id, name, code, schoolId })),
+    batches: uniq(structure.batches.map((b) => b.name)).sort(),
+    divisions: uniq(structure.divisions.map((d) => d.name)).sort(),
+    semesters: uniq(structure.semesters.map((s) => s.number)).sort((a, b) => a - b),
+    admissionYears: uniq(years.map((p) => p.admissionYear)).sort((a, b) => b - a),
+    structure,
   };
 }
 
@@ -248,6 +249,12 @@ export async function createStudent(actor: Actor, input: CreateStudentInput): Pr
     // One transaction: a failure at any step leaves neither a user nor a student profile behind.
     await prisma.$transaction(
       async (tx) => {
+        const place = await resolveAssignment(tx, {
+          departmentId: input.departmentId,
+          batch: input.batch,
+          division: input.division,
+          semester: input.semester,
+        });
         await tx.user.create({
           data: {
             id,
@@ -272,9 +279,11 @@ export async function createStudent(actor: Actor, input: CreateStudentInput): Pr
                 dateOfBirth: toDate(input.dateOfBirth),
                 gender: input.gender,
                 personalEmail: input.personalEmail,
-                batch: input.batch,
-                division: input.division,
-                semester: input.semester,
+                batch: place.batch,
+                batchId: place.batchId,
+                division: place.division,
+                divisionId: place.divisionId,
+                semester: place.semester,
                 academicStatus: input.academicStatus,
                 contacts: { create: contactRows(input) },
               },
@@ -327,6 +336,11 @@ export async function updateStudent(actor: Actor, id: string, input: UpdateStude
       });
       if (!before?.studentProfile) throw AppError.notFound("Student not found");
       const sp = before.studentProfile;
+      const place = await resolveAssignment(
+        tx,
+        { departmentId: input.departmentId, batch: input.batch, division: input.division, semester: input.semester },
+        { departmentId: before.profile?.departmentId ?? null, batch: sp.batch, division: sp.division, semester: sp.semester, batchId: sp.batchId, divisionId: sp.divisionId },
+      );
       // Captures the pre-change mapping for students that predate mapping history.
       await syncStudentMapping(tx, id);
 
@@ -345,9 +359,11 @@ export async function updateStudent(actor: Actor, id: string, input: UpdateStude
           dateOfBirth: toDate(input.dateOfBirth),
           gender: input.gender,
           personalEmail: input.personalEmail,
-          batch: input.batch,
-          division: input.division,
-          semester: input.semester,
+          batch: place.batch,
+          batchId: place.batchId,
+          division: place.division,
+          divisionId: place.divisionId,
+          semester: place.semester,
           academicStatus: input.academicStatus,
         },
       });
@@ -554,5 +570,41 @@ export async function getStudentTimeline(actor: Actor, id: string): Promise<Time
       actor: showActor ? e.actorLabel : null,
       verification: null,
     };
+  });
+}
+
+/** Moves students to another division of their own batch. Mapping history keeps the previous division. */
+export async function reassignDivision(actor: Actor, input: { studentIds: string[]; divisionId: string }): Promise<{ moved: number }> {
+  await authorizeModule(actor, MODULE, "EDIT");
+  const ids = [...new Set(input.studentIds)];
+  for (const id of ids) await authorizeStudentWrite(actor, id);
+
+  return prisma.$transaction(async (tx) => {
+    const division = await tx.division.findUnique({ where: { id: input.divisionId }, include: { batch: true } });
+    if (!division) throw AppError.validation("Division not found");
+    if (!division.isActive || !division.batch.isActive) throw AppError.validation("Inactive divisions cannot receive students");
+    const students = await tx.studentProfile.findMany({
+      where: { userId: { in: ids } },
+      select: { userId: true, batchId: true, divisionId: true },
+    });
+    if (students.length !== ids.length) throw AppError.validation("One or more students were not found");
+    if (students.some((s) => s.batchId !== division.batchId)) {
+      throw AppError.validation(`Only students of batch ${division.batch.name} can be moved to its divisions`);
+    }
+    const moving = students.filter((s) => s.divisionId !== division.id);
+    for (const s of moving) {
+      await tx.studentProfile.update({ where: { userId: s.userId }, data: { divisionId: division.id, division: division.name } });
+      await syncStudentMapping(tx, s.userId);
+    }
+    await recordAudit(tx, {
+      actor: auditActor(actor),
+      action: "STUDENTS_DIVISION_REASSIGNED",
+      targetType: "STRUCTURE",
+      targetId: division.id,
+      targetLabel: division.name,
+      summary: `Moved ${moving.length} student(s) to division ${division.name} of batch ${division.batch.name}`,
+      changes: { divisionId: division.id, studentIds: moving.map((s) => s.userId) },
+    });
+    return { moved: moving.length };
   });
 }

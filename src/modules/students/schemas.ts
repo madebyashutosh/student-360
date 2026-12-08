@@ -76,7 +76,7 @@ const studentFields = {
     .union([z.string(), z.number(), z.null()])
     .optional()
     .transform((v) => (v === "" || v === null || v === undefined ? null : Number(v)))
-    .refine((v) => v === null || (Number.isInteger(v) && v >= 1 && v <= 12), "Semester must be between 1 and 12"),
+    .refine((v) => v === null || (Number.isInteger(v) && v >= 1 && v <= 99), "Enter a valid semester"),
   academicStatus: z.enum(ACADEMIC_STATUSES).default("ACTIVE"),
   guardian: contact,
   emergency: contact,
@@ -105,7 +105,7 @@ export const studentListQuerySchema = z.object({
   dept: z.string().optional(),
   batch: z.string().optional(),
   division: z.string().optional(),
-  semester: z.coerce.number().int().min(1).max(12).optional().catch(undefined),
+  semester: z.coerce.number().int().min(1).max(99).optional().catch(undefined),
   year: z.coerce.number().int().optional().catch(undefined),
   academic: csv,
   account: csv,
@@ -123,3 +123,9 @@ export const studentListQuerySchema = z.object({
 export type CreateStudentInput = z.infer<typeof createStudentSchema>;
 export type UpdateStudentInput = z.infer<typeof updateStudentSchema>;
 export type StudentListQuery = z.infer<typeof studentListQuerySchema>;
+
+export const reassignDivisionSchema = z.object({
+  studentIds: z.array(z.string().uuid()).min(1, "Select at least one student").max(500),
+  divisionId: z.string().uuid("Choose a division"),
+});
+export type ReassignDivisionInput = z.infer<typeof reassignDivisionSchema>;

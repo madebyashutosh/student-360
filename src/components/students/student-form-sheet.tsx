@@ -94,10 +94,33 @@ export function StudentFormSheet({
   const [academicStatus, setAcademicStatus] = useState<AcademicStatus>(student?.academicStatus ?? "ACTIVE");
   const [accountStatus, setAccountStatus] = useState<"INVITED" | "PENDING_ACTIVATION">("INVITED");
 
+  const [batch, setBatch] = useState(student?.batch ?? NONE);
+  const [division, setDivision] = useState(student?.division ?? NONE);
+  const [semester, setSemester] = useState(student?.semester ? String(student.semester) : NONE);
+
+  const { structure } = options;
   const departments = useMemo(
-    () => options.departments.filter((d) => schoolId === NONE || d.schoolId === schoolId),
-    [options.departments, schoolId],
+    () =>
+      options.departments.filter(
+        (d) => (schoolId === NONE || d.schoolId === schoolId) && (structure.departments.find((x) => x.id === d.id)?.isActive !== false || d.id === student?.department?.id),
+      ),
+    [options.departments, schoolId, structure.departments, student?.department?.id],
   );
+  // New assignments only offer active entries; the value already on the record stays selectable.
+  const batchChoices = useMemo(
+    () => structure.batches.filter((b) => b.departmentId === departmentId && (b.isActive || b.name === student?.batch)),
+    [structure.batches, departmentId, student?.batch],
+  );
+  const selectedBatch = batchChoices.find((b) => b.name === batch);
+  const divisionChoices = useMemo(
+    () => structure.divisions.filter((d) => d.batchId === selectedBatch?.id && (d.isActive || d.name === student?.division)),
+    [structure.divisions, selectedBatch?.id, student?.division],
+  );
+  const semesterChoices = useMemo(
+    () => structure.semesters.filter((m) => m.departmentId === departmentId && (m.isActive || m.number === student?.semester)),
+    [structure.semesters, departmentId, student?.semester],
+  );
+  const orphan = (value: string, known: string[]) => (value !== NONE && !known.includes(value) ? [value] : []);
   const showContacts = !editing || student.contactsVisible;
   const contactsEditable = !editing || student.can.manageContacts;
 
@@ -122,9 +145,9 @@ export function StudentFormSheet({
       admissionYear: text("admissionYear"),
       admissionDate: toIso(admissionDate),
       departmentId: departmentId === NONE ? null : departmentId,
-      batch: text("batch"),
-      division: text("division"),
-      semester: text("semester"),
+      batch: batch === NONE ? "" : batch,
+      division: division === NONE ? "" : division,
+      semester: semester === NONE ? "" : semester,
       academicStatus,
       ...(showContacts && contactsEditable ? { guardian: contact("guardian"), emergency: contact("emergency") } : {}),
       ...(editing ? {} : { email: text("email"), accountStatus }),
@@ -253,6 +276,9 @@ export function StudentFormSheet({
                 value={departmentId}
                 onValueChange={(v) => {
                   setDepartmentId(v);
+                  setBatch(NONE);
+                  setDivision(NONE);
+                  setSemester(NONE);
                   const d = options.departments.find((x) => x.id === v);
                   if (d?.schoolId) setSchoolId(d.schoolId);
                 }}
@@ -266,9 +292,49 @@ export function StudentFormSheet({
               </Select>
               <FormMessage>{errors.departmentId}</FormMessage>
             </div>
-            {field("batch", "Batch", { defaultValue: student?.batch ?? "", placeholder: "e.g. 2024-28" })}
-            {field("division", "Division", { defaultValue: student?.division ?? "", placeholder: "e.g. A" })}
-            {field("semester", "Current semester", { type: "number", inputMode: "numeric", min: 1, max: 12, defaultValue: student?.semester ?? "" })}
+            <div className="space-y-1.5">
+              <Label htmlFor="batch">Batch</Label>
+              <Select
+                value={batch}
+                onValueChange={(v) => {
+                  setBatch(v);
+                  setDivision(NONE);
+                }}
+                disabled={pending || departmentId === NONE}
+              >
+                <SelectTrigger id="batch" className="w-full"><SelectValue placeholder="Choose a department first" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Not assigned</SelectItem>
+                  {orphan(batch, batchChoices.map((b) => b.name)).map((v) => <SelectItem key={v} value={v}>{v} (current)</SelectItem>)}
+                  {batchChoices.map((b) => <SelectItem key={b.id} value={b.name}>{b.name}{b.isActive ? "" : " (inactive)"}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <FormMessage>{errors.batch}</FormMessage>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="division">Division</Label>
+              <Select value={division} onValueChange={setDivision} disabled={pending || batch === NONE}>
+                <SelectTrigger id="division" className="w-full"><SelectValue placeholder="Choose a batch first" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Not assigned</SelectItem>
+                  {orphan(division, divisionChoices.map((d) => d.name)).map((v) => <SelectItem key={v} value={v}>{v} (current)</SelectItem>)}
+                  {divisionChoices.map((d) => <SelectItem key={d.id} value={d.name}>{d.name}{d.isActive ? "" : " (inactive)"}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <FormMessage>{errors.division}</FormMessage>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="semester">Current semester</Label>
+              <Select value={semester} onValueChange={setSemester} disabled={pending || departmentId === NONE}>
+                <SelectTrigger id="semester" className="w-full"><SelectValue placeholder="Choose a department first" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Not assigned</SelectItem>
+                  {orphan(semester, semesterChoices.map((m) => String(m.number))).map((v) => <SelectItem key={v} value={v}>Semester {v} (current)</SelectItem>)}
+                  {semesterChoices.map((m) => <SelectItem key={m.id} value={String(m.number)}>{m.name}{m.isActive ? "" : " (inactive)"}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <FormMessage>{errors.semester}</FormMessage>
+            </div>
             <div className="space-y-1.5">
               <Label htmlFor="academicStatus">Academic status</Label>
               <Select value={academicStatus} onValueChange={(v) => setAcademicStatus(v as AcademicStatus)} disabled={pending}>

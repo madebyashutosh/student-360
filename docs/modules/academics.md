@@ -11,6 +11,7 @@
 - Marks import stages the file once, validates without writes, then commits in one Serializable transaction (claims the import first, so a double commit conflicts). Rows land as **drafts**. Drafts may be replaced only when "replace drafts" is chosen; published results are never overwritten.
 - Corrections to published results: an administrator withdraws them to draft with a reason (audited), edits, and republishes.
 - Subjects in an examination must belong to the department and to a semester ≤ the exam semester (backlog papers). Allocations are unique per student/subject/semester; importing marks auto-allocates missing subjects.
+- Departments, batches, divisions and semesters come from the configurable [institution structure](institution.md). Subject creation, allocation and examination creation validate department/semester/batch against it (inactive ones cannot be newly used); marks import matches students by `batchId`; filters and dialogs use dependent dropdowns.
 - Student create/update calls `syncStudentMapping`, closing the old mapping row and opening a new one when school/department/batch/division/semester change (history preserved).
 
 **Permissions:** module access via `authorizeModule` plus scope grants `academics:read | write | publish | configure`. Examination Staff: write/publish within their department; Administrator: all, including `configure` (grading schemes, withdrawals); HoD/Faculty: read only (faculty cannot publish); Student: own **published** results. Exam staff need a department on their user profile (the demo seed sets `CSE`).

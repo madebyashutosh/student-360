@@ -25,7 +25,7 @@ export default async function StructurePage() {
       <StructureManager
         subjects={subjects}
         schemes={schemes}
-        departments={options.departments.map((d) => ({ id: d.id, name: d.name }))}
+        structure={options.structure}
         can={{ subjects: create, allocate: create, configure: manage }}
       />
     </>

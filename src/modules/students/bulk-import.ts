@@ -6,6 +6,7 @@ import { buildTemplate, readSheet, type TemplateColumn } from "@/lib/import/work
 import { can } from "@/lib/permissions";
 import type { Actor } from "@/lib/permissions/types";
 import { authorizeModule, withStudentIdentity } from "@/modules/access";
+import { loadStructure } from "@/modules/institution";
 import { createStudentSchema, type CreateStudentInput } from "./schemas";
 import { createStudent } from "./service";
 import { ACADEMIC_STATUSES, ACADEMIC_STATUS_LABELS, GENDERS, GENDER_LABELS, type AcademicStatus, type Gender } from "./shared";
@@ -17,7 +18,7 @@ const genderLabels = GENDERS.map((g) => GENDER_LABELS[g]);
 const DATE_FORMAT = "YYYY-MM-DD, e.g. 2003-08-15.";
 const PHONE_FORMAT = "7–20 digits; may start with + and include spaces, brackets or hyphens.";
 
-function columns(departments: string[], batches: string[], divisions: string[]): TemplateColumn[] {
+function columns(departments: string[], batches: string[], divisions: string[], semesters: string[]): TemplateColumn[] {
   return [
     { key: "name", header: "Full name", required: true, width: 26, description: "The student's full name.", accepted: "2–120 characters." },
     { key: "email", header: "Login email", required: true, width: 32, description: "Email used to sign in. Must be unique across all accounts.", accepted: "A valid email address." },
@@ -25,9 +26,9 @@ function columns(departments: string[], batches: string[], divisions: string[]):
     { key: "admissionNumber", header: "Admission number", required: true, width: 20, description: "Admission number. Must be unique.", accepted: "Letters, numbers and . _ / - (max 40)." },
     { key: "admissionYear", header: "Admission year", required: true, width: 16, description: "Year of admission.", accepted: "A four-digit year from 1990 to next year, e.g. 2024." },
     { key: "department", header: "Department", required: false, width: 28, description: "Department the student belongs to.", accepted: "A department name or code from the dropdown.", list: { values: departments, strict: true } },
-    { key: "batch", header: "Batch", required: false, width: 14, description: "Batch label.", accepted: "Free text (max 40), e.g. 2024-28. Dropdown lists existing batches.", list: { values: batches, strict: false } },
-    { key: "division", header: "Division", required: false, width: 12, description: "Division label.", accepted: "Free text (max 40). Dropdown lists existing divisions.", list: { values: divisions, strict: false } },
-    { key: "semester", header: "Semester", required: false, width: 12, description: "Current semester.", accepted: "A whole number from 1 to 12.", list: { values: Array.from({ length: 12 }, (_, i) => String(i + 1)), strict: true } },
+    { key: "batch", header: "Batch", required: false, width: 14, description: "Batch label.", accepted: "A configured, active batch of the student's department. Needs a department.", list: { values: batches, strict: false } },
+    { key: "division", header: "Division", required: false, width: 12, description: "Division label.", accepted: "A configured, active division of the batch. Needs a batch.", list: { values: divisions, strict: false } },
+    { key: "semester", header: "Semester", required: false, width: 12, description: "Current semester.", accepted: "A semester configured for the student's department. Needs a department.", list: { values: semesters, strict: false } },
     { key: "academicStatus", header: "Academic status", required: false, width: 18, description: "Academic standing.", accepted: `${academicLabels.join(", ")}. Defaults to Active.`, list: { values: academicLabels, strict: true } },
     { key: "accountStatus", header: "Account status", required: false, width: 20, description: "Invited sends a set-password email now. Pending activation creates the account without sending anything.", accepted: "Invited (default) or Pending activation.", list: { values: ["Invited", "Pending activation"], strict: true } },
     { key: "dateOfBirth", header: "Date of birth", required: false, width: 16, description: "Date of birth.", accepted: DATE_FORMAT },
@@ -47,51 +48,87 @@ function columns(departments: string[], batches: string[], divisions: string[]):
 }
 
 async function references() {
-  const [departments, batchRows, divisionRows] = await Promise.all([
-    prisma.department.findMany({ select: { id: true, name: true, code: true }, orderBy: { name: "asc" } }),
-    prisma.studentProfile.findMany({ where: { batch: { not: null } }, select: { batch: true }, distinct: ["batch"], orderBy: { batch: "asc" }, take: 200 }),
-    prisma.studentProfile.findMany({ where: { division: { not: null } }, select: { division: true }, distinct: ["division"], orderBy: { division: "asc" }, take: 200 }),
-  ]);
+  const tree = await loadStructure({ includeInactive: false });
+  const unique = (values: string[]) => [...new Set(values)];
   return {
-    departments,
-    batches: batchRows.flatMap((b) => (b.batch ? [b.batch] : [])),
-    divisions: divisionRows.flatMap((d) => (d.division ? [d.division] : [])),
+    tree,
+    departments: tree.departments,
+    batches: unique(tree.batches.map((b) => b.name)),
+    divisions: unique(tree.divisions.map((d) => d.name)),
+    semesters: unique(tree.semesters.map((m) => String(m.number))),
   };
 }
 
 export async function buildStudentTemplate(actor: Actor): Promise<Buffer> {
   await authorizeModule(actor, MODULE, "CREATE");
   const ref = await references();
-  const dept = ref.departments[0]?.name ?? "";
+  // Sample rows use whatever this institution has configured, so the template never carries fixed values.
+  const dept = ref.departments.find((d) => ref.tree.batches.some((b) => b.departmentId === d.id)) ?? ref.departments[0];
+  const batch = ref.tree.batches.find((b) => b.departmentId === dept?.id);
+  const divisions = ref.tree.divisions.filter((d) => d.batchId === batch?.id);
+  const semester = ref.tree.semesters.find((m) => m.departmentId === dept?.id);
+  const place = { department: dept?.name ?? "", batch: batch?.name ?? "", semester: semester?.number ?? "" };
   return buildTemplate({
-    columns: columns(ref.departments.map((d) => d.name), ref.batches, ref.divisions),
+    columns: columns(ref.departments.map((d) => d.name), ref.batches, ref.divisions, ref.semesters),
     examples: [
       {
-        name: "Ananya Rao (example)", email: "ananya.rao@example.edu", institutionalId: "STU-2024-001", admissionNumber: "ADM-2024-001", admissionYear: 2024,
-        department: dept, batch: "2024-28", division: "A", semester: 3, academicStatus: "Active", accountStatus: "Invited",
-        dateOfBirth: "2005-08-15", gender: "Female", personalEmail: "ananya.family@example.com", phone: "+91 98765 43210", admissionDate: "2024-07-20",
+        name: "Ananya Rao (example)", email: "ananya.rao@example.edu", institutionalId: "STU-0001", admissionNumber: "ADM-0001", admissionYear: batch?.admissionYear ?? new Date().getFullYear(),
+        ...place, division: divisions[0]?.name ?? "", academicStatus: "Active", accountStatus: "Invited",
+        dateOfBirth: "2005-08-15", gender: "Female", personalEmail: "ananya.family@example.com", phone: "+91 98765 43210",
         guardianName: "Suresh Rao", guardianRelationship: "Father", guardianPhone: "+91 98765 00001", guardianEmail: "suresh.rao@example.com",
         emergencyName: "Lata Rao", emergencyRelationship: "Mother", emergencyPhone: "+91 98765 00002",
       },
-      { name: "Karan Mehta (example)", email: "karan.mehta@example.edu", institutionalId: "STU-2024-002", admissionNumber: "ADM-2024-002", admissionYear: 2024, department: dept, batch: "2024-28", division: "B", semester: 3, accountStatus: "Pending activation" },
-      { name: "Sara Khan (example)", email: "sara.khan@example.edu", institutionalId: "STU-2023-044", admissionNumber: "ADM-2023-044", admissionYear: 2023, academicStatus: "On leave" },
+      { name: "Karan Mehta (example)", email: "karan.mehta@example.edu", institutionalId: "STU-0002", admissionNumber: "ADM-0002", admissionYear: batch?.admissionYear ?? new Date().getFullYear(), ...place, division: divisions[1]?.name ?? divisions[0]?.name ?? "", accountStatus: "Pending activation" },
+      { name: "Sara Khan (example)", email: "sara.khan@example.edu", institutionalId: "STU-0003", admissionNumber: "ADM-0003", admissionYear: batch?.admissionYear ?? new Date().getFullYear(), academicStatus: "On leave" },
     ],
     notes: [
       "1. Replace the three grey example rows with your data (delete them if unused). Keep the header row as it is.",
       "2. Columns marked * are required. Extra columns are ignored.",
       "3. Existing students are never changed: a row whose login email, Student ID or admission number already exists is rejected.",
-      "4. Upload the file on Students → Bulk add. You will see a preview with every problem before anything is created.",
-      "5. Dates must be typed as YYYY-MM-DD. Guardian and emergency contacts are optional but must be complete when started.",
+      "4. Department, batch, division and semester must already be configured under Administration → Structure; the dropdowns list the current options.",
+      "5. Upload the file on Students → Bulk add. You will see a preview with every problem before anything is created.",
+      "6. Dates must be typed as YYYY-MM-DD. Guardian and emergency contacts are optional but must be complete when started.",
     ],
   });
 }
 
 type Parsed = ValidatedRow<CreateStudentInput>;
+/** Checks batch, division and semester against the configured hierarchy (active entries only). */
+function validatePlacement(
+  tree: Awaited<ReturnType<typeof references>>["tree"],
+  departmentId: string | null,
+  cells: Record<string, string | undefined>,
+  add: (key: string, message: string) => void,
+) {
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  let batchId: string | null = null;
+  if (!isBlank(cells.batch)) {
+    if (!departmentId) add("batch", "Choose a department before a batch");
+    else {
+      const batch = tree.batches.find((b) => b.departmentId === departmentId && same(b.name, cells.batch ?? ""));
+      if (batch) batchId = batch.id;
+      else add("batch", `Batch "${cells.batch}" is not an active batch of this department`);
+    }
+  }
+  if (!isBlank(cells.division)) {
+    if (isBlank(cells.batch)) add("division", "Choose a batch before a division");
+    else if (batchId && !tree.divisions.some((d) => d.batchId === batchId && same(d.name, cells.division ?? ""))) {
+      add("division", `Division "${cells.division}" is not an active division of batch ${cells.batch}`);
+    }
+  }
+  if (!isBlank(cells.semester)) {
+    if (!departmentId) add("semester", "Choose a department before a semester");
+    else if (!tree.semesters.some((m) => m.departmentId === departmentId && String(m.number) === (cells.semester ?? "").trim())) {
+      add("semester", `Semester ${cells.semester} is not configured for this department`);
+    }
+  }
+}
+
 const headerOf = (cols: TemplateColumn[], key: string) => cols.find((c) => c.key === key)?.header ?? key;
 
 async function validate(actor: Actor, file: Buffer): Promise<Parsed[]> {
   const ref = await references();
-  const cols = columns([], [], []);
+  const cols = columns([], [], [], []);
   const sheetRows = await readSheet(file, cols);
 
   const dept = lookup(ref.departments.flatMap((d) => [[d.name, d.id], [d.code, d.id]] as [string, string][]));
@@ -114,6 +151,7 @@ async function validate(actor: Actor, file: Buffer): Promise<Parsed[]> {
       departmentId = dept(value("department")) ?? null;
       if (!departmentId) add("department", `Department "${value("department")}" not found`);
     }
+    validatePlacement(ref.tree, departmentId, cells, add);
     if (!can(actorCtx, "student:write", { departmentId: departmentId ?? undefined })) {
       add("department", "You can only add students to departments within your access");
     }
@@ -190,7 +228,7 @@ async function validate(actor: Actor, file: Buffer): Promise<Parsed[]> {
 
 export async function previewStudentImport(actor: Actor, file: Buffer): Promise<ImportPreview> {
   await authorizeModule(actor, MODULE, "CREATE");
-  return toPreview(columns([], [], []), await validate(actor, file));
+  return toPreview(columns([], [], [], []), await validate(actor, file));
 }
 
 export async function commitStudentImport(actor: Actor, file: Buffer, rowNumbers: number[]): Promise<ImportCommitResult> {

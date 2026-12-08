@@ -114,7 +114,11 @@ model StudentAcademicMapping {
   departmentId  String?        @db.Uuid
   department    Department?    @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   batch         String?
+  batchId       String?        @db.Uuid
+  batchRef      Batch?         @relation(fields: [batchId], references: [id], onDelete: Restrict)
   division      String?
+  divisionId    String?        @db.Uuid
+  divisionRef   Division?      @relation(fields: [divisionId], references: [id], onDelete: Restrict)
   semester      Int?
   effectiveFrom DateTime       @default(now())
   /// Null while this is the current mapping.
@@ -133,6 +137,8 @@ model Examination {
   departmentId    String          @db.Uuid
   department      Department      @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   batch           String
+  batchId         String?         @db.Uuid
+  batchRef        Batch?          @relation(fields: [batchId], references: [id], onDelete: Restrict)
   gradingSchemeId String          @db.Uuid
   gradingScheme   GradingScheme   @relation(fields: [gradingSchemeId], references: [id], onDelete: Restrict)
   defaultMaxMarks Decimal         @db.Decimal(7, 2)

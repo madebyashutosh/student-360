@@ -5,6 +5,7 @@ import { can } from "@/lib/permissions";
 import type { Actor } from "@/lib/permissions/types";
 import { canAccessModule, studentScopeFilter, withStudentIdentity } from "@/modules/access";
 import { recordAudit } from "@/modules/audit";
+import { loadStructure } from "@/modules/institution";
 import {
   academicStanding,
   activeBacklogSubjects,
@@ -367,27 +368,15 @@ export async function getAcademicDashboard(actor: Actor, filters: AcademicFilter
 export async function getAcademicFilterOptions(actor: Actor): Promise<AcademicFilterOptions> {
   await authorizeAcademics(actor, "VIEW", "academics:read", {});
   assertStaff(actor);
-  const scope = departmentScope(actor, "academics:read");
-  const [schools, departments, profiles] = await Promise.all([
-    prisma.school.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
-    prisma.department.findMany({
-      where: scope ? { id: { in: scope } } : {},
-      select: { id: true, name: true, code: true, schoolId: true },
-      orderBy: { name: "asc" },
-    }),
-    prisma.studentProfile.findMany({
-      where: { user: cohortWhere(actor, {}) },
-      select: { batch: true, division: true, semester: true },
-      distinct: ["batch", "division", "semester"],
-      take: 2000,
-    }),
-  ]);
-  const uniq = <T>(values: (T | null)[]) => [...new Set(values.filter((v): v is T => v !== null))];
+  // Inactive entries stay filterable: results of completed batches remain reportable.
+  const structure = await loadStructure({ includeInactive: true, departmentIds: departmentScope(actor, "academics:read") });
+  const uniq = <T>(values: T[]) => [...new Set(values)];
   return {
-    schools: scope ? schools.filter((s) => departments.some((d) => d.schoolId === s.id)) : schools,
-    departments,
-    batches: uniq(profiles.map((p) => p.batch)).sort(),
-    divisions: uniq(profiles.map((p) => p.division)).sort(),
-    semesters: uniq(profiles.map((p) => p.semester)).sort((a, b) => a - b),
+    schools: structure.schools.map(({ id, name }) => ({ id, name })),
+    departments: structure.departments.map(({ id, name, code, schoolId }) => ({ id, name, code, schoolId })),
+    batches: uniq(structure.batches.map((b) => b.name)).sort(),
+    divisions: uniq(structure.divisions.map((d) => d.name)).sort(),
+    semesters: uniq(structure.semesters.map((m) => m.number)).sort((x, y) => x - y),
+    structure,
   };
 }

@@ -1,3 +1,4 @@
+import type { StructureTree } from "@/modules/institution/shared";
 import type { AcademicStatus, AccountStatus, Gender } from "@/generated/prisma/enums";
 
 export type { AcademicStatus, Gender };
@@ -67,6 +68,7 @@ export interface StudentFilterOptions {
   divisions: string[];
   semesters: number[];
   admissionYears: number[];
+  structure: StructureTree;
 }
 
 export interface StudentListResult {

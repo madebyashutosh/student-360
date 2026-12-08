@@ -1,9 +1,9 @@
+import type { StructureTree } from "@/modules/institution/shared";
 import type { BacklogRecord, CgpaPolicy, GradeBandInput, ProgressionPoint, ResultFact, Standing } from "./calc";
 
 export type { BacklogRecord, CgpaPolicy, GradeBandInput, ProgressionPoint, ResultFact, Standing };
 export { STANDING_LABELS } from "./calc";
 
-export const SEMESTER_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
 
 export const MARKS_IMPORT_LIMITS = {
   maxRows: 5000,
@@ -209,6 +209,8 @@ export interface AcademicFilterOptions {
   batches: string[];
   divisions: string[];
   semesters: number[];
+  /** Configured hierarchy (limited to the actor's departments) for dependent filters. */
+  structure: StructureTree;
 }
 
 export const toNumber = (v: { toString(): string } | number): number => (typeof v === "number" ? v : Number(v.toString()));

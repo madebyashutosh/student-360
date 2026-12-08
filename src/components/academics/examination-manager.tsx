@@ -16,19 +16,21 @@ import { Textarea } from "@/components/ui/textarea";
 import { ApiClientError, apiRequest } from "@/lib/api/client";
 import type { ExaminationReview } from "@/modules/academics";
 import type { ExaminationView, GradingSchemeView } from "@/modules/academics/shared";
+import type { StructureTree } from "@/modules/institution/shared";
+import { PlacementSelects } from "@/components/shared/placement-selects";
 
 interface Props {
   examinations: ExaminationView[];
-  departments: { id: string; name: string }[];
+  structure: StructureTree;
   schemes: GradingSchemeView[];
   can: { create: boolean; publish: boolean; withdraw: boolean };
 }
 
 const errorMessage = (err: unknown, fallback: string) => (err instanceof ApiClientError ? err.message : fallback);
 
-function CreateExaminationDialog({ open, onClose, departments, schemes }: { open: boolean; onClose: () => void; departments: Props["departments"]; schemes: Props["schemes"] }) {
+function CreateExaminationDialog({ open, onClose, structure, schemes }: { open: boolean; onClose: () => void; structure: Props["structure"]; schemes: Props["schemes"] }) {
   const router = useRouter();
-  const [form, setForm] = useState({ name: "", academicYear: "", semester: "1", departmentId: "", batch: "", gradingSchemeId: "", defaultMaxMarks: "100" });
+  const [form, setForm] = useState({ name: "", academicYear: "", semester: "", departmentId: "", batch: "", gradingSchemeId: "", defaultMaxMarks: "100" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
@@ -71,16 +73,13 @@ function CreateExaminationDialog({ open, onClose, departments, schemes }: { open
         <div className="grid gap-3 sm:grid-cols-2">
           {field("name", "Name", "End semester exam")}
           {field("academicYear", "Academic year", "2025-26")}
-          <div className="space-y-1.5">
-            <Label>Department</Label>
-            <Select value={form.departmentId} onValueChange={set("departmentId")}>
-              <SelectTrigger className="w-full"><SelectValue placeholder="Select department" /></SelectTrigger>
-              <SelectContent>{departments.map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}</SelectContent>
-            </Select>
-            {errors.departmentId && <p className="text-xs text-destructive">{errors.departmentId}</p>}
-          </div>
-          {field("batch", "Batch", "2024-28")}
-          {field("semester", "Semester")}
+          <PlacementSelects
+            idPrefix="exam"
+            tree={structure}
+            value={{ departmentId: form.departmentId, batch: form.batch, division: "", semester: form.semester }}
+            onChange={(p) => setForm((f) => ({ ...f, departmentId: p.departmentId, batch: p.batch, semester: p.semester }))}
+            errors={errors}
+          />
           {field("defaultMaxMarks", "Default maximum marks")}
           <div className="space-y-1.5 sm:col-span-2">
             <Label>Grading scheme</Label>
@@ -199,7 +198,7 @@ function ReviewDialog({ exam, mode, onClose }: { exam: ExaminationView | null; m
   );
 }
 
-export function ExaminationManager({ examinations, departments, schemes, can }: Props) {
+export function ExaminationManager({ examinations, structure, schemes, can }: Props) {
   const [creating, setCreating] = useState(false);
   const [target, setTarget] = useState<{ exam: ExaminationView; mode: Mode } | null>(null);
   return (
@@ -242,7 +241,7 @@ export function ExaminationManager({ examinations, departments, schemes, can }: 
           </Table>
         </div>
       )}
-      <CreateExaminationDialog open={creating} onClose={() => setCreating(false)} departments={departments} schemes={schemes} />
+      <CreateExaminationDialog open={creating} onClose={() => setCreating(false)} structure={structure} schemes={schemes} />
       <ReviewDialog exam={target?.exam ?? null} mode={target?.mode ?? "publish"} onClose={() => setTarget(null)} />
     </div>
   );

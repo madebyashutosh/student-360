@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db/prisma";
 import { AppError } from "@/lib/errors/app-error";
 import type { Actor } from "@/lib/permissions/types";
 import { recordAudit } from "@/modules/audit";
+import { assertDepartmentUsable, assertSemesterConfigured, findBatch } from "@/modules/institution";
 import { validateBands } from "./calc";
 import { listSchemes } from "./facts";
 import type { AllocateSubjectsInput, ExaminationInput, GradingSchemeInput, SubjectInput, UpdateSubjectInput } from "./schemas";
@@ -50,9 +51,10 @@ export async function listSubjects(actor: Actor, filter: { departmentId?: string
 
 export async function createSubject(actor: Actor, input: SubjectInput): Promise<SubjectView> {
   await authorizeAcademics(actor, "CREATE", "academics:write", { departmentId: input.departmentId });
-  if (!(await prisma.department.count({ where: { id: input.departmentId } }))) throw AppError.validation("Department not found");
   try {
     return await prisma.$transaction(async (tx) => {
+      await assertDepartmentUsable(tx, input.departmentId);
+      await assertSemesterConfigured(tx, input.departmentId, input.semester);
       const subject = await tx.subject.create({
         data: { ...input, createdById: actor.userId, updatedById: actor.userId },
         include: subjectInclude,
@@ -79,6 +81,7 @@ export async function updateSubject(actor: Actor, id: string, input: UpdateSubje
   await authorizeAcademics(actor, "EDIT", "academics:write", { departmentId: existing.departmentId });
   try {
     return await prisma.$transaction(async (tx) => {
+      if (input.semester !== existing.semester) await assertSemesterConfigured(tx, existing.departmentId, input.semester);
       const used = await tx.subjectResult.count({ where: { subjectId: id } });
       if (used > 0 && (toNumber(existing.credits) !== input.credits || existing.semester !== input.semester)) {
         throw AppError.conflict("Credits and semester cannot change once results exist for this subject");
@@ -123,10 +126,19 @@ export async function allocateSubjects(actor: Actor, input: AllocateSubjectsInpu
 
   await authorizeAcademics(actor, "EDIT", "academics:write", { departmentId });
 
+  await assertSemesterConfigured(prisma, departmentId, input.semester);
+  const batchName = input.studentIds?.length ? null : (await findBatch(prisma, departmentId, input.batch ?? "")).name;
+  if (batchName && input.division) {
+    const batch = await findBatch(prisma, departmentId, batchName);
+    if (!(await prisma.division.count({ where: { batchId: batch.id, name: { equals: input.division, mode: "insensitive" } } }))) {
+      throw AppError.validation(`Division "${input.division}" does not exist in batch ${batch.name}`);
+    }
+  }
+
   const students = await prisma.studentProfile.findMany({
     where: input.studentIds?.length
       ? { userId: { in: input.studentIds }, user: { profile: { departmentId } } }
-      : { batch: input.batch, ...(input.division ? { division: input.division } : {}), user: { profile: { departmentId } } },
+      : { batch: batchName ?? undefined, ...(input.division ? { division: { equals: input.division, mode: "insensitive" as const } } : {}), user: { profile: { departmentId } } },
     select: { userId: true },
     take: 2000,
   });
@@ -284,20 +296,23 @@ export async function getExamination(actor: Actor, id: string): Promise<Examinat
 
 export async function createExamination(actor: Actor, input: ExaminationInput): Promise<ExaminationView> {
   await authorizeAcademics(actor, "CREATE", "academics:write", { departmentId: input.departmentId });
-  if (!(await prisma.department.count({ where: { id: input.departmentId } }))) throw AppError.validation("Department not found");
   const scheme = input.gradingSchemeId
     ? await prisma.gradingScheme.findUnique({ where: { id: input.gradingSchemeId } })
     : await prisma.gradingScheme.findFirst({ where: { isDefault: true } });
   if (!scheme) throw AppError.validation("No grading scheme is available. An administrator must configure a default grading scheme first.");
   try {
     return await prisma.$transaction(async (tx) => {
+      await assertDepartmentUsable(tx, input.departmentId);
+      await assertSemesterConfigured(tx, input.departmentId, input.semester);
+      const batch = await findBatch(tx, input.departmentId, input.batch);
       const exam = await tx.examination.create({
         data: {
           name: input.name,
           academicYear: input.academicYear,
           semester: input.semester,
           departmentId: input.departmentId,
-          batch: input.batch,
+          batch: batch.name,
+          batchId: batch.id,
           gradingSchemeId: scheme.id,
           defaultMaxMarks: input.defaultMaxMarks,
           createdById: actor.userId,

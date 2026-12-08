@@ -8,6 +8,7 @@ import { AppError } from "@/lib/errors/app-error";
 import type { Actor } from "@/lib/permissions/types";
 import { authorizeModule, canAccessModule, describeRoleAccess, ROLE_META } from "@/modules/access";
 import { recordAudit } from "@/modules/audit";
+import { assertDepartmentUsable } from "@/modules/institution";
 import { usersToCsv } from "./csv";
 import type { BulkActionInput, CreateUserInput, UpdateUserInput } from "./schemas";
 import type {
@@ -121,7 +122,7 @@ export async function countUsers(actor: Actor): Promise<{ users: number; student
 
 export async function listDepartments(actor: Actor): Promise<DepartmentOption[]> {
   await authorizeModule(actor, MODULE, "VIEW");
-  return prisma.department.findMany({ select: { id: true, name: true, code: true }, orderBy: { name: "asc" } });
+  return prisma.department.findMany({ where: { isActive: true }, select: { id: true, name: true, code: true }, orderBy: { name: "asc" } });
 }
 
 export async function getUserDetail(actor: Actor, id: string) {
@@ -213,10 +214,7 @@ export async function createUser(actor: Actor, input: CreateUserInput): Promise<
         : "This institutional ID is already assigned",
     );
   }
-  if (input.departmentId) {
-    const exists = await prisma.department.count({ where: { id: input.departmentId } });
-    if (!exists) throw AppError.validation("Department not found");
-  }
+  if (input.departmentId) await assertDepartmentUsable(prisma, input.departmentId);
 
   const id = randomUUID();
   const passwordHash = await unusablePasswordHash();
@@ -262,6 +260,9 @@ export async function updateUser(actor: Actor, id: string, input: UpdateUserInpu
   if (input.departmentId) {
     const exists = await prisma.department.count({ where: { id: input.departmentId } });
     if (!exists) throw AppError.validation("Department not found");
+    // Keeping an existing (since deactivated) department is fine; assigning one is not.
+    const held = await prisma.userProfile.findUnique({ where: { userId: id }, select: { departmentId: true } });
+    if (held?.departmentId !== input.departmentId) await assertDepartmentUsable(prisma, input.departmentId);
   }
   if (input.institutionalId) {
     const clash = await prisma.userProfile.findFirst({
