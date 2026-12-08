@@ -3,7 +3,7 @@
 import * as React from "react"
 import { Command as CommandPrimitive } from "cmdk"
 import { cn } from "@/lib/utils"
-import { SearchIcon } from "lucide-react"
+import { SearchIcon, XIcon } from "lucide-react"
 
 import {
   Dialog,
@@ -80,6 +80,16 @@ function CommandInput({
         )}
         {...props}
       />
+      {props.value && props.onValueChange && (
+        <button
+          type="button"
+          onClick={() => props.onValueChange?.("")}
+          aria-label="Clear search"
+          className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <XIcon className="size-3.5" />
+        </button>
+      )}
     </div>
   )
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, PlusCircle } from "lucide-react";
+import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,6 +34,7 @@ export function DataTableFacetedFilter({
   selected: string[];
   onChange: (values: string[]) => void;
 }) {
+  const [query, setQuery] = useState("");
   const set = new Set(selected);
   return (
     <Popover>
@@ -67,7 +69,7 @@ export function DataTableFacetedFilter({
       </PopoverTrigger>
       <PopoverContent className="w-56 p-0" align="start">
         <Command>
-          <CommandInput placeholder={title} />
+          <CommandInput placeholder={title} value={query} onValueChange={setQuery} />
           <CommandList>
             <CommandEmpty>No results.</CommandEmpty>
             <CommandGroup>

@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { FormMessage } from "@/components/shared/form-message";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -10,6 +10,36 @@ import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth/client";
 
 const MIN_LENGTH = 8;
+
+function PasswordInput({ id, name, disabled, autoFocus }: { id: string; name: string; disabled: boolean; autoFocus?: boolean }) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="relative">
+      <Input
+        id={id}
+        name={name}
+        type={show ? "text" : "password"}
+        autoComplete="new-password"
+        disabled={disabled}
+        autoFocus={autoFocus}
+        className="pr-9"
+      />
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        // Inset inside the 32px input so hover/focus states stay within its border box.
+        className="absolute top-0.5 right-0.5 size-7"
+        onClick={() => setShow((v) => !v)}
+        aria-label={show ? "Hide password" : "Show password"}
+        aria-pressed={show}
+        disabled={disabled}
+      >
+        {show ? <EyeOff /> : <Eye />}
+      </Button>
+    </div>
+  );
+}
 
 export function ResetPasswordForm({ token }: { token: string }) {
   const [pending, setPending] = useState(false);
@@ -48,11 +78,11 @@ export function ResetPasswordForm({ token }: { token: string }) {
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         <div className="space-y-1.5">
           <Label htmlFor="password">New password</Label>
-          <Input id="password" name="password" type="password" autoComplete="new-password" disabled={pending} autoFocus />
+          <PasswordInput id="password" name="password" disabled={pending} autoFocus />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="confirm">Confirm password</Label>
-          <Input id="confirm" name="confirm" type="password" autoComplete="new-password" disabled={pending} />
+          <PasswordInput id="confirm" name="confirm" disabled={pending} />
           <FormMessage>{error}</FormMessage>
         </div>
         <Button type="submit" className="w-full" size="lg" disabled={pending}>

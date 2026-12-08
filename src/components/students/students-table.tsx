@@ -38,7 +38,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/shared/search-input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { apiRequest } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
@@ -329,16 +329,14 @@ export function StudentsTable({ result, options, sort, can }: Props) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-72">
-          <Search aria-hidden className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search name, ID, admission no. or email"
-            aria-label="Search students"
-            className="h-8 pl-8"
-          />
-        </div>
+        <SearchInput
+          value={search}
+          onValueChange={setSearch}
+          placeholder="Search name, ID, admission no. or email"
+          aria-label="Search students"
+          className="w-full sm:w-72"
+          inputClassName="h-8"
+        />
         {selectFilter("school", "School", options.schools.map((s) => ({ value: s.id, label: s.name })))}
         {selectFilter("dept", "Department", visibleDepartments.map((d) => ({ value: d.id, label: d.name })))}
         {selectFilter("batch", "Batch", options.batches.map((b) => ({ value: b, label: b })))}

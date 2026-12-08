@@ -15,7 +15,7 @@ import { DatePicker } from "@/components/shared/date-picker";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/shared/search-input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -167,16 +167,14 @@ export function UsersTable({ users, departments, currentUserId, can, openNew }: 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-72">
-          <Search aria-hidden className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(e) => table.setGlobalFilter(e.target.value)}
-            placeholder="Search name, email or user ID"
-            aria-label="Search users"
-            className="h-8 pl-8"
-          />
-        </div>
+        <SearchInput
+          value={search}
+          onValueChange={(v) => table.setGlobalFilter(v)}
+          placeholder="Search name, email or user ID"
+          aria-label="Search users"
+          className="w-full sm:w-72"
+          inputClassName="h-8"
+        />
         <DataTableFacetedFilter
           title="Role"
           selected={roleFilter}

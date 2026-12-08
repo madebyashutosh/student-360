@@ -53,6 +53,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { SearchInput } from "@/components/shared/search-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -159,6 +160,7 @@ export function DesignSystemPreview() {
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState(true);
   const [query, setQuery] = useState("");
+  const [tableQuery, setTableQuery] = useState("");
   const [email, setEmail] = useState("not-an-email");
 
   function simulateLoading() {
@@ -241,10 +243,7 @@ export function DesignSystemPreview() {
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="ds-search">Search</Label>
-            <div className="relative">
-              <Search className="pointer-events-none absolute top-2 left-2.5 size-4 text-muted-foreground" />
-              <Input id="ds-search" className="pl-8" placeholder="Search students" value={query} onChange={(e) => setQuery(e.target.value)} />
-            </div>
+            <SearchInput id="ds-search" placeholder="Search students" value={query} onValueChange={setQuery} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="ds-email">Email (validation)</Label>
@@ -396,10 +395,7 @@ export function DesignSystemPreview() {
       <Section id="data" title="Data display" description="Sample data — illustrative only, not connected to the database.">
         <div className="rounded-lg border">
           <div className="flex flex-wrap items-center gap-2 border-b p-3">
-            <div className="relative w-full max-w-xs">
-              <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input aria-label="Find students" placeholder="Find students" className="pl-8" />
-            </div>
+            <SearchInput aria-label="Find students" placeholder="Find students" value={tableQuery} onValueChange={setTableQuery} className="w-full max-w-xs" />
             <Select defaultValue="all">
               <SelectTrigger aria-label="Verification filter" className="w-40"><SelectValue /></SelectTrigger>
               <SelectContent>

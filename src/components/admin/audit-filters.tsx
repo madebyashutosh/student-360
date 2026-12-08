@@ -1,10 +1,9 @@
 "use client";
 
-import { Search } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/shared/search-input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AUDIT_ACTIONS, AUDIT_ACTION_LABELS } from "@/modules/audit/shared";
 
@@ -36,10 +35,17 @@ export function AuditFilters() {
         apply({ q: q.trim() || null });
       }}
     >
-      <div className="relative w-full sm:w-72">
-        <Search aria-hidden className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search summary, actor or target" aria-label="Search audit logs" className="h-8 pl-8" />
-      </div>
+      <SearchInput
+        value={q}
+        onValueChange={setQ}
+        onClear={() => {
+          if (params.get("q")) apply({ q: null });
+        }}
+        placeholder="Search summary, actor or target"
+        aria-label="Search audit logs"
+        className="w-full sm:w-72"
+        inputClassName="h-8"
+      />
       <Select value={params.get("action") ?? ALL} onValueChange={(v) => apply({ action: v === ALL ? null : v })}>
         <SelectTrigger size="sm" className="w-56" aria-label="Filter by action">
           <SelectValue />
