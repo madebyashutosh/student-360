@@ -1,5 +1,7 @@
 import {
   columnFilteringFeature,
+  columnResizingFeature,
+  columnSizingFeature,
   columnVisibilityFeature,
   createFilteredRowModel,
   createPaginatedRowModel,
@@ -16,6 +18,8 @@ import {
 /** Features shared by every Student 360 data table (TanStack Table v9, client-side models). */
 export const dataTableFeatures = tableFeatures({
   columnFilteringFeature,
+  columnResizingFeature,
+  columnSizingFeature,
   columnVisibilityFeature,
   globalFilteringFeature,
   rowPaginationFeature,

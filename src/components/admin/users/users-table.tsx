@@ -87,6 +87,7 @@ export function UsersTable({ users, departments, currentUserId, can, openNew }: 
     getColumnCanGlobalFilter: (column) => ["name", "email", "institutionalId"].includes(column.id),
     globalFilterFn: "includesString",
     autoResetPageIndex: true,
+    columnResizeMode: "onChange",
   });
 
   const state = table.store.state;
@@ -276,6 +277,7 @@ export function UsersTable({ users, departments, currentUserId, can, openNew }: 
 
       <DataTable
         table={table}
+        resizable
         columnCount={columns.length}
         empty={
           hasFilters ? (

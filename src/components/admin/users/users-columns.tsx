@@ -50,6 +50,8 @@ export function buildUserColumns({
   return helper.columns([
     helper.display({
       id: "select",
+      size: 44,
+      enableResizing: false,
       header: ({ table }) => (
         <Checkbox
           checked={table.getIsAllPageRowsSelected() || (table.getIsSomePageRowsSelected() && "indeterminate")}
@@ -70,6 +72,9 @@ export function buildUserColumns({
     }),
     helper.accessor("name", {
       id: "name",
+      size: 240,
+      minSize: 170,
+      maxSize: 480,
       header: ({ column }) => <DataTableColumnHeader column={column} title="User" />,
       cell: ({ row }) => {
         const u = row.original;
@@ -78,7 +83,7 @@ export function buildUserColumns({
             <UserAvatar name={u.name} image={u.image} thumb className="size-7" />
             <Link
               href={`/admin/users/${u.id}`}
-              className="max-w-48 truncate font-medium hover:underline focus-visible:underline"
+              className="min-w-0 truncate font-medium hover:underline focus-visible:underline"
             >
               {u.name}
             </Link>
@@ -89,30 +94,45 @@ export function buildUserColumns({
     }),
     helper.accessor("email", {
       id: "email",
+      size: 250,
+      minSize: 150,
+      maxSize: 480,
       header: ({ column }) => <DataTableColumnHeader column={column} title="Email" />,
-      cell: ({ getValue }) => <span className="block max-w-56 truncate text-muted-foreground">{getValue()}</span>,
+      cell: ({ getValue }) => <span className="block truncate text-muted-foreground">{getValue()}</span>,
     }),
     helper.accessor((u) => u.institutionalId ?? "", {
       id: "institutionalId",
+      size: 130,
+      minSize: 110,
+      maxSize: 260,
       header: ({ column }) => <DataTableColumnHeader column={column} title="User ID" />,
       cell: ({ getValue }) => <span className="font-mono text-xs">{getValue() || "—"}</span>,
     }),
     helper.accessor((u) => u.roles.map((r) => ROLE_META[r].label).join(", "), {
       id: "roles",
+      size: 200,
+      minSize: 120,
+      maxSize: 420,
       header: ({ column }) => <DataTableColumnHeader column={column} title="Role" />,
       cell: ({ row }) => <RoleBadges roles={row.original.roles} />,
       filterFn: (row, _id, value: string[]) => value.some((v) => row.original.roles.some((r) => r === v)),
     }),
     helper.accessor((u) => u.department?.id ?? "", {
       id: "department",
+      size: 180,
+      minSize: 130,
+      maxSize: 360,
       header: ({ column }) => <DataTableColumnHeader column={column} title="Department" />,
-      cell: ({ row }) => <span className="block max-w-40 truncate">{row.original.department?.name ?? "—"}</span>,
+      cell: ({ row }) => <span className="block truncate">{row.original.department?.name ?? "—"}</span>,
       sortFn: (a, b) =>
         (a.original.department?.name ?? "").localeCompare(b.original.department?.name ?? ""),
       filterFn: (row, _id, value: string[]) => value.includes(row.original.department?.id ?? ""),
     }),
     helper.accessor("status", {
       id: "status",
+      size: 120,
+      minSize: 100,
+      maxSize: 200,
       header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
       cell: ({ row }) => (
         <StatusBadge status={STATUS_BADGE[row.original.status]}>{STATUS_LABELS[row.original.status]}</StatusBadge>
@@ -121,6 +141,9 @@ export function buildUserColumns({
     }),
     helper.accessor((u) => (u.lastLoginAt ? new Date(u.lastLoginAt).getTime() : 0), {
       id: "lastLoginAt",
+      size: 170,
+      minSize: 130,
+      maxSize: 260,
       header: ({ column }) => <DataTableColumnHeader column={column} title="Last login" />,
       cell: ({ row }) => (
         <span className="whitespace-nowrap text-muted-foreground">
@@ -130,6 +153,9 @@ export function buildUserColumns({
     }),
     helper.accessor((u) => new Date(u.createdAt).getTime(), {
       id: "createdAt",
+      size: 130,
+      minSize: 100,
+      maxSize: 220,
       header: ({ column }) => <DataTableColumnHeader column={column} title="Created" />,
       cell: ({ row }) => <span className="whitespace-nowrap text-muted-foreground">{formatDate(row.original.createdAt)}</span>,
       filterFn: (row, _id, value: { from?: number; to?: number }) => {
@@ -139,6 +165,8 @@ export function buildUserColumns({
     }),
     helper.display({
       id: "actions",
+      size: 56,
+      enableResizing: false,
       header: () => <span className="sr-only">Actions</span>,
       cell: ({ row }) => {
         const u = row.original;

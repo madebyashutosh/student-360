@@ -177,6 +177,9 @@ export function StudentsTable({ result, options, sort, can }: Props) {
       helper.columns([
         helper.display({
           id: "student",
+          size: 260,
+          minSize: 180,
+          maxSize: 480,
           header: () => sortHeader("name", "Student"),
           cell: ({ row }) => {
             const s = row.original;
@@ -184,7 +187,7 @@ export function StudentsTable({ result, options, sort, can }: Props) {
               <div className="flex min-w-0 items-center gap-2.5">
                 <UserAvatar name={s.name} image={s.image} thumb className="size-8" />
                 <div className="min-w-0">
-                  <Link href={`/students/${s.id}`} className="block max-w-48 truncate font-medium hover:underline focus-visible:underline">
+                  <Link href={`/students/${s.id}`} className="block truncate font-medium hover:underline focus-visible:underline">
                     {s.name}
                   </Link>
                   <span className="block font-mono text-xs text-muted-foreground">{s.institutionalId ?? "No ID"}</span>
@@ -196,33 +199,51 @@ export function StudentsTable({ result, options, sort, can }: Props) {
         }),
         helper.display({
           id: "email",
+          size: 240,
+          minSize: 150,
+          maxSize: 420,
           header: () => "Login email",
-          cell: ({ row }) => <span className="block max-w-56 truncate text-muted-foreground">{row.original.email}</span>,
+          cell: ({ row }) => <span className="block truncate text-muted-foreground">{row.original.email}</span>,
         }),
         helper.display({
           id: "admissionNumber",
+          size: 200,
+          minSize: 140,
+          maxSize: 300,
           header: () => sortHeader("admissionNumber", "Admission number"),
           cell: ({ row }) => <span className="font-mono text-xs">{row.original.admissionNumber}</span>,
         }),
         helper.display({
           id: "department",
+          size: 190,
+          minSize: 130,
+          maxSize: 360,
           header: () => "Department",
-          cell: ({ row }) => <span className="block max-w-40 truncate">{row.original.department?.name ?? "—"}</span>,
+          cell: ({ row }) => <span className="block truncate">{row.original.department?.name ?? "—"}</span>,
         }),
-        helper.display({ id: "batch", header: () => "Batch", cell: ({ row }) => row.original.batch ?? "—" }),
-        helper.display({ id: "division", header: () => "Division", cell: ({ row }) => row.original.division ?? "—" }),
+        helper.display({ id: "batch", size: 100, minSize: 80, maxSize: 200, header: () => "Batch", cell: ({ row }) => row.original.batch ?? "—" }),
+        helper.display({ id: "division", size: 100, minSize: 80, maxSize: 200, header: () => "Division", cell: ({ row }) => row.original.division ?? "—" }),
         helper.display({
           id: "semester",
+          size: 120,
+          minSize: 100,
+          maxSize: 220,
           header: () => sortHeader("semester", "Semester"),
           cell: ({ row }) => row.original.semester ?? "—",
         }),
         helper.display({
           id: "admissionYear",
+          size: 150,
+          minSize: 120,
+          maxSize: 240,
           header: () => sortHeader("admissionYear", "Admission year"),
           cell: ({ row }) => row.original.admissionYear,
         }),
         helper.display({
           id: "academicStatus",
+          size: 160,
+          minSize: 130,
+          maxSize: 260,
           header: () => "Academic status",
           cell: ({ row }) => (
             <StatusBadge status={ACADEMIC_STATUS_BADGE[row.original.academicStatus]}>
@@ -232,6 +253,9 @@ export function StudentsTable({ result, options, sort, can }: Props) {
         }),
         helper.display({
           id: "accountStatus",
+          size: 160,
+          minSize: 130,
+          maxSize: 260,
           header: () => "Account status",
           cell: ({ row }) => (
             <StatusBadge status={STATUS_BADGE[row.original.accountStatus]}>{STATUS_LABELS[row.original.accountStatus]}</StatusBadge>
@@ -239,6 +263,8 @@ export function StudentsTable({ result, options, sort, can }: Props) {
         }),
         helper.display({
           id: "actions",
+          size: 120,
+          enableResizing: false,
           header: () => <span className="sr-only">Actions</span>,
           cell: ({ row }) => {
             const s = row.original;
@@ -302,6 +328,7 @@ export function StudentsTable({ result, options, sort, can }: Props) {
     columns,
     data: result.items,
     getRowId: (row) => row.id,
+    columnResizeMode: "onChange",
     manualPagination: true,
     manualSorting: true,
     manualFiltering: true,
@@ -381,6 +408,7 @@ export function StudentsTable({ result, options, sort, can }: Props) {
       <div aria-busy={isPending} className={cn("transition-opacity", isPending && "opacity-60")}>
         <DataTable
           table={table}
+          resizable
           columnCount={table.getVisibleLeafColumns().length}
           empty={
             hasFilters ? (
