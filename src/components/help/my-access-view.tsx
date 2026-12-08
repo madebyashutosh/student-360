@@ -16,12 +16,14 @@ function ModuleName({ row }: { row: AccessRow }) {
     <div className="space-y-0.5">
       <div className="flex flex-wrap items-center gap-1.5">
         {row.implemented && row.granted.includes("VIEW") ? (
-          <>
-            <Link href={row.route} className="font-medium hover:underline">
+          <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+            <Link href={row.route} className="min-w-0 truncate font-medium hover:underline" title={row.name}>
               {row.name}
             </Link>
-            <CopyLinkButton path={row.route} label={row.name} />
-          </>
+            <span className="shrink-0">
+              <CopyLinkButton path={row.route} label={row.name} />
+            </span>
+          </span>
         ) : (
           <span className="font-medium">{row.name}</span>
         )}
