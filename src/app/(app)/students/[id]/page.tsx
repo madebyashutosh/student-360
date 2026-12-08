@@ -117,14 +117,14 @@ export default async function StudentProfilePage({
           }} options={options} isSelf={isSelf} />}
       </div>
 
-      <nav aria-label="Student profile sections" className="flex gap-1 overflow-x-auto border-b">
+      <nav aria-label="Student profile sections" className="flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--border)]">
         {tabs.map((t) => (
           <Link
             key={t.id}
             href={`/students/${id}?tab=${t.id}`}
             aria-current={tab === t.id ? "page" : undefined}
             className={cn(
-              "-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring",
+              "shrink-0 border-b-2 px-3 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring",
               tab === t.id ? "border-informational text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
             )}
           >

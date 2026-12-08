@@ -161,7 +161,7 @@ export function UserDetailView({
               Manage permissions
             </Link>
           </p>
-          <div className="overflow-x-auto rounded-lg border">
+          <div className="overflow-hidden rounded-lg border">
             <Table>
               <TableHeader>
                 <TableRow>
