@@ -5,6 +5,7 @@ import { Download, Search, UserPlus, Users, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { BulkImportDialog } from "@/components/shared/bulk-import-dialog";
 import { DataTable } from "@/components/data-table/data-table";
 import { DataTableFacetedFilter } from "@/components/data-table/faceted-filter";
 import { dataTableFeatures } from "@/components/data-table/features";
@@ -241,6 +242,7 @@ export function UsersTable({ users, departments, currentUserId, can, openNew }: 
             </Button>
           )}
           <DataTableViewOptions table={table} labels={COLUMN_LABELS} />
+          {can.create && <BulkImportDialog noun="user" endpoint="/api/v1/admin/users/import" addLabel="Add user" />}
           {can.create && (
             <Button
               size="sm"

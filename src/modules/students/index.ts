@@ -12,3 +12,4 @@ export {
 export type { StudentProfileView } from "./service";
 export * from "./schemas";
 export * from "./shared";
+export { buildStudentTemplate, commitStudentImport, previewStudentImport } from "./bulk-import";

@@ -18,6 +18,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { useUserAction, USER_ACTIONS, availableActions } from "@/components/admin/users/user-actions";
+import { BulkImportDialog } from "@/components/shared/bulk-import-dialog";
 import { DataTable } from "@/components/data-table/data-table";
 import { DataTableFacetedFilter } from "@/components/data-table/faceted-filter";
 import { dataTableFeatures, type DataTableFeatures } from "@/components/data-table/features";
@@ -389,6 +390,7 @@ export function StudentsTable({ result, options, sort, can }: Props) {
         )}
         <div className="ml-auto flex items-center gap-2">
           <DataTableViewOptions table={table} labels={COLUMN_LABELS} />
+          {can.create && <BulkImportDialog noun="student" endpoint="/api/v1/students/import" addLabel="Add student" />}
           {can.create && (
             <Button
               size="sm"

@@ -16,3 +16,4 @@ export * from "./schemas";
 export * from "./shared";
 export { getPhotoSignedUrl, processProfilePhoto, removeProfilePhoto, setProfilePhoto } from "./photo";
 export { PHOTO_ACCEPT, PHOTO_RULES } from "./photo-rules";
+export { buildUserTemplate, commitUserImport, previewUserImport } from "./bulk-import";

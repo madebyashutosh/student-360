@@ -13,15 +13,7 @@ interface Issue {
   message?: string;
 }
 
-/** Browser-side wrapper for the `{ data } | { error }` envelope used by every Route Handler. */
-export async function apiRequest<T>(path: string, method: string, body?: unknown): Promise<T> {
-  const response = await fetch(path, {
-    method,
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    credentials: "same-origin",
-  });
-
+async function unwrap<T>(response: Response): Promise<T> {
   if (response.status === 401) {
     window.location.assign(`/login?callbackUrl=${encodeURIComponent(window.location.pathname)}&reason=expired`);
     throw new ApiClientError("Session expired", 401);
@@ -40,4 +32,20 @@ export async function apiRequest<T>(path: string, method: string, body?: unknown
     throw new ApiClientError(error?.message ?? "Request failed", response.status, fieldErrors);
   }
   return (json as { data: T }).data;
+}
+
+/** Browser-side wrapper for the `{ data } | { error }` envelope used by every Route Handler. */
+export async function apiRequest<T>(path: string, method: string, body?: unknown): Promise<T> {
+  const response = await fetch(path, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    credentials: "same-origin",
+  });
+  return unwrap<T>(response);
+}
+
+/** Multipart upload (the browser sets the boundary header). */
+export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
+  return unwrap<T>(await fetch(path, { method: "POST", body: form, credentials: "same-origin" }));
 }
