@@ -15,6 +15,7 @@ import {
   studentReadFilter,
   withStudentIdentity,
 } from "@/modules/access";
+import { syncStudentMapping } from "@/modules/academics";
 import { listAuditForTarget, recordAudit } from "@/modules/audit";
 import { sendInvitationEmail } from "@/modules/users";
 import type { CreateStudentInput, StudentListQuery, UpdateStudentInput } from "./schemas";
@@ -280,6 +281,7 @@ export async function createStudent(actor: Actor, input: CreateStudentInput): Pr
             },
           },
         });
+        await syncStudentMapping(tx, id);
         await recordAudit(tx, {
           actor: auditActor(actor),
           action: "STUDENT_CREATED",
@@ -325,6 +327,8 @@ export async function updateStudent(actor: Actor, id: string, input: UpdateStude
       });
       if (!before?.studentProfile) throw AppError.notFound("Student not found");
       const sp = before.studentProfile;
+      // Captures the pre-change mapping for students that predate mapping history.
+      await syncStudentMapping(tx, id);
 
       await tx.user.update({ where: { id }, data: { name: input.name } });
       await tx.userProfile.upsert({
@@ -347,6 +351,7 @@ export async function updateStudent(actor: Actor, id: string, input: UpdateStude
           academicStatus: input.academicStatus,
         },
       });
+      await syncStudentMapping(tx, id);
       if (mayEditContacts) {
         await tx.guardianContact.deleteMany({ where: { studentUserId: id } });
         const rows = contactRows(input);

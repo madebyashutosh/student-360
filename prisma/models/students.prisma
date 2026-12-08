@@ -34,22 +34,25 @@ model School {
 }
 
 model StudentProfile {
-  userId          String            @id
-  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  admissionNumber String            @unique
+  userId          String                   @id
+  user            User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  admissionNumber String                   @unique
   admissionYear   Int
-  admissionDate   DateTime?         @db.Date
-  dateOfBirth     DateTime?         @db.Date
+  admissionDate   DateTime?                @db.Date
+  dateOfBirth     DateTime?                @db.Date
   gender          Gender?
   /// Personal contact address. Never used to sign in; that is `User.email`.
   personalEmail   String?
   batch           String?
   division        String?
   semester        Int?
-  academicStatus  AcademicStatus    @default(ACTIVE)
-  createdAt       DateTime          @default(now())
-  updatedAt       DateTime          @updatedAt
+  academicStatus  AcademicStatus           @default(ACTIVE)
+  createdAt       DateTime                 @default(now())
+  updatedAt       DateTime                 @updatedAt
   contacts        GuardianContact[]
+  allocations     SubjectAllocation[]
+  results         SubjectResult[]
+  mappings        StudentAcademicMapping[]
 
   @@index([academicStatus])
   @@index([admissionYear])

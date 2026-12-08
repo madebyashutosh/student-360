@@ -55,10 +55,10 @@ export async function canViewStudentContacts(actor: Actor, studentId: string): P
   }
 }
 
-/** Prisma filter limiting User rows to the students this actor may read. Undefined = unrestricted. */
-export function studentReadFilter(actor: Actor): Prisma.UserWhereInput | undefined {
+/** Prisma filter limiting User rows to the students the actor's grants for `permission` reach. Undefined = unrestricted. */
+export function studentScopeFilter(actor: Actor, permission: Permission): Prisma.UserWhereInput | undefined {
   const scoped = withStudentIdentity(actor);
-  const grants = scoped.roles.flatMap((role) => ROLE_GRANTS[role]).filter((g) => g.permission === "student:read");
+  const grants = scoped.roles.flatMap((role) => ROLE_GRANTS[role]).filter((g) => g.permission === permission);
   if (grants.some((g) => g.scope === "all")) return undefined;
 
   const clauses: Prisma.UserWhereInput[] = [];
@@ -70,3 +70,6 @@ export function studentReadFilter(actor: Actor): Prisma.UserWhereInput | undefin
   }
   return clauses.length ? { OR: clauses } : { id: { in: [] } };
 }
+
+/** Prisma filter limiting User rows to the students this actor may read. Undefined = unrestricted. */
+export const studentReadFilter = (actor: Actor) => studentScopeFilter(actor, "student:read");

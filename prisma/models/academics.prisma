@@ -1,0 +1,208 @@
+// Academic records: subjects, per-student allocation, examinations, semester marks, import history.
+// School, Department and the student's batch / division / semester are owned by the students and
+// user-management models and are referenced, never duplicated. Actor columns (createdById, ...) are
+// plain ids without foreign keys so history survives user removal; names live in the audit log.
+// SGPA, CGPA and backlogs are derived from published SubjectResult rows and never stored.
+
+enum CgpaAttemptPolicy {
+  /// Only the most recent attempt of a subject counts towards CGPA.
+  LATEST
+  /// The attempt with the highest grade points counts towards CGPA.
+  BEST
+}
+
+enum ResultPublication {
+  DRAFT
+  PUBLISHED
+}
+
+enum ResultOutcome {
+  PASS
+  FAIL
+}
+
+enum MarksImportStatus {
+  /// Parsed and stored, nothing written to results yet.
+  STAGED
+  IMPORTED
+}
+
+/// Institutional grading rules. The default scheme also carries the CGPA policy.
+model GradingScheme {
+  id                  String            @id @default(uuid()) @db.Uuid
+  code                String            @unique
+  name                String
+  isDefault           Boolean           @default(false)
+  /// Upper bound of the grade-point scale, shown in the UI (e.g. 10).
+  maxGradePoint       Decimal           @db.Decimal(4, 2)
+  cgpaAttemptPolicy   CgpaAttemptPolicy @default(LATEST)
+  /// Whether a subject whose counted attempt failed contributes (at its grade points) to CGPA.
+  cgpaIncludesFailed  Boolean           @default(false)
+  /// CGPA at or above this value with no active backlog is "Good standing".
+  goodStandingMinCgpa Decimal           @db.Decimal(4, 2)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  createdById         String?
+  updatedById         String?
+  bands               GradeBand[]
+  examinations        Examination[]
+
+  @@map("grading_scheme")
+}
+
+/// One grade of a scheme: the percentage range it covers and the grade points it earns.
+model GradeBand {
+  id          String        @id @default(uuid()) @db.Uuid
+  schemeId    String        @db.Uuid
+  scheme      GradingScheme @relation(fields: [schemeId], references: [id], onDelete: Cascade)
+  grade       String
+  /// Inclusive lower bound of the percentage range; the band runs up to the next band's minimum.
+  minPercent  Decimal       @db.Decimal(5, 2)
+  gradePoints Decimal       @db.Decimal(4, 2)
+  isPass      Boolean
+
+  @@unique([schemeId, grade])
+  @@unique([schemeId, minPercent])
+  @@map("grade_band")
+}
+
+model Subject {
+  id           String              @id @default(uuid()) @db.Uuid
+  departmentId String              @db.Uuid
+  department   Department          @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  code         String
+  name         String
+  credits      Decimal             @db.Decimal(4, 1)
+  semester     Int
+  isActive     Boolean             @default(true)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  createdById  String?
+  updatedById  String?
+  allocations  SubjectAllocation[]
+  results      SubjectResult[]
+
+  @@unique([departmentId, code])
+  @@index([departmentId, semester])
+  @@map("subject")
+}
+
+/// A subject assigned to a student for a semester. One row per student, subject and semester.
+model SubjectAllocation {
+  id           String         @id @default(uuid()) @db.Uuid
+  studentId    String
+  student      StudentProfile @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  subjectId    String         @db.Uuid
+  subject      Subject        @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  semester     Int
+  academicYear String
+  createdAt    DateTime       @default(now())
+  createdById  String?
+
+  @@unique([studentId, subjectId, semester])
+  @@index([studentId, semester])
+  @@index([subjectId])
+  @@map("subject_allocation")
+}
+
+/// Where a student sat institutionally for a period. A change of department, batch, division or
+/// semester closes the open row and opens a new one, so earlier mappings are never overwritten.
+model StudentAcademicMapping {
+  id            String         @id @default(uuid()) @db.Uuid
+  studentId     String
+  student       StudentProfile @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  departmentId  String?        @db.Uuid
+  department    Department?    @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  batch         String?
+  division      String?
+  semester      Int?
+  effectiveFrom DateTime       @default(now())
+  /// Null while this is the current mapping.
+  effectiveTo   DateTime?
+
+  @@index([studentId, effectiveFrom])
+  @@map("student_academic_mapping")
+}
+
+/// One sitting of a semester examination for a department and batch (e.g. "End semester", "Supplementary").
+model Examination {
+  id              String          @id @default(uuid()) @db.Uuid
+  name            String
+  academicYear    String
+  semester        Int
+  departmentId    String          @db.Uuid
+  department      Department      @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  batch           String
+  gradingSchemeId String          @db.Uuid
+  gradingScheme   GradingScheme   @relation(fields: [gradingSchemeId], references: [id], onDelete: Restrict)
+  defaultMaxMarks Decimal         @db.Decimal(7, 2)
+  createdAt       DateTime        @default(now())
+  createdById     String?
+  results         SubjectResult[]
+  imports         MarksImport[]
+
+  @@unique([departmentId, batch, semester, academicYear, name])
+  @@index([departmentId, batch, semester])
+  @@map("examination")
+}
+
+/// A student's result in one subject at one examination. `attemptNumber` counts the student's
+/// attempts at the subject across examinations; earlier attempts are kept as they were.
+model SubjectResult {
+  id            String            @id @default(uuid()) @db.Uuid
+  studentId     String
+  student       StudentProfile    @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  subjectId     String            @db.Uuid
+  subject       Subject           @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  examinationId String            @db.Uuid
+  examination   Examination       @relation(fields: [examinationId], references: [id], onDelete: Restrict)
+  attemptNumber Int
+  marksObtained Decimal           @db.Decimal(7, 2)
+  maxMarks      Decimal           @db.Decimal(7, 2)
+  grade         String
+  gradePoints   Decimal           @db.Decimal(4, 2)
+  outcome       ResultOutcome
+  publication   ResultPublication @default(DRAFT)
+  importId      String?           @db.Uuid
+  import        MarksImport?      @relation(fields: [importId], references: [id], onDelete: SetNull)
+  createdAt     DateTime          @default(now())
+  createdById   String?
+  updatedAt     DateTime          @updatedAt
+  updatedById   String?
+  publishedAt   DateTime?
+  publishedById String?
+
+  @@unique([studentId, subjectId, examinationId])
+  @@unique([studentId, subjectId, attemptNumber])
+  @@index([examinationId, publication])
+  @@index([studentId, publication])
+  @@index([subjectId])
+  @@index([importId])
+  @@map("subject_result")
+}
+
+/// A staged marks file and its outcome. `rows` holds the parsed cells so the file is read once.
+model MarksImport {
+  id            String            @id @default(uuid()) @db.Uuid
+  examinationId String            @db.Uuid
+  examination   Examination       @relation(fields: [examinationId], references: [id], onDelete: Restrict)
+  fileName      String
+  fileHash      String
+  headers       Json
+  rows          Json
+  rowCount      Int
+  status        MarksImportStatus @default(STAGED)
+  mapping       Json?
+  /// Counts and per-row issues recorded when the import was committed.
+  summary       Json?
+  importedCount Int               @default(0)
+  uploadedById  String
+  uploadedBy    String
+  uploadedAt    DateTime          @default(now())
+  importedAt    DateTime?
+  results       SubjectResult[]
+
+  @@index([examinationId, uploadedAt])
+  @@index([examinationId, fileHash])
+  @@map("marks_import")
+}

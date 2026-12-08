@@ -23,5 +23,6 @@ export {
   authorizeStudentWrite,
   canViewStudentContacts,
   studentReadFilter,
+  studentScopeFilter,
   withStudentIdentity,
 } from "./student-scope";

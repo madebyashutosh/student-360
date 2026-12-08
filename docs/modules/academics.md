@@ -1,7 +1,23 @@
 # Module: Academics (`src/modules/academics`)
 
-**Purpose:** subject allocation, examinations, marks (import), semester results, SGPA/CGPA, backlogs. **Owns:** SubjectAllocation, Examination, Mark, SemesterResult.
-**Rules:** SGPA/CGPA computed in the service (unit-tested); mark corrections go through verification; marks import validated row-by-row with Zod and run in a transaction.
-**Permissions:** `academics:read` (self/assigned/department/all), `academics:write` (Examination Staff, Administrator).
-**API:** `/api/v1/students/{id}/results`, `/api/v1/marks/import`, `/api/v1/examinations`.
-**Depends on:** students, institution, verification, audit. **Status:** not implemented.
+**Purpose:** academic structure mapping, subject allocation, examinations, marks import, publication, SGPA/CGPA, backlogs, trends. **Status:** implemented.
+
+**Owns** (`prisma/models/academics.prisma`): `GradingScheme` + `GradeBand`, `Subject`, `SubjectAllocation`, `StudentAcademicMapping` (history of school/department/batch/division/semester, one open row per student), `Examination`, `SubjectResult` (one row per attempt), `MarksImport`. Schools, departments and the student/institutional ID are reused, never copied.
+
+**Rules**
+- SGPA = Σ(credits × grade points) / Σ credits over a semester's first attempts. CGPA is credit-weighted across every counted subject (never an average of SGPAs). Grading bands, the CGPA attempt policy (`LATEST`/`BEST`), whether failed subjects count, and the good-standing threshold come from the `GradingScheme` (`calc.ts`, pure and unit-tested). Nothing is hard-coded.
+- SGPA, CGPA and backlogs are derived from **published** results only; they are never stored.
+- Each attempt is a separate row (`attemptNumber`); failed attempts are never deleted. A backlog is active while the latest attempt failed.
+- Marks import stages the file once, validates without writes, then commits in one Serializable transaction (claims the import first, so a double commit conflicts). Rows land as **drafts**. Drafts may be replaced only when "replace drafts" is chosen; published results are never overwritten.
+- Corrections to published results: an administrator withdraws them to draft with a reason (audited), edits, and republishes.
+- Subjects in an examination must belong to the department and to a semester ≤ the exam semester (backlog papers). Allocations are unique per student/subject/semester; importing marks auto-allocates missing subjects.
+- Student create/update calls `syncStudentMapping`, closing the old mapping row and opening a new one when school/department/batch/division/semester change (history preserved).
+
+**Permissions:** module access via `authorizeModule` plus scope grants `academics:read | write | publish | configure`. Examination Staff: write/publish within their department; Administrator: all, including `configure` (grading schemes, withdrawals); HoD/Faculty: read only (faculty cannot publish); Student: own **published** results. Exam staff need a department on their user profile (the demo seed sets `CSE`).
+
+**API** (`/api/v1/academics/…`): `subjects`, `subjects/{id}`, `allocations`, `allocations/{id}`, `grading-schemes`, `grading-schemes/{id}`, `examinations`, `examinations/{id}/{review|publish|withdraw}`, `results/{id}`, `students/{id}`, `dashboard`, `imports`, `imports/{id}/{validate|commit}`, `imports/template`.
+**UI:** `/academics` (dashboard + filters), `/academics/marks` (upload wizard + history), `/academics/examinations`, `/academics/structure`, `/academics/students/{id}`, and the Academics tab of the student profile.
+**Audit:** subject/allocation/grading changes, import commits, publication, withdrawal and draft edits.
+
+**Limitations:** `.xls` is not supported (no parser dependency); save as `.xlsx` or CSV. Charts are plain SVG.
+**Depends on:** students (students depends on academics for mapping sync, so academics never imports students), audit, access.

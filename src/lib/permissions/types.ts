@@ -32,6 +32,8 @@ export type Permission =
   | "student:write"
   | "academics:read"
   | "academics:write"
+  | "academics:publish"
+  | "academics:configure"
   | "attendance:read"
   | "attendance:write"
   | "mentoring:read"

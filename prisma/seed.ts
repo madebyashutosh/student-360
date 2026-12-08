@@ -20,7 +20,7 @@ const DEMO_USERS: { name: string; email: string; role: Role; id?: string; dept?:
   { name: "Demo Student", email: "student@example.edu", role: "STUDENT", id: "DEMO-STU-001", dept: "CSE" },
   { name: "Demo Faculty", email: "faculty@example.edu", role: "FACULTY", dept: "CSE" },
   { name: "Demo Mentor", email: "mentor@example.edu", role: "MENTOR", dept: "CSE" },
-  { name: "Demo Examination Staff", email: "exam@example.edu", role: "EXAMINATION_STAFF" },
+  { name: "Demo Examination Staff", email: "exam@example.edu", role: "EXAMINATION_STAFF", dept: "CSE" },
   { name: "Demo Events Coordinator", email: "events@example.edu", role: "EVENTS_COORDINATOR" },
   { name: "Demo Placement Staff", email: "placement@example.edu", role: "PLACEMENT_STAFF" },
   { name: "Demo HoD", email: "hod@example.edu", role: "HOD_DEAN", dept: "CSE" },
@@ -56,6 +56,32 @@ async function main() {
     for (const sc of SCHOOLS) {
       const school = await prisma.school.upsert({ where: { code: sc.code }, create: { code: sc.code, name: sc.name }, update: { name: sc.name } });
       await prisma.department.updateMany({ where: { code: { in: sc.departments } }, data: { schoolId: school.id } });
+    }
+
+    // Starter grading scheme (editable in the app); only created when none exists.
+    if ((await prisma.gradingScheme.count()) === 0) {
+      await prisma.gradingScheme.create({
+        data: {
+          code: "10-POINT",
+          name: "10-point scale",
+          isDefault: true,
+          maxGradePoint: 10,
+          cgpaAttemptPolicy: "LATEST",
+          cgpaIncludesFailed: false,
+          goodStandingMinCgpa: 5,
+          bands: {
+            create: [
+              { grade: "O", minPercent: 90, gradePoints: 10, isPass: true },
+              { grade: "A+", minPercent: 80, gradePoints: 9, isPass: true },
+              { grade: "A", minPercent: 70, gradePoints: 8, isPass: true },
+              { grade: "B+", minPercent: 60, gradePoints: 7, isPass: true },
+              { grade: "B", minPercent: 50, gradePoints: 6, isPass: true },
+              { grade: "C", minPercent: 40, gradePoints: 5, isPass: true },
+              { grade: "F", minPercent: 0, gradePoints: 0, isPass: false },
+            ],
+          },
+        },
+      });
     }
 
     async function ensureUser(name: string, userEmail: string, pass: string, role: Role, extra: { id?: string; dept?: string } = {}) {

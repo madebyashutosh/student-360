@@ -91,7 +91,7 @@ export const MODULE_GUIDES: Record<string, ModuleGuideContent> = {
   academics: {
     summary: "Marks, results and academic history.",
     audience: "Examination staff, faculty, mentors and HoD / Dean within scope; students for their own results.",
-    rules: ["Records can require approval before they count as final.", "Marks are imported and corrected by authorised staff only.", "Students see their own records read-only."],
+    rules: ["Imported marks stay as drafts until examination staff publish them.", "Published results are never overwritten; corrections are withdrawn, edited and republished with an audit trail.", "Students see only their own published results, read-only.", "Faculty cannot publish results."],
     errors: [NOT_VISIBLE, FORBIDDEN],
     related: ["role:EXAMINATION_STAFF", ...COMMON],
   },

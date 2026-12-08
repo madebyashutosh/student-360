@@ -52,7 +52,7 @@ export const MODULE_DEFINITIONS: ModuleDefinition[] = [
     route: "/academics",
     category: "ACADEMIC_OPERATIONS",
     sortOrder: 30,
-    implemented: false,
+    implemented: true,
     actions: ["VIEW", "CREATE", "EDIT", "DELETE", "EXPORT", "APPROVE", "MANAGE"],
   },
   {

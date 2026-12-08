@@ -7,6 +7,7 @@ import { UserAvatar } from "@/components/shared/user-avatar";
 import { StudentProfileActions } from "@/components/students/student-profile-actions";
 import { StudentTimeline } from "@/components/students/student-timeline";
 import { EmptyState } from "@/components/shared/empty-state";
+import { StudentAcademicSection } from "@/components/academics/student-academic-section";
 import { LayoutList } from "lucide-react";
 import { AppError } from "@/lib/errors/app-error";
 import { cn, formatDate, formatDateTime } from "@/lib/utils";
@@ -190,11 +191,14 @@ export default async function StudentProfilePage({
 
       {moduleSections.map(
         (s) =>
-          tab === s.id && (
+          tab === s.id &&
+          (s.id === "academics" ? (
+            <StudentAcademicSection key={s.id} actor={actor} studentId={id} />
+          ) : (
             <Panel key={s.id} title={s.label}>
               <EmptyState icon={LayoutList} title={`${s.label} are managed in their own module`} description="Open the module to see this student's records." />
             </Panel>
-          ),
+          )),
       )}
 
       {tab === "timeline" && (

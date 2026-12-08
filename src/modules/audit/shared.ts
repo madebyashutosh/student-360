@@ -20,6 +20,16 @@ export const AUDIT_ACTIONS = [
   "MODULE_UPDATED",
   "PERMISSION_CHANGED",
   "ROLE_PRESET_RESET",
+  "SUBJECT_CREATED",
+  "SUBJECT_UPDATED",
+  "SUBJECTS_ALLOCATED",
+  "SUBJECT_ALLOCATION_REMOVED",
+  "GRADING_SCHEME_SAVED",
+  "EXAMINATION_CREATED",
+  "MARKS_IMPORTED",
+  "RESULT_EDITED",
+  "RESULTS_PUBLISHED",
+  "RESULTS_UNPUBLISHED",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -46,9 +56,19 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   MODULE_UPDATED: "Module updated",
   PERMISSION_CHANGED: "Permissions changed",
   ROLE_PRESET_RESET: "Role preset restored",
+  SUBJECT_CREATED: "Subject created",
+  SUBJECT_UPDATED: "Subject updated",
+  SUBJECTS_ALLOCATED: "Subjects allocated",
+  SUBJECT_ALLOCATION_REMOVED: "Subject allocation removed",
+  GRADING_SCHEME_SAVED: "Grading scheme saved",
+  EXAMINATION_CREATED: "Examination created",
+  MARKS_IMPORTED: "Marks imported",
+  RESULT_EDITED: "Draft result edited",
+  RESULTS_PUBLISHED: "Results published",
+  RESULTS_UNPUBLISHED: "Results withdrawn",
 };
 
-export type AuditTargetType = "USER" | "STUDENT" | "MODULE" | "ROLE";
+export type AuditTargetType = "USER" | "STUDENT" | "MODULE" | "ROLE" | "SUBJECT" | "EXAMINATION" | "GRADING_SCHEME";
 
 export interface AuditEntryView {
   id: string;
