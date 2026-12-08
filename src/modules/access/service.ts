@@ -49,7 +49,7 @@ let registryReady: Promise<void> | undefined;
 /** Syncs the code registry into the database once per process. */
 export function ensureRegistry(): Promise<void> {
   registryReady ??= prisma
-    .$transaction((tx) => syncModuleRegistry(tx))
+    .$transaction((tx) => syncModuleRegistry(tx), { timeout: 30_000, maxWait: 10_000 })
     .catch((err) => {
       registryReady = undefined;
       throw err;
