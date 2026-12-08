@@ -3,9 +3,10 @@
 import { ChevronDown, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { ProfilePhotoUploader } from "@/components/profile/photo-uploader";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -99,10 +100,7 @@ export function UserDetailView({
       />
 
       <div className="flex items-center gap-3">
-        <Avatar className="size-10">
-          {user.image && <AvatarImage src={user.image} alt="" />}
-          <AvatarFallback>{user.name.slice(0, 2).toUpperCase()}</AvatarFallback>
-        </Avatar>
+        <UserAvatar name={user.name} image={user.image} className="size-10" />
         <StatusBadge status={STATUS_BADGE[user.status]}>{STATUS_LABELS[user.status]}</StatusBadge>
         <RoleBadges roles={user.roles} />
       </div>
@@ -114,7 +112,16 @@ export function UserDetailView({
           <TabsTrigger value="activity">Activity & sessions</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="profile" className="pt-4">
+        <TabsContent value="profile" className="space-y-4 pt-4">
+          {user.isStudentRecord && (
+            <p className="text-sm text-muted-foreground">
+              This is a student account.{" "}
+              <Link href={`/students/${user.id}`} className="text-informational hover:underline">
+                Open the student profile
+              </Link>{" "}
+              for admission and academic details.
+            </p>
+          )}
           <Card>
             <CardContent>
               <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -134,6 +141,16 @@ export function UserDetailView({
               </dl>
             </CardContent>
           </Card>
+          {(canEdit || isSelf) && !user.isStudentRecord && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Profile photo</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ProfilePhotoUploader userId={user.id} name={user.name} image={user.image} />
+              </CardContent>
+            </Card>
+          )}
         </TabsContent>
 
         <TabsContent value="access" className="space-y-3 pt-4">

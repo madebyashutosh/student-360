@@ -1,18 +1,19 @@
 // Better Auth tables. Owned by Better Auth; keep field names compatible.
 
 model User {
-  id            String       @id
-  name          String
-  email         String       @unique
-  emailVerified Boolean      @default(false)
-  image         String?
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
-  sessions      Session[]
-  accounts      Account[]
-  roles         UserRole[]
-  profile       UserProfile?
-  auditLogs     AuditLog[]
+  id             String          @id
+  name           String
+  email          String          @unique
+  emailVerified  Boolean         @default(false)
+  image          String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  sessions       Session[]
+  accounts       Account[]
+  roles          UserRole[]
+  profile        UserProfile?
+  studentProfile StudentProfile?
+  auditLogs      AuditLog[]
 
   @@map("user")
 }

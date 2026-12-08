@@ -4,7 +4,7 @@ set -eu
 
 mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
 
-for bucket in student-documents achievement-certificates placement-documents institutional-documents; do
+for bucket in student-documents achievement-certificates placement-documents institutional-documents profile-photos; do
   mc mb --ignore-existing "local/$bucket"
   mc anonymous set none "local/$bucket" # private: no anonymous access
 done

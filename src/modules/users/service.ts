@@ -25,6 +25,7 @@ const LIST_LIMIT = 2000;
 const userInclude = {
   roles: { select: { role: true } },
   profile: { include: { department: { select: { id: true, name: true, code: true } } } },
+  studentProfile: { select: { batch: true, division: true } },
 } satisfies Prisma.UserInclude;
 
 type UserWithProfile = Prisma.UserGetPayload<{ include: typeof userInclude }>;
@@ -38,12 +39,13 @@ function toRow(u: UserWithProfile): UserRow {
     institutionalId: u.profile?.institutionalId ?? null,
     roles: u.roles.map((r) => r.role),
     department: u.profile?.department ?? null,
-    batch: u.profile?.batch ?? null,
-    division: u.profile?.division ?? null,
+    batch: u.studentProfile?.batch ?? u.profile?.batch ?? null,
+    division: u.studentProfile?.division ?? u.profile?.division ?? null,
     phone: u.profile?.phone ?? null,
     status: u.profile?.status ?? "PENDING_ACTIVATION",
     lastLoginAt: u.profile?.lastLoginAt ?? null,
     createdAt: u.createdAt,
+    isStudentRecord: !!u.studentProfile,
   };
 }
 
@@ -107,6 +109,16 @@ export async function listUsers(actor: Actor): Promise<UserRow[]> {
   return users.map(toRow);
 }
 
+/** Total accounts and total student records, for the tab labels. */
+export async function countUsers(actor: Actor): Promise<{ users: number; students: number }> {
+  await authorizeModule(actor, MODULE, "VIEW");
+  const [users, students] = await Promise.all([
+    prisma.user.count(),
+    prisma.user.count({ where: { studentProfile: { isNot: null }, roles: { some: { role: "STUDENT" } } } }),
+  ]);
+  return { users, students };
+}
+
 export async function listDepartments(actor: Actor): Promise<DepartmentOption[]> {
   await authorizeModule(actor, MODULE, "VIEW");
   return prisma.department.findMany({ select: { id: true, name: true, code: true }, orderBy: { name: "asc" } });
@@ -162,14 +174,14 @@ export async function exportUsers(actor: Actor, ids?: string[]): Promise<string>
 
 // ---------- emails ----------
 
-async function sendInvitationEmail(user: { id: string; email: string; name: string }) {
+export async function sendInvitationEmail(user: { id: string; email: string; name: string }) {
   const token = await issueAccountToken(user.id, "invite");
   const url = accountLink("/reset-password", token);
   logDevLink("Invitation", url);
   return sendEmail({ to: user.email, ...invitationEmail({ name: user.name, url }) });
 }
 
-async function sendResetEmail(user: { id: string; email: string; name: string }) {
+export async function sendResetEmail(user: { id: string; email: string; name: string }) {
   const token = await issueAccountToken(user.id, "reset");
   const url = accountLink("/reset-password", token);
   logDevLink("Password reset", url);
@@ -181,6 +193,9 @@ async function sendResetEmail(user: { id: string; email: string; name: string })
 export async function createUser(actor: Actor, input: CreateUserInput): Promise<{ id: string }> {
   await authorizeModule(actor, MODULE, "CREATE");
   assertMayTouchAdministrators(actor, input.roles);
+  if (input.roles.includes("STUDENT")) {
+    throw AppError.validation("Create students from the Student directory so a student profile is created with the account");
+  }
 
   const duplicate = await prisma.user.findFirst({
     where: {
@@ -262,6 +277,20 @@ export async function updateUser(actor: Actor, id: string, input: UpdateUserInpu
     assertMayTouchAdministrators(actor, current.roles, input.roles ?? []);
 
     const nextRoles = input.roles ?? current.roles;
+    // The Student role belongs to a StudentProfile: it cannot be granted or removed from an account screen.
+    if (nextRoles.includes("STUDENT") !== current.roles.includes("STUDENT")) {
+      throw AppError.validation("The Student role is managed from the Student directory");
+    }
+    if (current.isStudentRecord) {
+      // Academic and institutional data is edited in the Student directory; only account fields change here.
+      input = {
+        ...input,
+        institutionalId: current.institutionalId,
+        departmentId: current.department?.id ?? null,
+        batch: current.batch,
+        division: current.division,
+      };
+    }
     // Role rules must also hold against stored values when only part of the profile is edited.
     if (nextRoles.includes("STUDENT") && !input.institutionalId) {
       throw AppError.validation("Institutional ID is required for students");
@@ -473,9 +502,7 @@ async function assignRole(actor: Actor, id: string, role: Role) {
     const row = toRow(await loadTarget(tx, id));
     assertMayTouchAdministrators(actor, row.roles);
     if (row.roles.includes(role)) return;
-    if (role === "STUDENT" && !row.institutionalId) {
-      throw AppError.validation("Institutional ID is required for students");
-    }
+    if (role === "STUDENT") throw AppError.validation("The Student role is managed from the Student directory");
     if (role === "HOD_DEAN" && !row.department) throw AppError.validation("Department is required for HoD / Dean");
     await tx.userRole.create({ data: { userId: id, role } });
     await recordAudit(tx, {

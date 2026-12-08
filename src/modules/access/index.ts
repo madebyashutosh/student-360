@@ -18,3 +18,10 @@ export * from "./schemas";
 export * from "./shared";
 export { denyAccess, requireModulePage, requirePageActor, requireRoleDashboard } from "./guards";
 export { moduleKeyForPath } from "./registry";
+export {
+  authorizeStudentRead,
+  authorizeStudentWrite,
+  canViewStudentContacts,
+  studentReadFilter,
+  withStudentIdentity,
+} from "./student-scope";

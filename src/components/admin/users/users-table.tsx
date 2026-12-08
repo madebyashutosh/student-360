@@ -57,7 +57,7 @@ export function UsersTable({ users, departments, currentUserId, can, openNew }: 
   const [editing, setEditing] = useState<UserRow | undefined>();
   const [formKey, setFormKey] = useState(0);
   const [bulk, setBulk] = useState<BulkAction | null>(null);
-  const [bulkRole, setBulkRole] = useState<Role>("STUDENT");
+  const [bulkRole, setBulkRole] = useState<Role>("FACULTY");
   const [bulkPending, setBulkPending] = useState(false);
   const { request, dialog } = useUserAction();
 
@@ -319,7 +319,7 @@ export function UsersTable({ users, departments, currentUserId, can, openNew }: 
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {ROLES.filter((r) => r !== "ADMINISTRATOR" || can.assignAdministrator).map((r) => (
+              {ROLES.filter((r) => r !== "STUDENT" && (r !== "ADMINISTRATOR" || can.assignAdministrator)).map((r) => (
                 <SelectItem key={r} value={r}>
                   {ROLE_META[r].label}
                 </SelectItem>

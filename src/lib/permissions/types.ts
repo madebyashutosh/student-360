@@ -9,6 +9,8 @@ export interface Actor {
   /** Display identity, used for audit snapshots. */
   name?: string;
   email?: string;
+  /** Profile photo URL (authenticated route), for display only. */
+  image?: string | null;
   /** Set when the actor is a student. */
   studentId?: string;
   departmentIds?: string[];

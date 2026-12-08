@@ -2,7 +2,7 @@
 
 import { LogOut } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -14,16 +14,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { signOut } from "@/lib/auth/client";
 
-export function UserMenu({ user }: { user: { name?: string | null; email: string } }) {
+export function UserMenu({ user }: { user: { name?: string | null; email: string; image?: string | null } }) {
   const router = useRouter();
-  const initials = (user.name || user.email).slice(0, 2).toUpperCase();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" aria-label="Account menu">
-          <Avatar className="size-6">
-            <AvatarFallback className="text-[10px]">{initials}</AvatarFallback>
-          </Avatar>
+          <UserAvatar name={user.name || user.email} image={user.image} className="size-6" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">

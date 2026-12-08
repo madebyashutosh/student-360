@@ -2,7 +2,8 @@ export type StorageBucket =
   | "student-documents"
   | "achievement-certificates"
   | "placement-documents"
-  | "institutional-documents";
+  | "institutional-documents"
+  | "profile-photos";
 
 export interface UploadInput {
   bucket: StorageBucket;

@@ -41,7 +41,7 @@ export const MODULE_DEFINITIONS: ModuleDefinition[] = [
     route: "/students",
     category: "STUDENT_OPERATIONS",
     sortOrder: 20,
-    implemented: false,
+    implemented: true,
     actions: ["VIEW", "CREATE", "EDIT", "DELETE", "EXPORT", "MANAGE"],
   },
   {

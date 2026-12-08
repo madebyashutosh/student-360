@@ -1,5 +1,5 @@
 export { recordAudit } from "./record";
 export type { AuditEntry } from "./record";
-export { auditQuerySchema, listAuditLogs, listRecentAudit } from "./service";
+export { auditQuerySchema, listAuditForTarget, listAuditLogs, listRecentAudit } from "./service";
 export type { AuditQuery } from "./service";
 export * from "./shared";

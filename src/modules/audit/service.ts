@@ -8,7 +8,7 @@ import { AUDIT_ACTIONS, pageWindow, type AuditEntryView, type PageWindow } from 
 export const auditQuerySchema = paginationSchema.extend({
   q: z.string().trim().max(100).optional(),
   action: z.enum(AUDIT_ACTIONS).optional(),
-  targetType: z.enum(["USER", "MODULE", "ROLE"]).optional(),
+  targetType: z.enum(["USER", "STUDENT", "MODULE", "ROLE"]).optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   order: z.enum(["desc", "asc"]).default("desc"),
@@ -77,6 +77,23 @@ export async function listRecentAudit(
   const logins = ["USER_LOGIN", "USER_PASSWORD_SET"];
   return prisma.auditLog.findMany({
     where: { action: kind === "activity" ? { in: logins } : { notIn: logins } },
+    select,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: limit,
+  });
+}
+
+/**
+ * Entries about one target limited to a whitelist of actions. No permission check here: the caller
+ * (a domain service) has already authorized access to the target and decides what the viewer may see.
+ */
+export async function listAuditForTarget(
+  targetId: string,
+  actions: readonly string[],
+  limit = 100,
+): Promise<AuditEntryView[]> {
+  return prisma.auditLog.findMany({
+    where: { targetId, action: { in: [...actions] } },
     select,
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: limit,

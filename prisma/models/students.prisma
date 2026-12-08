@@ -1,0 +1,77 @@
+// Student records. A student is a Better Auth `User` with the STUDENT role plus exactly one StudentProfile.
+// Shared identity lives on the user: login email, name, photo (`User.image`), `UserProfile.institutionalId`
+// (the institutional student ID), `UserProfile.departmentId`, phone and account status.
+// This file holds only what is specific to a student's admission and academic standing.
+// Account status (UserProfile.status) and academic status (below) are independent.
+
+enum AcademicStatus {
+  ACTIVE
+  ON_LEAVE
+  GRADUATED
+  DISCONTINUED
+}
+
+enum Gender {
+  FEMALE
+  MALE
+  NON_BINARY
+  PREFER_NOT_TO_SAY
+}
+
+enum ContactType {
+  GUARDIAN
+  EMERGENCY
+}
+
+model School {
+  id          String       @id @default(uuid()) @db.Uuid
+  code        String       @unique
+  name        String
+  createdAt   DateTime     @default(now())
+  departments Department[]
+
+  @@map("school")
+}
+
+model StudentProfile {
+  userId          String            @id
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  admissionNumber String            @unique
+  admissionYear   Int
+  admissionDate   DateTime?         @db.Date
+  dateOfBirth     DateTime?         @db.Date
+  gender          Gender?
+  /// Personal contact address. Never used to sign in; that is `User.email`.
+  personalEmail   String?
+  batch           String?
+  division        String?
+  semester        Int?
+  academicStatus  AcademicStatus    @default(ACTIVE)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  contacts        GuardianContact[]
+
+  @@index([academicStatus])
+  @@index([admissionYear])
+  @@index([batch])
+  @@index([division])
+  @@index([semester])
+  @@map("student_profile")
+}
+
+model GuardianContact {
+  id            String         @id @default(uuid()) @db.Uuid
+  studentUserId String
+  student       StudentProfile @relation(fields: [studentUserId], references: [userId], onDelete: Cascade)
+  contactType   ContactType
+  name          String
+  relationship  String
+  phone         String
+  email         String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  /// One guardian and one emergency contact per student.
+  @@unique([studentUserId, contactType])
+  @@map("guardian_contact")
+}

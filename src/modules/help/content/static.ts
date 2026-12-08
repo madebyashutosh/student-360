@@ -48,7 +48,7 @@ export const GLOSSARY: GlossaryItem[] = [
   {
     term: "Student profile",
     definition:
-      "The single unified record kept for a student from admission to graduation. Other modules refer to the student by id rather than copying their data. Student Management is not available yet.",
+      "The single unified record kept for a student from admission to graduation. Other modules refer to the student by id rather than copying their data. Browse students under Students and open a profile for the full record.",
   },
   {
     term: "Verified record",
@@ -127,7 +127,7 @@ export const GETTING_STARTED: Block[] = [
   { type: "h2", text: "What is available today" },
   {
     type: "p",
-    text: "Sign-in, role dashboards, user and role administration, module and permission management, audit logs and this Help Center are working. Student profiles, academic records, attendance, mentoring, events, placements, conduct, reports and institutional settings are registered but do not have pages yet. Their guides are marked as not yet available.",
+    text: "Sign-in, role dashboards, the student directory and profiles, user and role administration, module and permission management, audit logs and this Help Center are working. Academic records, attendance, mentoring, events, placements, conduct, reports and institutional settings are registered but do not have pages yet. Their guides are marked as not yet available.",
   },
   { type: "h2", text: "Reset a forgotten password" },
   {

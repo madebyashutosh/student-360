@@ -13,9 +13,12 @@ model Department {
   id        String        @id @default(uuid()) @db.Uuid
   code      String        @unique
   name      String
+  schoolId  String?       @db.Uuid
+  school    School?       @relation(fields: [schoolId], references: [id], onDelete: SetNull)
   createdAt DateTime      @default(now())
   profiles  UserProfile[]
 
+  @@index([schoolId])
   @@map("department")
 }
 
@@ -34,6 +37,8 @@ model UserProfile {
   /// First time the user set their own password. Null until then.
   activatedAt     DateTime?
   lastLoginAt     DateTime?
+  /// Storage key prefix of the profile photo (see users/photo). Null = initials fallback.
+  photoKey        String?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 

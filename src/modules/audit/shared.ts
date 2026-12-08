@@ -8,6 +8,13 @@ export const AUDIT_ACTIONS = [
   "USER_SESSIONS_REVOKED",
   "USER_LOGIN",
   "USER_PASSWORD_SET",
+  "USER_PHOTO_UPLOADED",
+  "USER_PHOTO_REPLACED",
+  "USER_PHOTO_REMOVED",
+  "STUDENT_CREATED",
+  "STUDENT_UPDATED",
+  "STUDENT_ACADEMIC_STATUS_CHANGED",
+  "STUDENT_CONTACTS_VIEWED",
   "MODULE_ENABLED",
   "MODULE_DISABLED",
   "MODULE_UPDATED",
@@ -27,6 +34,13 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   USER_SESSIONS_REVOKED: "Sessions revoked",
   USER_LOGIN: "Signed in",
   USER_PASSWORD_SET: "Password set",
+  USER_PHOTO_UPLOADED: "Profile photo uploaded",
+  USER_PHOTO_REPLACED: "Profile photo replaced",
+  USER_PHOTO_REMOVED: "Profile photo removed",
+  STUDENT_CREATED: "Student created",
+  STUDENT_UPDATED: "Student updated",
+  STUDENT_ACADEMIC_STATUS_CHANGED: "Academic status changed",
+  STUDENT_CONTACTS_VIEWED: "Guardian contacts viewed",
   MODULE_ENABLED: "Module enabled",
   MODULE_DISABLED: "Module disabled",
   MODULE_UPDATED: "Module updated",
@@ -34,7 +48,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   ROLE_PRESET_RESET: "Role preset restored",
 };
 
-export type AuditTargetType = "USER" | "MODULE" | "ROLE";
+export type AuditTargetType = "USER" | "STUDENT" | "MODULE" | "ROLE";
 
 export interface AuditEntryView {
   id: string;

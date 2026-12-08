@@ -6,7 +6,7 @@ import { createColumnHelper } from "@tanstack/react-table";
 import { DataTableColumnHeader } from "@/components/data-table/column-header";
 import type { DataTableFeatures } from "@/components/data-table/features";
 import { StatusBadge } from "@/components/shared/status-badge";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -31,20 +31,10 @@ export const COLUMN_LABELS: Record<string, string> = {
   institutionalId: "User ID",
   roles: "Role",
   department: "Department",
-  batch: "Batch / Division",
   status: "Status",
   lastLoginAt: "Last login",
   createdAt: "Created",
 };
-
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .map((p) => p[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
-}
 
 export function buildUserColumns({
   currentUserId,
@@ -85,10 +75,7 @@ export function buildUserColumns({
         const u = row.original;
         return (
           <div className="flex min-w-0 items-center gap-2.5">
-            <Avatar className="size-7">
-              {u.image && <AvatarImage src={u.image} alt="" />}
-              <AvatarFallback className="text-[10px]">{initials(u.name)}</AvatarFallback>
-            </Avatar>
+            <UserAvatar name={u.name} image={u.image} thumb className="size-7" />
             <Link
               href={`/admin/users/${u.id}`}
               className="max-w-48 truncate font-medium hover:underline focus-visible:underline"
@@ -123,11 +110,6 @@ export function buildUserColumns({
       sortFn: (a, b) =>
         (a.original.department?.name ?? "").localeCompare(b.original.department?.name ?? ""),
       filterFn: (row, _id, value: string[]) => value.includes(row.original.department?.id ?? ""),
-    }),
-    helper.accessor((u) => [u.batch, u.division].filter(Boolean).join(" / "), {
-      id: "batch",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Batch / Division" />,
-      cell: ({ getValue }) => getValue() || "—",
     }),
     helper.accessor("status", {
       id: "status",
@@ -174,7 +156,12 @@ export function buildUserColumns({
               <DropdownMenuItem asChild>
                 <Link href={`/admin/users/${u.id}`}>View details</Link>
               </DropdownMenuItem>
-              {canEdit && <DropdownMenuItem onSelect={() => onEdit(u)}>Edit user</DropdownMenuItem>}
+              {u.isStudentRecord && (
+                <DropdownMenuItem asChild>
+                  <Link href={`/students/${u.id}`}>View student profile</Link>
+                </DropdownMenuItem>
+              )}
+              {canEdit && <DropdownMenuItem onSelect={() => onEdit(u)}>Edit account</DropdownMenuItem>}
               {actions.length > 0 && <DropdownMenuSeparator />}
               {actions.map((a) => (
                 <DropdownMenuItem

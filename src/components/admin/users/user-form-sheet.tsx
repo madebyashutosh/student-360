@@ -47,7 +47,9 @@ export function UserFormSheet({
   const [departmentId, setDepartmentId] = useState(user?.department?.id ?? NO_DEPARTMENT);
   const [status, setStatus] = useState<"INVITED" | "PENDING_ACTIVATION">("INVITED");
 
-  const assignable = ROLES.filter((r) => r !== "ADMINISTRATOR" || canAssignAdministrator || user?.roles.includes(r));
+  const isStudent = !!user?.isStudentRecord;
+  // Students get their role and academic data from the Student directory.
+  const assignable = ROLES.filter((r) => r !== "STUDENT" && (r !== "ADMINISTRATOR" || canAssignAdministrator || user?.roles.includes(r)));
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -56,7 +58,7 @@ export function UserFormSheet({
     const body = {
       name: text("name"),
       ...(editing ? {} : { email: text("email"), status }),
-      roles,
+      ...(isStudent ? {} : { roles }),
       institutionalId: text("institutionalId"),
       departmentId: departmentId === NO_DEPARTMENT ? null : departmentId,
       batch: text("batch"),
@@ -98,9 +100,11 @@ export function UserFormSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-md">
         <SheetHeader>
-          <SheetTitle>{editing ? "Edit user" : "Add user"}</SheetTitle>
+          <SheetTitle>{editing ? (isStudent ? "Edit student account" : "Edit user") : "Add staff user"}</SheetTitle>
           <SheetDescription>
-            {editing
+            {isStudent
+              ? "Account details only. Edit admission and academic details from the student profile."
+              : editing
               ? "Update profile details and role assignments."
               : "No password is set here. The user receives a secure link to choose their own."}
           </SheetDescription>
@@ -115,6 +119,8 @@ export function UserFormSheet({
             autoComplete: "off",
           })}
 
+          {!isStudent && (
+            <>
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">Roles</legend>
             <div className="grid gap-2 rounded-md border p-3">
@@ -165,6 +171,8 @@ export function UserFormSheet({
             {field("batch", "Batch", { defaultValue: user?.batch ?? "", placeholder: "e.g. 2024" })}
             {field("division", "Division", { defaultValue: user?.division ?? "", placeholder: "e.g. A" })}
           </div>
+            </>
+          )}
           {field("phone", "Phone (optional)", { type: "tel", defaultValue: user?.phone ?? "" })}
 
           {!editing && (

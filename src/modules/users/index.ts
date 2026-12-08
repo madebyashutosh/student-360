@@ -1,5 +1,8 @@
 export {
+  countUsers,
   createUser,
+  sendInvitationEmail,
+  sendResetEmail,
   exportUsers,
   getUserDetail,
   listDepartments,
@@ -11,3 +14,5 @@ export {
 export type { UserDetail } from "./service";
 export * from "./schemas";
 export * from "./shared";
+export { getPhotoSignedUrl, processProfilePhoto, removeProfilePhoto, setProfilePhoto } from "./photo";
+export { PHOTO_ACCEPT, PHOTO_RULES } from "./photo-rules";

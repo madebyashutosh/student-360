@@ -6,7 +6,7 @@ import { SidebarTrigger } from "@/components/ui/sidebar";
 import { ThemeSwitcher } from "@/components/shared/theme-switcher";
 import { UserMenu } from "@/components/shared/user-menu";
 
-export type ShellUser = { name?: string | null; email: string };
+export type ShellUser = { name?: string | null; email: string; image?: string | null };
 
 export function AppHeader({ user }: { user: ShellUser | null }) {
   return (

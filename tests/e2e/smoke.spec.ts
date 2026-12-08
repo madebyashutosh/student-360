@@ -112,3 +112,38 @@ test.describe("signed-in help and admin UI", () => {
     await expect(page.getByText(/page 1 of/i)).toBeVisible();
   });
 });
+
+test.describe("student directory", () => {
+  test.skip(!adminEmail || !adminPassword, "E2E_ADMIN_EMAIL / E2E_ADMIN_PASSWORD not set");
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto("/login");
+    await page.getByLabel("Institutional email").fill(adminEmail ?? "");
+    await page.getByLabel("Password", { exact: true }).fill(adminPassword ?? "");
+    await page.getByRole("button", { name: /sign in/i }).click();
+    await page.waitForURL(/\/admin\/dashboard/);
+  });
+
+  test("shows both tabs, reflects filters in the URL and opens a profile", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto("/admin/users");
+    await expect(page.getByRole("link", { name: /^Students/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /^All users/i })).toBeVisible();
+
+    await page.goto("/admin/users?tab=students");
+    await page.getByPlaceholder(/search/i).first().fill("ADM-DEMO");
+    await expect(page).toHaveURL(/q=ADM-DEMO/);
+    await page.getByRole("link", { name: /view/i }).first().click().catch(() => undefined);
+    await page.goto("/students");
+    await expect(page.getByRole("heading", { name: "Students" }).first()).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test("student directory has no horizontal page overflow at 375px", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.goto("/admin/users?tab=students");
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+});

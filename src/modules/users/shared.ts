@@ -41,6 +41,8 @@ export interface UserRow {
   status: AccountStatus;
   lastLoginAt: Date | null;
   createdAt: Date;
+  /** True when the account owns a StudentProfile; its academic data is managed in the Student directory. */
+  isStudentRecord: boolean;
 }
 
 export interface DepartmentOption {

@@ -10,6 +10,11 @@ const DEPARTMENTS = [
   { code: "MBA", name: "School of Management" },
 ];
 
+const SCHOOLS = [
+  { code: "SOE", name: "School of Engineering", departments: ["CSE", "ECE"] },
+  { code: "SOM", name: "School of Management", departments: ["MBA"] },
+];
+
 // Clearly fake accounts, only created when SEED_DEMO_USERS=true (never in production).
 const DEMO_USERS: { name: string; email: string; role: Role; id?: string; dept?: string }[] = [
   { name: "Demo Student", email: "student@example.edu", role: "STUDENT", id: "DEMO-STU-001", dept: "CSE" },
@@ -48,6 +53,10 @@ async function main() {
     for (const d of DEPARTMENTS) {
       await prisma.department.upsert({ where: { code: d.code }, create: d, update: { name: d.name } });
     }
+    for (const sc of SCHOOLS) {
+      const school = await prisma.school.upsert({ where: { code: sc.code }, create: { code: sc.code, name: sc.name }, update: { name: sc.name } });
+      await prisma.department.updateMany({ where: { code: { in: sc.departments } }, data: { schoolId: school.id } });
+    }
 
     async function ensureUser(name: string, userEmail: string, pass: string, role: Role, extra: { id?: string; dept?: string } = {}) {
       let user = await prisma.user.findUnique({ where: { email: userEmail } });
@@ -72,6 +81,20 @@ async function main() {
         },
         update: { status: "ACTIVE" },
       });
+      if (role === "STUDENT") {
+        await prisma.studentProfile.upsert({
+          where: { userId: user.id },
+          create: {
+            userId: user.id,
+            admissionNumber: "ADM-DEMO-001",
+            admissionYear: new Date().getFullYear() - 1,
+            batch: "2024-28",
+            division: "A",
+            semester: 3,
+          },
+          update: {},
+        });
+      }
       console.log(`Seeded ${role} ${userEmail}`);
     }
 

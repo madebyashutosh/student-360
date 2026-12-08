@@ -7,11 +7,14 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { apiRequest } from "@/lib/api/client";
 import type { UserAction, UserRow } from "@/modules/users/shared";
 
+/** The fields actions need; lets other screens (e.g. the student directory) reuse the same flow. */
+export type ActionTarget = Pick<UserRow, "id" | "name" | "email" | "status">;
+
 export interface ActionSpec {
   action: UserAction;
   label: string;
   title: string;
-  description: (u: UserRow) => string;
+  description: (u: ActionTarget) => string;
   confirmLabel: string;
   destructive?: boolean;
   success: string;
@@ -80,7 +83,7 @@ export const USER_ACTIONS: Record<UserAction, ActionSpec> = {
 };
 
 /** Which single-user actions make sense for the account's current status. */
-export function availableActions(user: UserRow): UserAction[] {
+export function availableActions(user: ActionTarget): UserAction[] {
   switch (user.status) {
     case "ACTIVE":
       return ["reset_password", "revoke_sessions", "suspend", "deactivate"];
@@ -97,9 +100,9 @@ export function availableActions(user: UserRow): UserAction[] {
 export function useUserAction() {
   const router = useRouter();
   const [pending, setPending] = useState(false);
-  const [target, setTarget] = useState<{ user: UserRow; spec: ActionSpec } | null>(null);
+  const [target, setTarget] = useState<{ user: ActionTarget; spec: ActionSpec } | null>(null);
 
-  async function run(user: UserRow, spec: ActionSpec) {
+  async function run(user: ActionTarget, spec: ActionSpec) {
     setPending(true);
     try {
       await apiRequest(`/api/v1/admin/users/${user.id}/actions`, "POST", { action: spec.action });
@@ -113,7 +116,7 @@ export function useUserAction() {
     }
   }
 
-  function request(user: UserRow, action: UserAction) {
+  function request(user: ActionTarget, action: UserAction) {
     const spec = USER_ACTIONS[action];
     if (spec.confirm) setTarget({ user, spec });
     else void run(user, spec);
