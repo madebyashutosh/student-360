@@ -189,3 +189,13 @@
   background: var(--accent) !important;
   color: var(--foreground) !important;
 }
+
+/* Theme change: the new theme is revealed as a circle (radius driven by GSAP via --theme-r). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+  clip-path: circle(var(--theme-r, 0px) at var(--theme-x, 50%) var(--theme-y, 50%));
+}

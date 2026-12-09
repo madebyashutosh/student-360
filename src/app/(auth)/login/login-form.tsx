@@ -3,6 +3,7 @@
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { MotionButton } from "@/components/shared/motion-button";
 import { FormMessage } from "@/components/shared/form-message";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -26,7 +27,10 @@ export function LoginForm({
   resetDone: boolean;
 }) {
   const [error, setError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
+  const [fieldErrors, setFieldErrors] = useState<{
+    email?: string;
+    password?: string;
+  }>({});
   const [pending, setPending] = useState(false);
   const [show, setShow] = useState(false);
   const [remember, setRemember] = useState(true);
@@ -38,14 +42,19 @@ export function LoginForm({
     const password = String(form.get("password") ?? "");
 
     const errors: typeof fieldErrors = {};
-    if (!email || !/^\S+@\S+\.\S+$/.test(email)) errors.email = "Enter a valid institutional email address.";
+    if (!email || !/^\S+@\S+\.\S+$/.test(email))
+      errors.email = "Enter a valid institutional email address.";
     if (!password) errors.password = "Enter your password.";
     setFieldErrors(errors);
     setError(null);
     if (errors.email || errors.password) return;
 
     setPending(true);
-    const { error: signInError } = await signIn.email({ email, password, rememberMe: remember });
+    const { error: signInError } = await signIn.email({
+      email,
+      password,
+      rememberMe: remember,
+    });
     if (signInError) {
       setPending(false);
       // Same message for unknown email, wrong password and inactive accounts.
@@ -60,8 +69,10 @@ export function LoginForm({
   return (
     <div className="space-y-6">
       <div className="space-y-1">
-        <h2 className="text-2xl font-bold tracking-tight">Sign in</h2>
-        <p className="text-sm text-muted-foreground">Use your institutional email to access your workspace.</p>
+        <h2 className="text-2xl font-bold tracking-tight">Welcome back</h2>
+        <p className="text-sm text-muted-foreground">
+          Use your institutional email to access your workspace.
+        </p>
       </div>
 
       {reason && (
@@ -71,7 +82,9 @@ export function LoginForm({
       )}
       {resetDone && !reason && (
         <Alert variant="success">
-          <AlertDescription>Password updated. Sign in with your new password.</AlertDescription>
+          <AlertDescription>
+            Password updated. Sign in with your new password.
+          </AlertDescription>
         </Alert>
       )}
       {error && (
@@ -99,7 +112,10 @@ export function LoginForm({
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <Label htmlFor="password">Password</Label>
-            <Link href="/forgot-password" className="text-xs font-medium text-informational hover:underline">
+            <Link
+              href="/forgot-password"
+              className="text-xs font-medium text-informational hover:underline"
+            >
               Forgot password?
             </Link>
           </div>
@@ -112,7 +128,9 @@ export function LoginForm({
               disabled={pending}
               className="pr-9"
               aria-invalid={!!fieldErrors.password}
-              aria-describedby={fieldErrors.password ? "password-error" : undefined}
+              aria-describedby={
+                fieldErrors.password ? "password-error" : undefined
+              }
             />
             <Button
               type="button"
@@ -141,10 +159,17 @@ export function LoginForm({
             Keep me signed in on this device
           </Label>
         </div>
-        <Button type="submit" className="w-full" size="lg" disabled={pending}>
+        <MotionButton
+          type="submit"
+          className="w-full"
+          size="lg"
+          disabled={pending}
+          ambient
+          error={error}
+        >
           {pending && <Loader2 className="animate-spin" />}
           {pending ? "Signing in…" : "Sign in"}
-        </Button>
+        </MotionButton>
       </form>
     </div>
   );
