@@ -1,0 +1,93 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// Requires the local demo accounts (`SEED_DEMO_USERS=true SEED_DEMO_PASSWORD=... npm run db:seed`).
+const PASSWORD = process.env.E2E_DEMO_PASSWORD ?? process.env.SEED_DEMO_PASSWORD ?? "password123";
+
+async function signIn(page: Page, email: string) {
+  await page.goto("/login");
+  await page.getByLabel("Institutional email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: /sign in/i }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+}
+
+const PAGES = [
+  { path: "/academic-operations", title: /overview|academic operations/i },
+  { path: "/academic-operations/plans", title: /lecture plans/i },
+  { path: "/academic-operations/calendar", title: /semester calendar/i },
+  { path: "/academic-operations/timetable", title: /timetable/i },
+  { path: "/academic-operations/schedule", title: /schedule/i },
+  { path: "/academic-operations/extra-classes", title: /extra classes/i },
+  { path: "/academic-operations/progress", title: /progress/i },
+  { path: "/academic-operations/alerts", title: /alerts/i },
+  { path: "/academic-operations/changes", title: /change history/i },
+];
+
+test.describe("academic coordinator", () => {
+  test("every page renders with help and references and no console errors", async ({ page }) => {
+    const problems: string[] = [];
+    page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
+    page.on("console", (m) => m.type() === "error" && problems.push(`console: ${m.text()}`));
+    page.on("response", (r) => r.status() >= 500 && problems.push(`${r.status()} ${r.url()}`));
+
+    await signIn(page, "coordinator@example.edu");
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 800 }]) {
+      await page.setViewportSize(viewport);
+      for (const target of PAGES) {
+        await page.goto(target.path);
+        await expect(page.getByRole("heading", { level: 1 }).first()).toHaveText(target.title);
+        await expect(page.locator('main a[href^="/help/guides/ao-"]').first()).toBeVisible();
+        await expect(page.getByRole("region", { name: "References" }), target.path).toBeVisible();
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        expect(overflow, `${target.path} overflows horizontally at ${viewport.width}px`).toBeLessThanOrEqual(1);
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  test("help links open an existing guide", async ({ page }) => {
+    await signIn(page, "coordinator@example.edu");
+    await page.goto("/academic-operations/progress");
+    const href = await page.locator('main a[href^="/help/guides/ao-"]').first().getAttribute("href");
+    expect(href).toMatch(/^\/help\/guides\/ao-/);
+    const res = await page.goto(href ?? "/help");
+    expect(res?.status()).toBe(200);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  });
+
+  test("API exposes the overview to the coordinator", async ({ page }) => {
+    await signIn(page, "coordinator@example.edu");
+    const res = await page.request.get("/api/v1/academic-operations/overview");
+    expect(res.status()).toBe(200);
+  });
+});
+
+test.describe("student", () => {
+  test("can read but not change the schedule", async ({ page }) => {
+    await signIn(page, process.env.E2E_STUDENT_EMAIL ?? "e2e-student@example.edu");
+    await page.goto("/academic-operations/timetable");
+    await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+
+    const write = await page.request.post("/api/v1/academic-operations/rooms", { data: { code: "X1", name: "Room X", kind: "CLASSROOM" } });
+    expect(write.status()).toBe(403);
+    const changes = await page.request.get("/api/v1/academic-operations/changes");
+    expect([200, 403]).toContain(changes.status());
+    if (changes.status() === 200) expect((await changes.json()).data).toEqual([]);
+  });
+});
+
+test.describe("faculty", () => {
+  test("cannot create plans or calendars", async ({ page }) => {
+    await signIn(page, process.env.E2E_FACULTY_EMAIL ?? "e2e-faculty@example.edu");
+    const plan = await page.request.post("/api/v1/academic-operations/plans", { data: {} });
+    expect([400, 403]).toContain(plan.status());
+    const room = await page.request.post("/api/v1/academic-operations/rooms", { data: { code: "X1", name: "Room X", kind: "CLASSROOM" } });
+    expect(room.status()).toBe(403);
+  });
+});
+
+test("anonymous users cannot reach the module", async ({ page, request }) => {
+  await page.goto("/academic-operations");
+  await expect(page).toHaveURL(/\/login/);
+  expect((await request.get("/api/v1/academic-operations/overview")).status()).toBe(401);
+});

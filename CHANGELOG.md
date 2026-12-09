@@ -14,3 +14,4 @@
 - Resend email integration (invitation + password reset; HTML/text templates, background reset delivery, no tokens in logs); env `RESEND_*`, `EMAIL_LOG_LINKS`.
 - Fixes: login eye-button sizing, tab-list scrollbar, glossary duplicate-key error (breadcrumbs). Audit logs: server-side pagination with stable ordering, sort and loading/error states.
 - Help Center: absolute copy/open links (`NEXT_PUBLIC_APP_URL`), scroll-spy table of contents, screenshot placeholders (`public/help/screenshots/`; set `src` + `alt` on a `screenshot` entry in `src/modules/help/content`).
+- Academic Operations module: Academic Coordinator role, lecture plans, semester calendar, preview-then-publish timetable engine, reschedule/cancel/extra classes with replanning, completion tracking, progress and pace alerts, audit; permissions `schedule:*`; migration `academic_operations`. See `docs/modules/academic-operations.md`.

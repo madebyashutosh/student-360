@@ -169,7 +169,7 @@ export const GETTING_STARTED: Block[] = [
   { type: "h2", text: "What is available today" },
   {
     type: "p",
-    text: "Sign-in, role dashboards, the student directory and profiles, user and role administration, module and permission management, audit logs, Institutional Structure, Academic Records (subjects, examinations, marks import, results, SGPA / CGPA), Attendance and Eligibility (sessions, import, thresholds, eligibility, reports) and this Help Center are working. Mentoring, events, placements, conduct, reports and institutional settings are registered but do not have pages yet. Their guides are marked as not yet available.",
+    text: "Sign-in, role dashboards, the student directory and profiles, user and role administration, module and permission management, audit logs, Institutional Structure, Academic Records (subjects, examinations, marks import, results, SGPA / CGPA), Attendance and Eligibility (sessions, import, thresholds, eligibility, reports), Academic Operations (lecture plans, semester calendars, timetables, schedule changes, progress and pace alerts) and this Help Center are working. Mentoring, events, placements, conduct, reports and institutional settings are registered but do not have pages yet. Their guides are marked as not yet available.",
   },
   { type: "h2", text: "Reset a forgotten password" },
   {

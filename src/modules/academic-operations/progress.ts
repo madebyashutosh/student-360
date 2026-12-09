@@ -1,0 +1,380 @@
+import type { Prisma } from "@/generated/prisma/client";
+import { prisma } from "@/lib/db/prisma";
+import { AppError } from "@/lib/errors/app-error";
+import type { Actor } from "@/lib/permissions/types";
+import { getEligibilityReport } from "@/modules/attendance";
+import { recordAudit } from "@/modules/audit/record";
+import { listCalendars, listRooms } from "./calendar";
+import {
+  capacityShortfall,
+  classifyHealth,
+  DEFAULT_ALERT_CONFIG,
+  percent,
+  summarizeProgress,
+  weeklySeries,
+  type AlertConfigValues,
+  type SessionFact,
+  type WeekPoint,
+} from "./calc";
+import { BusyIndex, enumerateInstances } from "./engine";
+import { loadBusy, loadCalendarRow, loadLectureViews, toCalendarInput, userNames } from "./data";
+import type { AlertConfigInput } from "./schemas";
+import { auditActor, authorizeDepartmentWrite, authorizeSchedule, departmentScope, holdsWide, isStudentOnly, studentPlacement } from "./scope";
+import {
+  isoDate,
+  todayIso,
+  type AttendanceRisk,
+  type ChangeView,
+  type FilterOptions,
+  type LectureFilter,
+  type LectureStatusValue,
+  type LectureView,
+  type OverviewData,
+  type SubjectProgress,
+} from "./shared";
+
+const ATTENDANCE_LOOKUP_LIMIT = 25;
+
+/** Rows the actor may see: students their own division, everyone else their department scope. */
+async function scopedPlanWhere(actor: Actor, filter: LectureFilter): Promise<Prisma.SubjectLecturePlanWhereInput | null> {
+  const and: Prisma.SubjectLecturePlanWhereInput[] = [];
+  if (isStudentOnly(actor)) {
+    const placement = await studentPlacement(actor.userId);
+    if (!placement.divisionId) return null;
+    and.push({ divisionId: placement.divisionId });
+  } else {
+    const scope = departmentScope(actor, "schedule:read");
+    if (scope) and.push({ subject: { departmentId: { in: scope } } });
+  }
+  if (filter.dept) and.push({ subject: { departmentId: filter.dept } });
+  return {
+    ...(filter.batch ? { batchId: filter.batch } : {}),
+    ...(filter.division ? { divisionId: filter.division } : {}),
+    ...(filter.semester ? { semester: filter.semester } : {}),
+    ...(filter.academicYear ? { academicYear: filter.academicYear } : {}),
+    ...(filter.subject ? { subjectId: filter.subject } : {}),
+    ...(filter.faculty ? { facultyId: filter.faculty } : {}),
+    AND: and,
+  };
+}
+
+// Alert configuration ---------------------------------------------------------------------------
+
+const toValues = (row: { attentionBehindPercent: unknown; criticalBehindPercent: unknown; criticalCancellations: number; attendanceMarginPercent: unknown }): AlertConfigValues => ({
+  attentionBehindPercent: Number(row.attentionBehindPercent),
+  criticalBehindPercent: Number(row.criticalBehindPercent),
+  criticalCancellations: row.criticalCancellations,
+  attendanceMarginPercent: Number(row.attendanceMarginPercent),
+});
+
+/** A department's own thresholds, else the institution's, else the starting defaults. */
+export async function getAlertConfig(actor: Actor, departmentId?: string | null): Promise<AlertConfigValues & { source: "DEPARTMENT" | "INSTITUTION" | "DEFAULT" }> {
+  await authorizeSchedule(actor, "VIEW", "schedule:read");
+  const [own, institution] = await Promise.all([
+    departmentId ? prisma.academicAlertConfig.findUnique({ where: { departmentId } }) : null,
+    prisma.academicAlertConfig.findFirst({ where: { departmentId: null } }),
+  ]);
+  if (own) return { ...toValues(own), source: "DEPARTMENT" };
+  if (institution) return { ...toValues(institution), source: "INSTITUTION" };
+  return { ...DEFAULT_ALERT_CONFIG, source: "DEFAULT" };
+}
+
+export async function saveAlertConfig(actor: Actor, input: AlertConfigInput): Promise<AlertConfigValues> {
+  if (input.departmentId) await authorizeDepartmentWrite(actor, "MANAGE", input.departmentId);
+  else {
+    await authorizeSchedule(actor, "MANAGE", "schedule:write");
+    if (departmentScope(actor, "schedule:write")) throw AppError.forbidden("Only an administrator can change institution-wide thresholds");
+  }
+  const data = {
+    attentionBehindPercent: input.attentionBehindPercent,
+    criticalBehindPercent: input.criticalBehindPercent,
+    criticalCancellations: input.criticalCancellations,
+    attendanceMarginPercent: input.attendanceMarginPercent,
+    updatedById: actor.userId,
+  };
+  await prisma.$transaction(async (tx) => {
+    const existing = input.departmentId ? await tx.academicAlertConfig.findUnique({ where: { departmentId: input.departmentId } }) : await tx.academicAlertConfig.findFirst({ where: { departmentId: null } });
+    if (existing) await tx.academicAlertConfig.update({ where: { id: existing.id }, data });
+    else await tx.academicAlertConfig.create({ data: { ...data, departmentId: input.departmentId ?? null } });
+    await recordAudit(tx, {
+      actor: auditActor(actor),
+      action: "ACADEMIC_ALERT_CONFIG_SAVED",
+      targetType: "SCHEDULE",
+      targetId: input.departmentId ?? undefined,
+      summary: `Saved academic alert thresholds for ${input.departmentId ? "a department" : "the institution"}`,
+      changes: { ...data, updatedById: undefined },
+    });
+  });
+  return { attentionBehindPercent: input.attentionBehindPercent, criticalBehindPercent: input.criticalBehindPercent, criticalCancellations: input.criticalCancellations, attendanceMarginPercent: input.attendanceMarginPercent };
+}
+
+async function loadConfigs(): Promise<{ byDept: Map<string, AlertConfigValues>; institution: AlertConfigValues }> {
+  const rows = await prisma.academicAlertConfig.findMany();
+  const byDept = new Map<string, AlertConfigValues>();
+  let institution = DEFAULT_ALERT_CONFIG;
+  for (const row of rows) {
+    if (row.departmentId) byDept.set(row.departmentId, toValues(row));
+    else institution = toValues(row);
+  }
+  return { byDept, institution };
+}
+
+// Lecture listing -------------------------------------------------------------------------------
+
+/** Timetable data: scheduled and recorded lectures filtered by the usual dimensions and the viewer's scope. */
+export async function listLectures(actor: Actor, filter: LectureFilter): Promise<LectureView[]> {
+  await authorizeSchedule(actor, "VIEW", "schedule:read");
+  const and: Prisma.LectureSessionWhereInput[] = [];
+  if (isStudentOnly(actor)) {
+    const placement = await studentPlacement(actor.userId);
+    if (!placement.divisionId) return [];
+    and.push({ divisionId: placement.divisionId });
+  } else {
+    const scope = departmentScope(actor, "schedule:read");
+    if (scope) and.push({ subject: { departmentId: { in: scope } } });
+  }
+  if (filter.dept) and.push({ subject: { departmentId: filter.dept } });
+  const where: Prisma.LectureSessionWhereInput = {
+    ...(filter.calendarId ? { calendarId: filter.calendarId } : {}),
+    ...(filter.batch ? { batchId: filter.batch } : {}),
+    ...(filter.division ? { divisionId: filter.division } : {}),
+    ...(filter.semester ? { semester: filter.semester } : {}),
+    ...(filter.academicYear ? { academicYear: filter.academicYear } : {}),
+    ...(filter.subject ? { subjectId: filter.subject } : {}),
+    ...(filter.faculty ? { facultyId: filter.faculty } : {}),
+    ...(filter.type ? { type: filter.type } : {}),
+    ...(filter.kind ? { kind: filter.kind } : {}),
+    ...(filter.status ? { status: filter.status } : {}),
+    ...(filter.from || filter.to
+      ? { date: { ...(filter.from ? { gte: new Date(`${filter.from}T00:00:00Z`) } : {}), ...(filter.to ? { lte: new Date(`${filter.to}T00:00:00Z`) } : {}) } }
+      : {}),
+    AND: and,
+  };
+  return loadLectureViews(prisma, where);
+}
+
+// Progress --------------------------------------------------------------------------------------
+
+async function attendanceRisk(actor: Actor, plan: { subjectId: string; divisionId: string; semester: number; academicYear: string }, margin: number): Promise<AttendanceRisk | null> {
+  try {
+    const report = await getEligibilityReport(actor, { subject: plan.subjectId, division: plan.divisionId, semester: plan.semester, academicYear: plan.academicYear }, "subject");
+    const evaluated = report.rows.filter((r) => r.status !== "NOT_EVALUATED");
+    return {
+      evaluated: evaluated.length,
+      below: evaluated.filter((r) => r.status === "BELOW_THRESHOLD").length,
+      approaching: evaluated.filter((r) => r.status === "ELIGIBLE" && r.percent !== null && r.threshold !== null && r.percent - r.threshold <= margin).length,
+      threshold: report.rows.find((r) => r.threshold !== null)?.threshold ?? null,
+    };
+  } catch {
+    // The viewer has no attendance access, so no indicator is shown.
+    return null;
+  }
+}
+
+function dateRange(calendars: { start: string; end: string }[]) {
+  const starts = calendars.map((c) => c.start).sort();
+  const ends = calendars.map((c) => c.end).sort();
+  return starts.length ? { start: starts[0], end: ends[ends.length - 1] } : null;
+}
+
+export async function getOverview(actor: Actor, filter: LectureFilter): Promise<OverviewData> {
+  await authorizeSchedule(actor, "VIEW", "schedule:read");
+  const where = await scopedPlanWhere(actor, filter);
+  const empty: OverviewData = { totals: { required: 0, scheduled: 0, completed: 0, pending: 0, extraCompleted: 0, cancelled: 0, onTrack: 0, attention: 0, critical: 0, plans: 0 }, subjects: [], weekly: [], recentChanges: [] };
+  if (!where) return empty;
+
+  const plans = await prisma.subjectLecturePlan.findMany({
+    where,
+    include: {
+      subject: { select: { code: true, name: true, departmentId: true } },
+      batch: { select: { name: true } },
+      division: { select: { name: true } },
+      sessions: { select: { id: true, type: true } },
+      lectures: { select: { kind: true, type: true, status: true, plannedSessionId: true, date: true, originalDate: true, actualDate: true, id: true, startMinutes: true, endMinutes: true, facultyId: true } },
+    },
+    orderBy: [{ subject: { code: "asc" } }, { division: { name: "asc" } }],
+    take: 300,
+  });
+  if (!plans.length) return empty;
+
+  const today = todayIso();
+  const [names, configs] = await Promise.all([userNames(prisma, plans.map((p) => p.facultyId)), loadConfigs()]);
+
+  // Free capacity per calendar, computed once and filtered per plan.
+  const calendarRows = await prisma.semesterCalendar.findMany({
+    where: { OR: plans.map((p) => ({ departmentId: p.subject.departmentId, academicYear: p.academicYear, semester: p.semester })) },
+    select: { id: true, departmentId: true, academicYear: true, semester: true },
+  });
+  const calendars = new Map<string, { id: string; start: string; end: string; instances: ReturnType<typeof enumerateInstances>["instances"]; busy: BusyIndex }>();
+  for (const c of calendarRows) {
+    const row = await loadCalendarRow(prisma, c.id);
+    const input = toCalendarInput(row);
+    const busy = new BusyIndex(await loadBusy(prisma, { start: input.startDate, end: input.endDate }));
+    calendars.set(`${c.departmentId}|${c.academicYear}|${c.semester}`, { id: c.id, start: input.startDate, end: input.endDate, instances: enumerateInstances(input).instances.filter((i) => i.date >= today), busy });
+  }
+
+  const subjects: SubjectProgress[] = [];
+  const allFacts: SessionFact[] = [];
+  let lookups = 0;
+  for (const plan of plans) {
+    const facts: SessionFact[] = plan.lectures.map((l) => ({
+      kind: l.kind,
+      type: l.type,
+      status: l.status as LectureStatusValue,
+      plannedSessionId: l.plannedSessionId,
+      date: isoDate(l.date),
+      originalDate: isoDate(l.originalDate),
+      actualDate: l.actualDate ? isoDate(l.actualDate) : null,
+    }));
+    allFacts.push(...facts);
+    const progress = summarizeProgress(plan.sessions, facts, today);
+    const config = configs.byDept.get(plan.subject.departmentId) ?? configs.institution;
+
+    let shortfall = 0;
+    const cal = calendars.get(`${plan.subject.departmentId}|${plan.academicYear}|${plan.semester}`);
+    if (cal && progress.total.unscheduled > 0) {
+      const free = { theoryOnly: 0, practicalOnly: 0, any: 0 };
+      for (const inst of cal.instances) {
+        if (cal.busy.clash({ date: inst.date, startMinutes: inst.startMinutes, endMinutes: inst.endMinutes, facultyId: plan.facultyId, divisionId: plan.divisionId }) !== null) continue;
+        if (inst.pattern === "THEORY") free.theoryOnly++;
+        else if (inst.pattern === "PRACTICAL") free.practicalOnly++;
+        else free.any++;
+      }
+      shortfall = capacityShortfall(progress.theory.unscheduled, progress.practical.unscheduled, free);
+    }
+    const health = classifyHealth({ required: progress.total.required, completed: progress.total.completed, expected: progress.total.expected, cancelled: progress.total.cancelled, unscheduled: progress.total.unscheduled, capacityShortfall: shortfall }, config);
+
+    const upcoming = plan.lectures
+      .filter((l) => l.status === "SCHEDULED" && isoDate(l.date) >= today)
+      .sort((a, b) => a.date.getTime() - b.date.getTime() || a.startMinutes - b.startMinutes)
+      .slice(0, 3);
+    const upcomingTopics = upcoming.length
+      ? await prisma.lectureSession.findMany({ where: { id: { in: upcoming.map((u) => u.id) } }, select: { id: true, topic: true, plannedSession: { select: { topic: true } } } })
+      : [];
+
+    const risk = lookups < ATTENDANCE_LOOKUP_LIMIT && progress.total.completed > 0 ? (lookups++, await attendanceRisk(actor, plan, config.attendanceMarginPercent)) : null;
+
+    subjects.push({
+      planId: plan.id,
+      subjectId: plan.subjectId,
+      subjectCode: plan.subject.code,
+      subjectName: plan.subject.name,
+      departmentId: plan.subject.departmentId,
+      batchId: plan.batchId,
+      batchName: plan.batch.name,
+      divisionId: plan.divisionId,
+      divisionName: plan.division.name,
+      semester: plan.semester,
+      academicYear: plan.academicYear,
+      facultyId: plan.facultyId,
+      facultyName: names.get(plan.facultyId) ?? "Unknown faculty",
+      progress,
+      completionPercent: percent(progress.total.completed, progress.total.required),
+      expectedPercent: percent(progress.total.expected, progress.total.required),
+      health,
+      upcoming: upcoming.map((u) => ({ id: u.id, date: isoDate(u.date), startMinutes: u.startMinutes, type: u.type, topic: upcomingTopics.find((t) => t.id === u.id)?.plannedSession?.topic ?? upcomingTopics.find((t) => t.id === u.id)?.topic ?? null })),
+      attendance: risk,
+    });
+  }
+
+  const totals = subjects.reduce(
+    (acc, s) => ({
+      required: acc.required + s.progress.total.required,
+      scheduled: acc.scheduled + s.progress.total.scheduled,
+      completed: acc.completed + s.progress.total.completed,
+      pending: acc.pending + s.progress.total.pending,
+      extraCompleted: acc.extraCompleted + s.progress.total.extraCompleted,
+      cancelled: acc.cancelled + s.progress.total.cancelled,
+      onTrack: acc.onTrack + (s.health.status === "ON_TRACK" ? 1 : 0),
+      attention: acc.attention + (s.health.status === "ATTENTION" ? 1 : 0),
+      critical: acc.critical + (s.health.status === "CRITICAL" ? 1 : 0),
+      plans: acc.plans + 1,
+    }),
+    { required: 0, scheduled: 0, completed: 0, pending: 0, extraCompleted: 0, cancelled: 0, onTrack: 0, attention: 0, critical: 0, plans: 0 },
+  );
+
+  const planIds = plans.map((p) => p.id);
+  const changeRows = await prisma.lectureChange.findMany({ where: { session: { planId: { in: planIds } } }, select: { action: true, toDate: true } });
+  const range = dateRange([...calendars.values()]);
+  const weekly: WeekPoint[] = range
+    ? weeklySeries(allFacts, changeRows.filter((c) => c.action === "RESCHEDULED" && c.toDate).map((c) => isoDate(c.toDate as Date)), range)
+    : [];
+  const recentChanges = await listChanges(actor, { planIds }, 12);
+  return { totals, subjects, weekly, recentChanges };
+}
+
+// Changes / history -------------------------------------------------------------------------------
+
+export async function listChanges(actor: Actor, filter: { planIds?: string[]; lectureId?: string }, take = 50): Promise<ChangeView[]> {
+  await authorizeSchedule(actor, "VIEW", "schedule:read");
+  // Change history names staff and reasons; students never see it.
+  if (isStudentOnly(actor)) return [];
+  const and: Prisma.LectureChangeWhereInput[] = [];
+  const scope = departmentScope(actor, "schedule:read");
+  if (scope) and.push({ session: { subject: { departmentId: { in: scope } } } });
+  if (filter.planIds) and.push({ session: { planId: { in: filter.planIds } } });
+  if (filter.lectureId) and.push({ sessionId: filter.lectureId });
+  const rows = await prisma.lectureChange.findMany({
+    where: { AND: and },
+    include: { session: { select: { type: true, subject: { select: { code: true, name: true } }, division: { select: { name: true } } } } },
+    orderBy: { createdAt: "desc" },
+    take,
+  });
+  const names = await userNames(prisma, rows.flatMap((r) => [r.fromFacultyId, r.toFacultyId]));
+  const iso = (d: Date | null) => (d ? isoDate(d) : null);
+  return rows.map((r) => ({
+    id: r.id,
+    sessionId: r.sessionId,
+    action: r.action,
+    subjectCode: r.session.subject.code,
+    subjectName: r.session.subject.name,
+    divisionName: r.session.division.name,
+    type: r.session.type,
+    fromDate: iso(r.fromDate),
+    fromStart: r.fromStart,
+    fromEnd: r.fromEnd,
+    fromRoom: r.fromRoom,
+    fromStatus: r.fromStatus,
+    toDate: iso(r.toDate),
+    toStart: r.toStart,
+    toEnd: r.toEnd,
+    toRoom: r.toRoom,
+    toStatus: r.toStatus,
+    fromFacultyName: r.fromFacultyId ? (names.get(r.fromFacultyId) ?? null) : null,
+    toFacultyName: r.toFacultyId ? (names.get(r.toFacultyId) ?? null) : null,
+    reason: r.reason,
+    actorLabel: r.actorLabel,
+    createdAt: r.createdAt,
+  }));
+}
+
+// Filter options ----------------------------------------------------------------------------------
+
+export async function getFilterOptions(actor: Actor): Promise<FilterOptions> {
+  await authorizeSchedule(actor, "VIEW", "schedule:read");
+  const scope = departmentScope(actor, "schedule:read");
+  const deptWhere = scope ? { id: { in: scope } } : {};
+  const [departments, batches, divisions, subjects, faculty, years, rooms, calendars] = await Promise.all([
+    prisma.department.findMany({ where: { isActive: true, ...deptWhere }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.batch.findMany({ where: { isActive: true, ...(scope ? { departmentId: { in: scope } } : {}) }, select: { id: true, departmentId: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.division.findMany({ where: { isActive: true, batch: scope ? { departmentId: { in: scope } } : {} }, select: { id: true, batchId: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.subject.findMany({ where: { isActive: true, ...(scope ? { departmentId: { in: scope } } : {}) }, select: { id: true, code: true, name: true, departmentId: true, semester: true }, orderBy: { code: "asc" }, take: 1000 }),
+    holdsWide(actor, "schedule:read")
+      ? prisma.user.findMany({ where: { roles: { some: { role: "FACULTY" } }, profile: { status: "ACTIVE", ...(scope ? { departmentId: { in: scope } } : {}) } }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 500 })
+      : Promise.resolve([]),
+    prisma.subjectLecturePlan.findMany({ where: scope ? { subject: { departmentId: { in: scope } } } : {}, distinct: ["academicYear"], select: { academicYear: true }, orderBy: { academicYear: "desc" } }),
+    listRooms(actor),
+    listCalendars(actor),
+  ]);
+  return {
+    departments,
+    batches,
+    divisions,
+    semesters: [...new Set(subjects.map((s) => s.semester))].sort((a, b) => a - b),
+    subjects,
+    faculty,
+    academicYears: years.map((y) => y.academicYear),
+    rooms,
+    calendars,
+  };
+}

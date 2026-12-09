@@ -11,7 +11,7 @@
 
 ## Roles — relation to Better Auth
 
-Institutional roles are stored in `UserRole (userId → user.id, role)`, one row per role. This keeps authentication data untouched. Roles: ADMINISTRATOR, STUDENT, FACULTY, MENTOR, EXAMINATION_STAFF, EVENTS_COORDINATOR, PLACEMENT_STAFF, HOD_DEAN.
+Institutional roles are stored in `UserRole (userId → user.id, role)`, one row per role. This keeps authentication data untouched. Roles: ADMINISTRATOR, STUDENT, FACULTY, MENTOR, EXAMINATION_STAFF, EVENTS_COORDINATOR, PLACEMENT_STAFF, HOD_DEAN, ACADEMIC_COORDINATOR (academic operations: `schedule:read|write|complete`).
 
 ## Authorization — `src/lib/permissions`
 

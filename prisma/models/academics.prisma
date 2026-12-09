@@ -84,6 +84,8 @@ model Subject {
   attendanceSessions   AttendanceSession[]
   attendanceThresholds AttendanceThreshold[]
   facultyAssignments   FacultySubjectAssignment[]
+  lecturePlans         SubjectLecturePlan[]
+  lectureSessions      LectureSession[]
 
   @@unique([departmentId, code])
   @@index([departmentId, semester])

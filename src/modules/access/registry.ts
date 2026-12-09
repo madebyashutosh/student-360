@@ -67,6 +67,18 @@ export const MODULE_DEFINITIONS: ModuleDefinition[] = [
     actions: ["VIEW", "CREATE", "EDIT", "EXPORT", "MANAGE"],
   },
   {
+    key: "academic-operations",
+    name: "Academic Operations",
+    navLabel: "Academic Ops",
+    description: "Lecture plans, semester timetables, schedule changes and academic progress monitoring.",
+    icon: "CalendarRange",
+    route: "/academic-operations",
+    category: "ACADEMIC_OPERATIONS",
+    sortOrder: 45,
+    implemented: true,
+    actions: ["VIEW", "CREATE", "EDIT", "APPROVE", "MANAGE"],
+  },
+  {
     key: "mentoring",
     name: "Mentoring",
     description: "Mentor assignments, sessions and notes.",
@@ -199,6 +211,7 @@ const EDIT_LEVEL: ModuleAction[] = ["VIEW", "CREATE", "EDIT"];
 export const ROLE_PRESETS: Record<Role, Preset> = {
   ADMINISTRATOR: Object.fromEntries(MODULE_DEFINITIONS.map((m) => [m.key, m.actions])),
   STUDENT: {
+    "academic-operations": V,
     dashboard: V,
     students: V,
     academics: V,
@@ -209,6 +222,7 @@ export const ROLE_PRESETS: Record<Role, Preset> = {
     "recognition-conduct": V,
   },
   FACULTY: {
+    "academic-operations": ["VIEW", "EDIT"],
     dashboard: V,
     students: V,
     academics: V,
@@ -244,7 +258,16 @@ export const ROLE_PRESETS: Record<Role, Preset> = {
     placements: FULL,
     reports: V,
   },
+  ACADEMIC_COORDINATOR: {
+    dashboard: V,
+    students: V,
+    academics: V,
+    attendance: V,
+    "academic-operations": FULL,
+    reports: V,
+  },
   HOD_DEAN: {
+    "academic-operations": V,
     dashboard: V,
     students: ["VIEW", "EXPORT"],
     academics: V,

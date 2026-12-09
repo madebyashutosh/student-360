@@ -1,0 +1,37 @@
+import type { Metadata } from "next";
+import { HelpReferences } from "@/components/academic-operations/help-references";
+import { PlanDetailView } from "@/components/academic-operations/plan-detail";
+import { HelpHint } from "@/components/shared/help-hint";
+import { PageHeader } from "@/components/shared/page-header";
+import { requireModulePage } from "@/modules/access";
+import { getFilterOptions, getPlan, listChanges } from "@/modules/academic-operations";
+import { ChangesTable } from "@/components/academic-operations/progress-tables";
+import { Section } from "@/components/academic-operations/ops-ui";
+import { getCaps } from "../../caps";
+
+export const metadata: Metadata = { title: "Lecture plan · Academic Operations · Student 360" };
+
+export default async function PlanPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const actor = await requireModulePage("academic-operations", "VIEW");
+  const caps = await getCaps(actor);
+  const [plan, options, changes] = await Promise.all([getPlan(actor, id), getFilterOptions(actor), listChanges(actor, { planIds: [id] }, 20)]);
+
+  return (
+    <>
+      <PageHeader
+        title={`${plan.subjectCode} · ${plan.subjectName}`}
+        description={`${plan.batchName} ${plan.divisionName} · ${plan.academicYear} · Semester ${plan.semester}`}
+        breadcrumbs={[{ label: "Academic Operations", href: "/academic-operations" }, { label: "Lecture plans", href: "/academic-operations/plans" }, { label: plan.subjectCode }]}
+        actions={<HelpHint to="aoPlanEdits" />}
+      />
+      <PlanDetailView initial={plan} faculty={options.faculty} rooms={options.rooms} canManage={caps.manage} />
+      {changes.length > 0 && (
+        <Section title="Recent changes to this plan">
+          <div className="overflow-x-auto"><ChangesTable changes={changes} /></div>
+        </Section>
+      )}
+      <HelpReferences actor={actor} to={["aoPlans", "aoPlanEdits", "aoSchedule", "aoChanges", "aoProgress"]} />
+    </>
+  );
+}

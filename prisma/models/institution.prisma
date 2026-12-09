@@ -24,6 +24,7 @@ model Batch {
   attendanceSessions   AttendanceSession[]
   attendanceThresholds AttendanceThreshold[]
   facultyAssignments   FacultySubjectAssignment[]
+  lecturePlans         SubjectLecturePlan[]
 
   @@unique([departmentId, name])
   @@index([departmentId, isActive])
@@ -43,6 +44,8 @@ model Division {
   mappings           StudentAcademicMapping[]
   attendanceSessions AttendanceSession[]
   facultyAssignments FacultySubjectAssignment[]
+  lecturePlans       SubjectLecturePlan[]
+  lectureSessions    LectureSession[]
 
   @@unique([batchId, name])
   @@map("division")

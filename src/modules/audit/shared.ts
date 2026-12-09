@@ -44,6 +44,21 @@ export const AUDIT_ACTIONS = [
   "ATTENDANCE_ASSIGNMENT_SAVED",
   "ATTENDANCE_ASSIGNMENT_REMOVED",
   "ATTENDANCE_EXPORTED",
+  "SCHEDULE_ROOM_SAVED",
+  "SCHEDULE_CALENDAR_SAVED",
+  "SCHEDULE_PLAN_SAVED",
+  "SCHEDULE_PLAN_DELETED",
+  "TIMETABLE_GENERATED",
+  "TIMETABLE_PUBLISHED",
+  "LECTURE_RESCHEDULED",
+  "LECTURE_CANCELLED",
+  "LECTURE_COMPLETED",
+  "LECTURE_STATUS_CHANGED",
+  "LECTURE_REASSIGNED",
+  "EXTRA_CLASS_CREATED",
+  "EXTRA_CLASS_CONVERTED",
+  "SCHEDULE_SHIFTED",
+  "ACADEMIC_ALERT_CONFIG_SAVED",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -94,9 +109,24 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   ATTENDANCE_ASSIGNMENT_SAVED: "Faculty subject assignment saved",
   ATTENDANCE_ASSIGNMENT_REMOVED: "Faculty subject assignment removed",
   ATTENDANCE_EXPORTED: "Attendance report exported",
+  SCHEDULE_ROOM_SAVED: "Room or lab saved",
+  SCHEDULE_CALENDAR_SAVED: "Semester calendar saved",
+  SCHEDULE_PLAN_SAVED: "Lecture plan saved",
+  SCHEDULE_PLAN_DELETED: "Lecture plan deleted",
+  TIMETABLE_GENERATED: "Timetable generated",
+  TIMETABLE_PUBLISHED: "Timetable published",
+  LECTURE_RESCHEDULED: "Lecture rescheduled",
+  LECTURE_CANCELLED: "Lecture cancelled",
+  LECTURE_COMPLETED: "Lecture marked completed",
+  LECTURE_STATUS_CHANGED: "Lecture status changed",
+  LECTURE_REASSIGNED: "Lecture faculty changed",
+  EXTRA_CLASS_CREATED: "Extra class created",
+  EXTRA_CLASS_CONVERTED: "Extra class converted to required session",
+  SCHEDULE_SHIFTED: "Schedule shifted",
+  ACADEMIC_ALERT_CONFIG_SAVED: "Academic alert thresholds saved",
 };
 
-export type AuditTargetType = "USER" | "STUDENT" | "MODULE" | "ROLE" | "SUBJECT" | "EXAMINATION" | "GRADING_SCHEME" | "STRUCTURE" | "ATTENDANCE";
+export type AuditTargetType = "USER" | "STUDENT" | "MODULE" | "ROLE" | "SUBJECT" | "EXAMINATION" | "GRADING_SCHEME" | "STRUCTURE" | "ATTENDANCE" | "SCHEDULE";
 
 export interface AuditEntryView {
   id: string;

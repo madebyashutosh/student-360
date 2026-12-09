@@ -233,6 +233,19 @@ export const ROLE_GUIDES: Record<Role, RoleGuideContent> = {
     troubleshooting: [CANT_SEE],
   },
 
+  ACADEMIC_COORDINATOR: {
+    overview: "Academic coordinators plan each subject's lectures, configure the semester calendar and timetable, and watch academic pace.",
+    responsibilities: ["Maintain subject-wise lecture plans (Theory and Practical).", "Configure semester calendars, slots and holidays.", "Generate, review and publish timetables.", "Reschedule, cancel and add extra classes.", "Monitor lecture progress and pace alerts."],
+    restrictions: ["Your scope is your department.", "Published timetables are never overwritten; changes are made session by session and are audited."],
+    workflows: [
+      { title: "Open your dashboard and modules", steps: ["Sign in; you land on your role's dashboard.", "Open Academic Operations from the sidebar."] },
+      { title: "Check what you can access", steps: ["Open Help & documentation and choose My access."] },
+      { title: "Plan and schedule a semester", moduleKey: "academic-operations", steps: ["Configure the semester calendar and weekly slot grid.", "Create a lecture plan for each subject and division.", "Generate a timetable, review the preview and publish it."] },
+    ],
+    faqs: [{ q: "Does generating a timetable overwrite the published one?", a: "No. It only places planned lectures that are not yet scheduled; the result stays a draft until you publish it." }],
+    troubleshooting: [CANT_SEE],
+  },
+
   HOD_DEAN: {
     overview:
       "Heads of department and deans oversee student information, reports and conduct for their department.",

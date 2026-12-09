@@ -1,0 +1,327 @@
+import type { Prisma } from "@/generated/prisma/client";
+import { prisma } from "@/lib/db/prisma";
+import { AppError } from "@/lib/errors/app-error";
+import type { Actor } from "@/lib/permissions/types";
+import { recordAudit } from "@/modules/audit/record";
+import type { PlanInputValues, PlannedSessionInput, UpdatePlanInput } from "./schemas";
+import { auditActor, authorizeDepartmentWrite, authorizeSchedule, departmentScope, isStudentOnly, studentPlacement } from "./scope";
+import { LIVE_STATUSES, lockSchedule, userNames, type Db } from "./data";
+import { isoDate, type PlanDetail, type PlanSummary } from "./shared";
+
+const planInclude = {
+  subject: { select: { code: true, name: true, departmentId: true } },
+  batch: { select: { name: true } },
+  division: { select: { name: true } },
+  sessions: { orderBy: { sequence: "asc" }, select: { id: true, sequence: true, type: true } },
+} satisfies Prisma.SubjectLecturePlanInclude;
+type PlanRow = Prisma.SubjectLecturePlanGetPayload<{ include: typeof planInclude }>;
+
+function summarize(row: PlanRow, names: Map<string, string>, scheduledIds: Set<string>): PlanSummary {
+  return {
+    id: row.id,
+    subjectId: row.subjectId,
+    subjectCode: row.subject.code,
+    subjectName: row.subject.name,
+    departmentId: row.subject.departmentId,
+    batchId: row.batchId,
+    batchName: row.batch.name,
+    divisionId: row.divisionId,
+    divisionName: row.division.name,
+    academicYear: row.academicYear,
+    semester: row.semester,
+    facultyId: row.facultyId,
+    facultyName: names.get(row.facultyId) ?? "Unknown faculty",
+    theoryRoomId: row.theoryRoomId,
+    practicalRoomId: row.practicalRoomId,
+    requiredTheory: row.sessions.filter((s) => s.type === "THEORY").length,
+    requiredPractical: row.sessions.filter((s) => s.type === "PRACTICAL").length,
+    unscheduled: row.sessions.filter((s) => !scheduledIds.has(s.id)).length,
+  };
+}
+
+async function liveIds(db: Db, planIds: string[]): Promise<Set<string>> {
+  const rows = await db.lectureSession.findMany({
+    where: { planId: { in: planIds }, kind: "BASELINE", status: { in: [...LIVE_STATUSES] }, plannedSessionId: { not: null } },
+    select: { plannedSessionId: true },
+  });
+  return new Set(rows.flatMap((r) => (r.plannedSessionId ? [r.plannedSessionId] : [])));
+}
+
+export interface PlanFilter {
+  dept?: string;
+  batch?: string;
+  division?: string;
+  semester?: number;
+  academicYear?: string;
+  subject?: string;
+  faculty?: string;
+}
+
+export async function listPlans(actor: Actor, filter: PlanFilter = {}): Promise<PlanSummary[]> {
+  await authorizeSchedule(actor, "VIEW", "schedule:read");
+  const where: Prisma.SubjectLecturePlanWhereInput = {
+    ...(filter.batch ? { batchId: filter.batch } : {}),
+    ...(filter.division ? { divisionId: filter.division } : {}),
+    ...(filter.semester ? { semester: filter.semester } : {}),
+    ...(filter.academicYear ? { academicYear: filter.academicYear } : {}),
+    ...(filter.subject ? { subjectId: filter.subject } : {}),
+    ...(filter.faculty ? { facultyId: filter.faculty } : {}),
+  };
+  const and: Prisma.SubjectLecturePlanWhereInput[] = [];
+  if (filter.dept) and.push({ subject: { departmentId: filter.dept } });
+  if (isStudentOnly(actor)) {
+    const placement = await studentPlacement(actor.userId);
+    if (!placement.divisionId) return [];
+    and.push({ divisionId: placement.divisionId });
+  } else {
+    const scope = departmentScope(actor, "schedule:read");
+    if (scope) and.push({ subject: { departmentId: { in: scope } } });
+  }
+  const rows = await prisma.subjectLecturePlan.findMany({
+    where: { ...where, AND: and },
+    include: planInclude,
+    orderBy: [{ academicYear: "desc" }, { semester: "asc" }, { subject: { code: "asc" } }],
+    take: 500,
+  });
+  const [names, scheduled] = await Promise.all([userNames(prisma, rows.map((r) => r.facultyId)), liveIds(prisma, rows.map((r) => r.id))]);
+  return rows.map((r) => summarize(r, names, scheduled));
+}
+
+async function loadPlanRow(db: Db, id: string): Promise<PlanRow> {
+  const row = await db.subjectLecturePlan.findUnique({ where: { id }, include: planInclude });
+  if (!row) throw AppError.notFound("Lecture plan not found");
+  return row;
+}
+
+export async function getPlan(actor: Actor, id: string): Promise<PlanDetail> {
+  const row = await loadPlanRow(prisma, id);
+  await authorizeSchedule(actor, "VIEW", "schedule:read", { departmentId: row.subject.departmentId });
+  if (isStudentOnly(actor)) {
+    const placement = await studentPlacement(actor.userId);
+    if (placement.divisionId !== row.divisionId) throw AppError.forbidden();
+  }
+  const [names, planned] = await Promise.all([
+    userNames(prisma, [row.facultyId]),
+    prisma.plannedLectureSession.findMany({
+      where: { planId: id },
+      orderBy: { sequence: "asc" },
+      include: { lectures: { where: { status: { in: [...LIVE_STATUSES] } }, select: { id: true, date: true, startMinutes: true, status: true }, take: 1 } },
+    }),
+  ]);
+  const scheduled = new Set(planned.filter((p) => p.lectures.length > 0).map((p) => p.id));
+  return {
+    ...summarize(row, names, scheduled),
+    sessions: planned.map((p) => {
+      const live = p.lectures[0];
+      return {
+        id: p.id,
+        sequence: p.sequence,
+        type: p.type,
+        topic: p.topic,
+        durationMinutes: p.durationMinutes,
+        lecture: live ? { id: live.id, date: isoDate(live.date), startMinutes: live.startMinutes, status: live.status as "SCHEDULED" | "COMPLETED" } : null,
+      };
+    }),
+  };
+}
+
+/** Subject, batch, division and faculty must agree with each other and with the existing teaching assignment. */
+async function validateContext(
+  db: Db,
+  input: { subjectId: string; batchId: string; divisionId: string; academicYear: string; semester: number; facultyId: string },
+): Promise<void> {
+  const [subject, division] = await Promise.all([
+    db.subject.findUnique({ where: { id: input.subjectId }, select: { departmentId: true, semester: true, isActive: true } }),
+    db.division.findUnique({ where: { id: input.divisionId }, select: { batchId: true, isActive: true, batch: { select: { departmentId: true } } } }),
+  ]);
+  if (!subject?.isActive) throw AppError.validation("Select an active subject");
+  if (!division?.isActive || division.batchId !== input.batchId) throw AppError.validation("The division does not belong to the selected batch");
+  if (division.batch.departmentId !== subject.departmentId) throw AppError.validation("The subject and batch belong to different departments");
+  if (subject.semester !== input.semester) throw AppError.validation(`This subject is taught in semester ${subject.semester}`);
+  await assertTeaches(db, input.facultyId, input.subjectId, input.divisionId, input.academicYear);
+}
+
+export async function assertTeaches(db: Db, facultyId: string, subjectId: string, divisionId: string, academicYear: string): Promise<void> {
+  const assignment = await db.facultySubjectAssignment.findFirst({ where: { facultyId, subjectId, divisionId, academicYear }, select: { id: true } });
+  if (!assignment) throw AppError.validation("This faculty member is not assigned to the subject and division for the academic year. Assign them in Attendance first.");
+}
+
+/** Faculty who teach the subject to the division in the academic year, i.e. those the write operations accept. */
+export async function listEligibleFaculty(actor: Actor, input: { subjectId: string; divisionId: string; academicYear: string }): Promise<{ id: string; name: string }[]> {
+  const subject = await prisma.subject.findUnique({ where: { id: input.subjectId }, select: { departmentId: true } });
+  if (!subject) throw AppError.notFound("Subject not found");
+  await authorizeDepartmentWrite(actor, "VIEW", subject.departmentId);
+  const rows = await prisma.facultySubjectAssignment.findMany({ where: input, select: { facultyId: true } });
+  const names = await userNames(prisma, rows.map((r) => r.facultyId));
+  return [...names].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+async function assertRooms(db: Db, theoryRoomId?: string | null, practicalRoomId?: string | null): Promise<void> {
+  for (const [id, kind] of [[theoryRoomId, "theory"], [practicalRoomId, "practical"]] as const) {
+    if (!id) continue;
+    const room = await db.academicRoom.findUnique({ where: { id }, select: { isActive: true } });
+    if (!room?.isActive) throw AppError.validation(`The ${kind} room is not available`);
+  }
+}
+
+function sessionRows(planId: string, sessions: PlannedSessionInput[], from: number) {
+  return sessions.map((s, i) => ({ planId, sequence: from + i, type: s.type, topic: s.topic, durationMinutes: s.durationMinutes ?? null }));
+}
+
+export async function createPlan(actor: Actor, input: PlanInputValues): Promise<PlanDetail> {
+  const subject = await prisma.subject.findUnique({ where: { id: input.subjectId }, select: { departmentId: true } });
+  if (!subject) throw AppError.validation("Select an active subject");
+  await authorizeDepartmentWrite(actor, "CREATE", subject.departmentId);
+  await validateContext(prisma, input);
+  await assertRooms(prisma, input.theoryRoomId, input.practicalRoomId);
+  const id = await prisma.$transaction(async (tx) => {
+    const duplicate = await tx.subjectLecturePlan.findUnique({
+      where: { subjectId_divisionId_academicYear: { subjectId: input.subjectId, divisionId: input.divisionId, academicYear: input.academicYear } },
+      select: { id: true },
+    });
+    if (duplicate) throw AppError.conflict("A lecture plan already exists for this subject, division and academic year");
+    const plan = await tx.subjectLecturePlan.create({
+      data: {
+        subjectId: input.subjectId,
+        batchId: input.batchId,
+        divisionId: input.divisionId,
+        academicYear: input.academicYear,
+        semester: input.semester,
+        facultyId: input.facultyId,
+        theoryRoomId: input.theoryRoomId ?? null,
+        practicalRoomId: input.practicalRoomId ?? null,
+        createdById: actor.userId,
+      },
+    });
+    if (input.sessions.length) await tx.plannedLectureSession.createMany({ data: sessionRows(plan.id, input.sessions, 1) });
+    await recordAudit(tx, {
+      actor: auditActor(actor),
+      action: "SCHEDULE_PLAN_SAVED",
+      targetType: "SCHEDULE",
+      targetId: plan.id,
+      summary: `Created a lecture plan with ${input.sessions.length} planned session(s)`,
+      changes: { subjectId: input.subjectId, divisionId: input.divisionId, academicYear: input.academicYear, sessions: input.sessions.length },
+    });
+    return plan.id;
+  });
+  return getPlan(actor, id);
+}
+
+export async function updatePlan(actor: Actor, id: string, input: UpdatePlanInput): Promise<PlanDetail> {
+  const row = await loadPlanRow(prisma, id);
+  await authorizeDepartmentWrite(actor, "EDIT", row.subject.departmentId);
+  await assertTeaches(prisma, input.facultyId, row.subjectId, row.divisionId, row.academicYear);
+  await assertRooms(prisma, input.theoryRoomId, input.practicalRoomId);
+  await prisma.$transaction(async (tx) => {
+    await lockSchedule(tx);
+    await tx.subjectLecturePlan.update({
+      where: { id },
+      data: { facultyId: input.facultyId, theoryRoomId: input.theoryRoomId ?? null, practicalRoomId: input.practicalRoomId ?? null, updatedById: actor.userId },
+    });
+    await recordAudit(tx, {
+      actor: auditActor(actor),
+      action: "SCHEDULE_PLAN_SAVED",
+      targetType: "SCHEDULE",
+      targetId: id,
+      summary: "Updated the plan's faculty and default rooms",
+      changes: { facultyId: { from: row.facultyId, to: input.facultyId } },
+    });
+  });
+  return getPlan(actor, id);
+}
+
+/** Plans with any lecture history cannot be deleted; cancel or archive instead. */
+export async function deletePlan(actor: Actor, id: string): Promise<void> {
+  const row = await loadPlanRow(prisma, id);
+  await authorizeDepartmentWrite(actor, "EDIT", row.subject.departmentId);
+  await prisma.$transaction(async (tx) => {
+    await lockSchedule(tx);
+    if ((await tx.lectureSession.count({ where: { planId: id } })) > 0) throw AppError.conflict("This plan has scheduled or recorded lectures and cannot be deleted");
+    await tx.subjectLecturePlan.delete({ where: { id } });
+    await recordAudit(tx, { actor: auditActor(actor), action: "SCHEDULE_PLAN_DELETED", targetType: "SCHEDULE", targetId: id, summary: `Deleted the lecture plan for ${row.subject.code}` });
+  });
+}
+
+async function lecturedIds(tx: Db, planId: string): Promise<Set<string>> {
+  const rows = await tx.lectureSession.findMany({ where: { planId, plannedSessionId: { not: null } }, select: { plannedSessionId: true } });
+  return new Set(rows.flatMap((r) => (r.plannedSessionId ? [r.plannedSessionId] : [])));
+}
+
+/** Rewrites 1..n sequence numbers in the given order. Uses a temporary offset to avoid transient clashes. */
+async function resequence(tx: Prisma.TransactionClient, orderedIds: string[]): Promise<void> {
+  for (let i = 0; i < orderedIds.length; i++) await tx.plannedLectureSession.update({ where: { id: orderedIds[i] }, data: { sequence: i + 1 } });
+}
+
+export async function addPlannedSessions(actor: Actor, planId: string, sessions: PlannedSessionInput[], position?: number): Promise<PlanDetail> {
+  const row = await loadPlanRow(prisma, planId);
+  await authorizeDepartmentWrite(actor, "EDIT", row.subject.departmentId);
+  await prisma.$transaction(async (tx) => {
+    await lockSchedule(tx);
+    const existing = await tx.plannedLectureSession.findMany({ where: { planId }, orderBy: { sequence: "asc" }, select: { id: true } });
+    const at = Math.min(position ?? existing.length + 1, existing.length + 1);
+    const used = await lecturedIds(tx, planId);
+    if (existing.slice(at - 1).some((s) => used.has(s.id))) {
+      throw AppError.conflict("New topics cannot be inserted before sessions that already have a lecture. Add them at the end or use Schedule Management.");
+    }
+    const created: string[] = [];
+    for (const [i, s] of sessions.entries()) {
+      const made = await tx.plannedLectureSession.create({ data: { planId, sequence: 100000 + i, type: s.type, topic: s.topic, durationMinutes: s.durationMinutes ?? null } });
+      created.push(made.id);
+    }
+    const ids = existing.map((e) => e.id);
+    ids.splice(at - 1, 0, ...created);
+    await resequence(tx, ids);
+    await recordAudit(tx, { actor: auditActor(actor), action: "SCHEDULE_PLAN_SAVED", targetType: "SCHEDULE", targetId: planId, summary: `Added ${sessions.length} planned session(s)` });
+  });
+  return getPlan(actor, planId);
+}
+
+export async function updatePlannedSession(actor: Actor, planId: string, sessionId: string, input: PlannedSessionInput): Promise<PlanDetail> {
+  const row = await loadPlanRow(prisma, planId);
+  await authorizeDepartmentWrite(actor, "EDIT", row.subject.departmentId);
+  await prisma.$transaction(async (tx) => {
+    await lockSchedule(tx);
+    const session = await tx.plannedLectureSession.findFirst({ where: { id: sessionId, planId } });
+    if (!session) throw AppError.notFound("Planned session not found");
+    if (session.type !== input.type && (await lecturedIds(tx, planId)).has(sessionId)) {
+      throw AppError.conflict("The type cannot change once the session has been scheduled. Cancel the lecture first.");
+    }
+    await tx.plannedLectureSession.update({ where: { id: sessionId }, data: { type: input.type, topic: input.topic, durationMinutes: input.durationMinutes ?? null } });
+    await recordAudit(tx, { actor: auditActor(actor), action: "SCHEDULE_PLAN_SAVED", targetType: "SCHEDULE", targetId: planId, summary: `Edited planned session ${session.sequence}` });
+  });
+  return getPlan(actor, planId);
+}
+
+export async function removePlannedSession(actor: Actor, planId: string, sessionId: string): Promise<PlanDetail> {
+  const row = await loadPlanRow(prisma, planId);
+  await authorizeDepartmentWrite(actor, "EDIT", row.subject.departmentId);
+  await prisma.$transaction(async (tx) => {
+    await lockSchedule(tx);
+    if ((await lecturedIds(tx, planId)).has(sessionId)) throw AppError.conflict("This session has a lecture history and cannot be removed");
+    const session = await tx.plannedLectureSession.findFirst({ where: { id: sessionId, planId } });
+    if (!session) throw AppError.notFound("Planned session not found");
+    await tx.plannedLectureSession.delete({ where: { id: sessionId } });
+    const rest = await tx.plannedLectureSession.findMany({ where: { planId }, orderBy: { sequence: "asc" }, select: { id: true } });
+    await resequence(tx, rest.map((r) => r.id));
+    await recordAudit(tx, { actor: auditActor(actor), action: "SCHEDULE_PLAN_SAVED", targetType: "SCHEDULE", targetId: planId, summary: `Removed planned session ${session.sequence}` });
+  });
+  return getPlan(actor, planId);
+}
+
+/** Reorders topics. Sessions that already have a lecture must keep their position. */
+export async function reorderPlannedSessions(actor: Actor, planId: string, order: string[]): Promise<PlanDetail> {
+  const row = await loadPlanRow(prisma, planId);
+  await authorizeDepartmentWrite(actor, "EDIT", row.subject.departmentId);
+  await prisma.$transaction(async (tx) => {
+    await lockSchedule(tx);
+    const current = await tx.plannedLectureSession.findMany({ where: { planId }, orderBy: { sequence: "asc" }, select: { id: true } });
+    if (order.length !== current.length || new Set(order).size !== order.length || !order.every((id) => current.some((c) => c.id === id))) {
+      throw AppError.validation("The new order must list every planned session exactly once");
+    }
+    const used = await lecturedIds(tx, planId);
+    if (current.some((c, i) => used.has(c.id) && order[i] !== c.id)) throw AppError.conflict("Sessions that already have a lecture cannot be moved");
+    await resequence(tx, order);
+    await recordAudit(tx, { actor: auditActor(actor), action: "SCHEDULE_PLAN_SAVED", targetType: "SCHEDULE", targetId: planId, summary: "Reordered planned sessions" });
+  });
+  return getPlan(actor, planId);
+}

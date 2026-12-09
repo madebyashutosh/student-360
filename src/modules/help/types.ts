@@ -39,6 +39,7 @@ export type HelpCategory =
   | "institutional-structure"
   | "academic-records"
   | "attendance"
+  | "academic-operations"
   | "roles-permissions"
   | "account-security"
   | "faq"
@@ -96,7 +97,7 @@ export interface ModuleGuideContent {
 /** A task-oriented guide rendered from blocks at /help/guides/<slug>. */
 export interface GuideContent {
   slug: string;
-  category: Extract<HelpCategory, "institutional-structure" | "academic-records" | "attendance">;
+  category: Extract<HelpCategory, "institutional-structure" | "academic-records" | "attendance" | "academic-operations">;
   title: string;
   description: string;
   keywords: string[];

@@ -1,0 +1,349 @@
+// Academic operations: lecture plans, semester calendars, timetables and lecture tracking.
+// Department, Subject, Batch and Division are owned elsewhere and referenced, never duplicated; faculty
+// are users referenced by id (assignments live in FacultySubjectAssignment). Actor columns are plain ids
+// without foreign keys so history survives user removal. The planned curriculum (PlannedLectureSession)
+// is separate from what happened (LectureSession). Progress figures are derived and never stored.
+
+enum LectureType {
+  THEORY
+  PRACTICAL
+}
+
+enum SlotKind {
+  LECTURE
+  BREAK
+  LUNCH
+}
+
+/// What a weekly slot may host. A missing weekly row means the slot is unavailable that day.
+enum SlotPattern {
+  ANY
+  THEORY
+  PRACTICAL
+}
+
+enum HolidayKind {
+  HOLIDAY
+  VACATION
+  NON_WORKING
+}
+
+enum RoomKind {
+  CLASSROOM
+  LAB
+}
+
+enum GenerationStatus {
+  DRAFT
+  PUBLISHED
+  DISCARDED
+}
+
+enum LectureKind {
+  /// Counts towards the planned requirement.
+  BASELINE
+  /// Supplementary; never counts towards the requirement unless explicitly converted.
+  EXTRA
+}
+
+enum LectureStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+  NOT_CONDUCTED
+}
+
+enum LectureChangeAction {
+  CREATED
+  RESCHEDULED
+  CANCELLED
+  REASSIGNED
+  COMPLETED
+  STATUS_CHANGED
+  CONVERTED
+  ISSUE_REPORTED
+}
+
+model AcademicRoom {
+  id           String           @id @default(uuid()) @db.Uuid
+  code         String           @unique
+  name         String
+  kind         RoomKind
+  /// Null means the room is shared across departments.
+  departmentId String?          @db.Uuid
+  department   Department?      @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  isActive     Boolean          @default(true)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  sessions     LectureSession[]
+  entries      TimetableEntry[]
+
+  @@index([departmentId, isActive])
+  @@map("academic_room")
+}
+
+/// One semester of one department in one academic year: its dates, working days and slot grid.
+model SemesterCalendar {
+  id             String                   @id @default(uuid()) @db.Uuid
+  departmentId   String                   @db.Uuid
+  department     Department               @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  academicYear   String
+  semester       Int
+  startDate      DateTime                 @db.Date
+  endDate        DateTime                 @db.Date
+  /// Days of the week lectures run, 0 = Sunday ... 6 = Saturday.
+  workingDays    Int[]
+  lectureMinutes Int                      @default(60)
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+  createdById    String
+  updatedById    String?
+  slots          AcademicTimeSlot[]
+  weekly         SemesterWeeklySchedule[]
+  holidays       AcademicHoliday[]
+  generations    TimetableGeneration[]
+  sessions       LectureSession[]
+
+  @@unique([departmentId, academicYear, semester])
+  @@map("semester_calendar")
+}
+
+/// A period of the day. BREAK and LUNCH rows document the gaps and are never used for lectures.
+model AcademicTimeSlot {
+  id           String                   @id @default(uuid()) @db.Uuid
+  calendarId   String                   @db.Uuid
+  calendar     SemesterCalendar         @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+  number       Int
+  label        String?
+  kind         SlotKind                 @default(LECTURE)
+  /// Minutes after midnight.
+  startMinutes Int
+  endMinutes   Int
+  weekly       SemesterWeeklySchedule[]
+  sessions     LectureSession[]
+  entries      TimetableEntry[]
+
+  @@unique([calendarId, number])
+  @@map("academic_time_slot")
+}
+
+model SemesterWeeklySchedule {
+  id         String           @id @default(uuid()) @db.Uuid
+  calendarId String           @db.Uuid
+  calendar   SemesterCalendar @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+  /// 0 = Sunday ... 6 = Saturday.
+  weekday    Int
+  slotId     String           @db.Uuid
+  slot       AcademicTimeSlot @relation(fields: [slotId], references: [id], onDelete: Cascade)
+  pattern    SlotPattern      @default(ANY)
+
+  @@unique([calendarId, weekday, slotId])
+  @@map("semester_weekly_schedule")
+}
+
+model AcademicHoliday {
+  id         String           @id @default(uuid()) @db.Uuid
+  calendarId String           @db.Uuid
+  calendar   SemesterCalendar @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+  name       String
+  kind       HolidayKind      @default(HOLIDAY)
+  startDate  DateTime         @db.Date
+  endDate    DateTime         @db.Date
+
+  @@index([calendarId, startDate])
+  @@map("academic_holiday")
+}
+
+/// The curriculum of one subject for one division in one semester.
+model SubjectLecturePlan {
+  id              String                  @id @default(uuid()) @db.Uuid
+  subjectId       String                  @db.Uuid
+  subject         Subject                 @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  batchId         String                  @db.Uuid
+  batch           Batch                   @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  divisionId      String                  @db.Uuid
+  division        Division                @relation(fields: [divisionId], references: [id], onDelete: Restrict)
+  academicYear    String
+  semester        Int
+  /// Validated against FacultySubjectAssignment; the assignment stays the source of truth for teaching rights.
+  facultyId       String
+  theoryRoomId    String?                 @db.Uuid
+  practicalRoomId String?                 @db.Uuid
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+  createdById     String
+  updatedById     String?
+  sessions        PlannedLectureSession[]
+  lectures        LectureSession[]
+
+  @@unique([subjectId, divisionId, academicYear])
+  @@index([batchId, divisionId, semester])
+  @@index([facultyId])
+  @@map("subject_lecture_plan")
+}
+
+model PlannedLectureSession {
+  id              String             @id @default(uuid()) @db.Uuid
+  planId          String             @db.Uuid
+  plan            SubjectLecturePlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  /// 1-based order of the topic in the curriculum; the service keeps it contiguous.
+  sequence        Int
+  type            LectureType
+  topic           String
+  /// Informational; a session occupies one slot of the calendar.
+  durationMinutes Int?
+  createdAt       DateTime           @default(now())
+  entries         TimetableEntry[]
+  lectures        LectureSession[]
+
+  @@index([planId, sequence])
+  @@map("planned_lecture_session")
+}
+
+/// A generated timetable proposal. DRAFT is a preview; publishing turns its entries into LectureSession rows.
+model TimetableGeneration {
+  id            String           @id @default(uuid()) @db.Uuid
+  calendarId    String           @db.Uuid
+  calendar      SemesterCalendar @relation(fields: [calendarId], references: [id], onDelete: Restrict)
+  version       Int
+  status        GenerationStatus @default(DRAFT)
+  /// Plan ids and options the run was generated with.
+  params        Json
+  /// Preview figures: totals, unscheduled sessions, conflicts, per-subject distribution.
+  report        Json
+  createdAt     DateTime         @default(now())
+  createdById   String
+  publishedAt   DateTime?
+  publishedById String?
+  entries       TimetableEntry[]
+  sessions      LectureSession[]
+
+  @@unique([calendarId, version])
+  @@index([calendarId, status])
+  @@map("timetable_generation")
+}
+
+model TimetableEntry {
+  id               String                @id @default(uuid()) @db.Uuid
+  generationId     String                @db.Uuid
+  generation       TimetableGeneration   @relation(fields: [generationId], references: [id], onDelete: Cascade)
+  plannedSessionId String                @db.Uuid
+  plannedSession   PlannedLectureSession @relation(fields: [plannedSessionId], references: [id], onDelete: Cascade)
+  date             DateTime              @db.Date
+  slotId           String                @db.Uuid
+  slot             AcademicTimeSlot      @relation(fields: [slotId], references: [id], onDelete: Restrict)
+  roomId           String?               @db.Uuid
+  room             AcademicRoom?         @relation(fields: [roomId], references: [id], onDelete: SetNull)
+
+  @@unique([generationId, plannedSessionId])
+  @@map("timetable_entry")
+}
+
+/// What is (or was) actually timetabled. A planned session may have several rows over time (cancelled,
+/// then replaced) but at most one live row (SCHEDULED or COMPLETED).
+model LectureSession {
+  id                  String                 @id @default(uuid()) @db.Uuid
+  kind                LectureKind            @default(BASELINE)
+  plannedSessionId    String?                @db.Uuid
+  plannedSession      PlannedLectureSession? @relation(fields: [plannedSessionId], references: [id], onDelete: Restrict)
+  planId              String?                @db.Uuid
+  plan                SubjectLecturePlan?    @relation(fields: [planId], references: [id], onDelete: Restrict)
+  calendarId          String                 @db.Uuid
+  calendar            SemesterCalendar       @relation(fields: [calendarId], references: [id], onDelete: Restrict)
+  generationId        String?                @db.Uuid
+  generation          TimetableGeneration?   @relation(fields: [generationId], references: [id], onDelete: SetNull)
+  subjectId           String                 @db.Uuid
+  subject             Subject                @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  batchId             String                 @db.Uuid
+  divisionId          String                 @db.Uuid
+  division            Division               @relation(fields: [divisionId], references: [id], onDelete: Restrict)
+  semester            Int
+  academicYear        String
+  facultyId           String
+  type                LectureType
+  /// Own topic or purpose; baseline sessions show the planned topic instead.
+  topic               String?
+  date                DateTime               @db.Date
+  slotId              String                 @db.Uuid
+  slot                AcademicTimeSlot       @relation(fields: [slotId], references: [id], onDelete: Restrict)
+  /// Snapshot of the slot's times so conflicts stay checkable if the slot grid is edited.
+  startMinutes        Int
+  endMinutes          Int
+  roomId              String?                @db.Uuid
+  room                AcademicRoom?          @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  status              LectureStatus          @default(SCHEDULED)
+  /// Date first scheduled; kept across reschedules so planned-versus-actual pace stays measurable.
+  originalDate        DateTime               @db.Date
+  rescheduleCount     Int                    @default(0)
+  extraReason         String?
+  issueReport         String?
+  completedAt         DateTime?
+  completedById       String?
+  actualDate          DateTime?              @db.Date
+  actualTopic         String?
+  remarks             String?
+  facultyConfirmed    Boolean                @default(false)
+  attendanceSessionId String?                @db.Uuid
+  createdAt           DateTime               @default(now())
+  createdById         String
+  updatedAt           DateTime               @updatedAt
+  changes             LectureChange[]
+
+  @@index([calendarId, date])
+  @@index([facultyId, date])
+  @@index([divisionId, date])
+  @@index([roomId, date])
+  @@index([subjectId, divisionId, semester])
+  @@index([plannedSessionId, status])
+  @@index([planId, status])
+  @@map("lecture_session")
+}
+
+/// Append-only history of every change to a lecture: reschedules, cancellations, reassignment, completion.
+/// Original values are preserved in the from* columns.
+model LectureChange {
+  id            String              @id @default(uuid()) @db.Uuid
+  sessionId     String              @db.Uuid
+  session       LectureSession      @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  action        LectureChangeAction
+  fromDate      DateTime?           @db.Date
+  fromStart     Int?
+  fromEnd       Int?
+  fromRoom      String?
+  fromFacultyId String?
+  fromStatus    LectureStatus?
+  toDate        DateTime?           @db.Date
+  toStart       Int?
+  toEnd         Int?
+  toRoom        String?
+  toFacultyId   String?
+  toStatus      LectureStatus?
+  reason        String?
+  actorId       String
+  /// Snapshot of who acted, readable after the account changes.
+  actorLabel    String
+  createdAt     DateTime            @default(now())
+
+  @@index([sessionId, createdAt])
+  @@index([createdAt])
+  @@map("lecture_change")
+}
+
+/// Pace-alert thresholds. A department row overrides the institution row (departmentId null).
+model AcademicAlertConfig {
+  id                      String      @id @default(uuid()) @db.Uuid
+  departmentId            String?     @unique @db.Uuid
+  department              Department? @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  /// Percentage points of the requirement that completion may lag expected progress before "Attention required".
+  attentionBehindPercent  Decimal     @db.Decimal(5, 2)
+  /// Lag at which a subject becomes "Critical".
+  criticalBehindPercent   Decimal     @db.Decimal(5, 2)
+  /// Cancelled or not-conducted baseline lectures of one subject that make it "Critical".
+  criticalCancellations   Int
+  /// Attendance within this many points above the threshold counts as approaching it.
+  attendanceMarginPercent Decimal     @db.Decimal(5, 2)
+  updatedAt               DateTime    @updatedAt
+  updatedById             String?
+
+  @@map("academic_alert_config")
+}

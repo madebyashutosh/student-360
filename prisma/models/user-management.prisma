@@ -26,6 +26,9 @@ model Department {
   batches              Batch[]
   semesters            Semester[]
   attendanceThresholds AttendanceThreshold[]
+  rooms                AcademicRoom[]
+  calendars            SemesterCalendar[]
+  alertConfigs         AcademicAlertConfig[]
 
   @@index([schoolId])
   @@map("department")

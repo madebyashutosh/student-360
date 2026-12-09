@@ -125,5 +125,12 @@ describe("structure and academics guides", () => {
     expect(index.some((e) => e.href === "/help/guides/academics-marks-import")).toBe(true);
     expect(index.some((e) => e.href.startsWith("/help/guides/structure-batches#"))).toBe(true);
   });
+
+  it("shows Academic Operations guides only to viewers of that module", () => {
+    const withModule: Viewer = { roles: ["FACULTY"], viewableModules: new Set(["academic-operations"]) };
+    const ids = visibleArticles(withModule).map((a) => a.id);
+    for (const slug of ["ao-overview", "ao-alerts", "ao-my-lectures"]) expect(ids).toContain(`guide:${slug}`);
+    expect(visibleArticles(student).map((a) => a.id)).not.toContain("guide:ao-overview");
+  });
 });
 

@@ -23,6 +23,7 @@ const DEMO_USERS: { name: string; email: string; role: Role; id?: string; dept?:
   { name: "Demo Examination Staff", email: "exam@example.edu", role: "EXAMINATION_STAFF", dept: "CSE" },
   { name: "Demo Events Coordinator", email: "events@example.edu", role: "EVENTS_COORDINATOR" },
   { name: "Demo Placement Staff", email: "placement@example.edu", role: "PLACEMENT_STAFF" },
+  { name: "Demo Academic Coordinator", email: "coordinator@example.edu", role: "ACADEMIC_COORDINATOR", dept: "CSE" },
   { name: "Demo HoD", email: "hod@example.edu", role: "HOD_DEAN", dept: "CSE" },
 ];
 

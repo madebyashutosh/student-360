@@ -104,6 +104,18 @@ export const MODULE_GUIDES: Record<string, ModuleGuideContent> = {
     errors: [NOT_VISIBLE, FORBIDDEN],
     related: ["guide:academics-overview", "guide:academics-marks-import", "guide:academics-publishing", "guide:academics-permissions", "role:EXAMINATION_STAFF", ...COMMON],
   },
+  "academic-operations": {
+    summary: "Lecture plans, semester calendars, auto-generated timetables, schedule changes and academic pace monitoring.",
+    audience: "Academic coordinators who plan and schedule, faculty who conduct and record lectures, students who follow the timetable, and administrators.",
+    rules: [
+      "Required lectures come from the lecture plan; extra classes are tracked separately and never count towards the requirement unless a coordinator converts them.",
+      "A generated timetable is a draft until published, and never overwrites published or completed sessions.",
+      "Faculty can mark only their own lectures; students see their division's timetable, read-only.",
+      "Every reschedule, cancellation and completion keeps the original schedule and is audited.",
+    ],
+    errors: [NOT_VISIBLE, FORBIDDEN],
+    related: ["guide:ao-overview", "guide:ao-plans", "guide:ao-calendar", "guide:ao-timetable", "guide:ao-schedule", "guide:ao-extra-classes", "guide:ao-progress", "guide:ao-alerts", "guide:ao-changes", "guide:ao-my-lectures", "role:ACADEMIC_COORDINATOR", ...COMMON],
+  },
   attendance: {
     summary: "Session-wise attendance, percentages, configurable eligibility thresholds, imports and reports.",
     audience: "Faculty who record it, administrators who set thresholds, HoD / Dean who review it, and students who follow it.",

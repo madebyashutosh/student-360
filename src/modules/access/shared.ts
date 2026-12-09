@@ -11,6 +11,7 @@ export const ROLES = [
   "EVENTS_COORDINATOR",
   "PLACEMENT_STAFF",
   "HOD_DEAN",
+  "ACADEMIC_COORDINATOR",
 ] as const satisfies readonly Role[];
 
 export const ACTIONS = [
@@ -92,6 +93,11 @@ export const ROLE_META: Record<Role, RoleMeta> = {
     description: "Placement record management.",
     home: "/placements/dashboard",
   },
+  ACADEMIC_COORDINATOR: {
+    label: "Academic Coordinator",
+    description: "Lecture plans, semester calendars, timetables and academic progress monitoring.",
+    home: "/coordinator/dashboard",
+  },
   HOD_DEAN: {
     label: "HoD / Dean",
     description: "Department-level student records and reports within authorised scope.",
@@ -103,6 +109,7 @@ export const ROLE_META: Record<Role, RoleMeta> = {
 export const ROLE_HOME_PRIORITY: Role[] = [
   "ADMINISTRATOR",
   "HOD_DEAN",
+  "ACADEMIC_COORDINATOR",
   "EXAMINATION_STAFF",
   "PLACEMENT_STAFF",
   "EVENTS_COORDINATOR",

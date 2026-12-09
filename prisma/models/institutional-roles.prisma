@@ -9,6 +9,7 @@ enum Role {
   EVENTS_COORDINATOR
   PLACEMENT_STAFF
   HOD_DEAN
+  ACADEMIC_COORDINATOR
 }
 
 model UserRole {
