@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpHint } from "@/components/shared/help-hint";
 import { Network, Pencil, Plus, Power, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -44,6 +45,7 @@ const KIND_META: Record<StructureKind, { label: string; singular: string; empty:
   divisions: { label: "Divisions", singular: "division", empty: "Divisions belong to a batch. Add batches first." },
   semesters: { label: "Semesters", singular: "semester", empty: "Define the semester structure each department follows." },
 };
+const TAB_HELP = { schools: "structureSchools", departments: "structureSchools", batches: "structureBatches", divisions: "structureDivisions", semesters: "structureSemesters" } as const;
 const KINDS = Object.keys(KIND_META) as StructureKind[];
 
 const ALL = "__all__";
@@ -75,6 +77,7 @@ export function StructureManager({ tree, can }: Props) {
           {KINDS.map((k) => <TabsTrigger key={k} value={k}>{KIND_META[k].label}</TabsTrigger>)}
         </TabsList>
       </Tabs>
+      <HelpHint to={TAB_HELP[kind]} />
       <EntityPanel key={kind} kind={kind} tree={tree} can={can} />
     </div>
   );
@@ -215,7 +218,7 @@ function EntityPanel({ kind, tree, can }: { kind: StructureKind; tree: Structure
           confirm?.action === "delete"
             ? `${target} will be permanently deleted. This only works when nothing references it; otherwise deactivate it instead.`
             : confirm?.row.isActive
-              ? `${target} can no longer be selected for new assignments. Existing students, results and history keep their records.`
+              ? <>{target} can no longer be selected for new assignments. Existing students, results and history keep their records. <HelpHint to="structureSafeguards" /></>
               : `${target} becomes selectable for new assignments again.`
         }
         confirmLabel={confirm?.action === "delete" ? "Delete" : confirm?.row.isActive ? "Deactivate" : "Activate"}

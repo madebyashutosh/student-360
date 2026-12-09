@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpHint } from "@/components/shared/help-hint";
 import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -208,7 +209,8 @@ export function StudentFormSheet({
           <SheetDescription>
             {editing
               ? "Update admission and personal details. Login access is managed separately."
-              : "Only the starred fields are needed now. Everything else can be added later from the student profile."}
+              : "Only the starred fields are needed now. Everything else can be added later from the student profile."}{" "}
+            <HelpHint to="structureAssignment" label="Department, batch and semester help" />
           </SheetDescription>
         </SheetHeader>
         <form onSubmit={onSubmit} noValidate className="flex flex-1 flex-col gap-6 px-4">

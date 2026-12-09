@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpHint } from "@/components/shared/help-hint";
 import { ChevronDown, Pencil, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -151,7 +152,7 @@ function EditResultDialog({ result, onClose }: { result: ResultView | null; onCl
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Edit draft result</DialogTitle>
-          <DialogDescription>{result?.subjectCode} · {result?.subjectName}. Published results cannot be edited; the grade is recomputed from the marks unless you supply one.</DialogDescription>
+          <DialogDescription>{result?.subjectCode} · {result?.subjectName}. Published results cannot be edited; the grade is recomputed from the marks unless you supply one. <HelpHint to="academicsDraftEdit" /></DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
@@ -309,6 +310,7 @@ export function StudentAcademicView({ record, subjects = [] }: { record: Student
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted-foreground">Academic standing</span>
           <StatusBadge status={standingStatus}>{STANDING_LABELS[overview.standing]}</StatusBadge>
+          <HelpHint to="academicsCalculations" label="How these are calculated" />
           <span className="text-xs text-muted-foreground">Based on published results only. CGPA is credit-weighted using the institution&apos;s grading policy ({overview.policy.attemptPolicy === "BEST" ? "best attempt" : "latest attempt"} counts).</span>
         </div>
       </TabsContent>

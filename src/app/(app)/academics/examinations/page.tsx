@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ExaminationManager } from "@/components/academics/examination-manager";
+import { HelpHint } from "@/components/shared/help-hint";
 import { PageHeader } from "@/components/shared/page-header";
 import { canAccessModule, requireModulePage } from "@/modules/access";
 import { getAcademicFilterOptions, listExaminations, listGradingSchemes } from "@/modules/academics";
@@ -22,6 +23,7 @@ export default async function ExaminationsPage() {
         title="Examinations & publishing"
         description="Create examinations, review uploaded marks and publish results to students."
         breadcrumbs={[{ label: "Academic Records", href: "/academics" }, { label: "Examinations" }]}
+        actions={<HelpHint to="academicsExaminations" />}
       />
       <ExaminationManager
         examinations={examinations}

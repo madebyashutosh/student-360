@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpHint } from "@/components/shared/help-hint";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -103,7 +104,7 @@ function CohortAllocationDialog({ open, onClose, subjects, structure }: { open: 
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Allocate subjects to a batch</DialogTitle>
-          <DialogDescription>Allocates the chosen subjects to every student of the batch (and division). Students who already have a subject for the semester are skipped.</DialogDescription>
+          <DialogDescription>Allocates the chosen subjects to every student of the batch (and division). Students who already have a subject for the semester are skipped. <HelpHint to="academicsAllocation" /></DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
           <PlacementSelects
@@ -252,6 +253,7 @@ export function StructureManager({ subjects, schemes, structure, can }: Props) {
       </TabsContent>
 
       <TabsContent value="grading" className="space-y-3">
+        <HelpHint to="academicsGrading" />
         {can.configure && <div className="flex justify-end"><Button onClick={() => setSchemeDialog({ open: true, scheme: null })}><Plus /> New scheme</Button></div>}
         {schemes.length === 0 ? (
           <EmptyState icon={Plus} title="No grading scheme" description="Marks cannot be graded until an administrator defines a grading scheme." />

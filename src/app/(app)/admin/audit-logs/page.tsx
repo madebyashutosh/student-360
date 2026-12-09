@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import Link from "next/link";
 import { AuditFilters } from "@/components/admin/audit-filters";
+import { HelpHint } from "@/components/shared/help-hint";
 import { PageHeader } from "@/components/shared/page-header";
 import { AuditPagination } from "@/components/admin/audit-pagination";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -43,6 +44,7 @@ export default async function AuditLogsPage({
         title="Audit logs"
         description="Read-only history of sign-ins and administrative changes. Secrets are never recorded."
         breadcrumbs={[{ label: "Administration" }, { label: "Audit logs" }]}
+        actions={<HelpHint to="auditLogs" />}
       />
       <AuditFilters />
       <div className="overflow-x-auto rounded-lg border">

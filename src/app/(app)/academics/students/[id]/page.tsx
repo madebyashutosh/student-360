@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { StudentAcademicSection } from "@/components/academics/student-academic-section";
+import { HelpHint } from "@/components/shared/help-hint";
 import { PageHeader } from "@/components/shared/page-header";
 import { requireModulePage } from "@/modules/access";
 
@@ -12,7 +13,7 @@ export default async function StudentAcademicPage({ params }: { params: Promise<
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   return (
     <>
-      <PageHeader title="Student academic record" breadcrumbs={[{ label: "Academic Records", href: "/academics" }, { label: "Student" }]} />
+      <PageHeader title="Student academic record" breadcrumbs={[{ label: "Academic Records", href: "/academics" }, { label: "Student" }]} actions={<HelpHint to="academicsStudentRecord" />} />
       <StudentAcademicSection actor={actor} studentId={id} />
     </>
   );

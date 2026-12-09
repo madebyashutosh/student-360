@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpHint } from "@/components/shared/help-hint";
 import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -155,7 +156,8 @@ function ReviewDialog({ exam, mode, onClose }: { exam: ExaminationView | null; m
           <DialogTitle>{mode === "publish" ? "Review and publish results" : "Withdraw published results"}</DialogTitle>
           <DialogDescription>
             {exam?.name} · {exam?.departmentName} · {exam?.batch} · Semester {exam?.semester}.{" "}
-            {mode === "publish" ? "Publishing makes the results visible to students. It is audited." : "Results go back to draft and disappear from student views. A reason is recorded in the audit log."}
+            {mode === "publish" ? "Publishing makes the results visible to students. It is audited." : "Results go back to draft and disappear from student views. A reason is recorded in the audit log."}{" "}
+            <HelpHint to={mode === "publish" ? "academicsPublish" : "academicsWithdraw"} />
           </DialogDescription>
         </DialogHeader>
         {mode === "publish" ? (
@@ -207,7 +209,7 @@ export function ExaminationManager({ examinations, structure, schemes, can }: Pr
         <div className="flex justify-end"><Button onClick={() => setCreating(true)}><Plus /> New examination</Button></div>
       )}
       {examinations.length === 0 ? (
-        <EmptyState icon={Plus} title="No examinations" description="Create an examination, then upload marks against it." />
+        <EmptyState icon={Plus} title="No examinations" description="Create an examination, then upload marks against it." action={<HelpHint to="academicsExaminations" />} />
       ) : (
         <div className="overflow-x-auto rounded-lg border bg-card">
           <Table>

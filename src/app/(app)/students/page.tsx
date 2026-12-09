@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { HelpHint } from "@/components/shared/help-hint";
 import { PageHeader } from "@/components/shared/page-header";
 import { StudentDirectory } from "@/components/students/student-directory";
 import { requireModulePage } from "@/modules/access";
@@ -20,6 +21,7 @@ export default async function StudentsPage({
         title="Students"
         description="Find students and manage admission and academic details."
         breadcrumbs={[{ label: "Students" }]}
+        actions={<HelpHint to="students" />}
       />
       <StudentDirectory actor={actor} searchParams={await searchParams} />
     </>

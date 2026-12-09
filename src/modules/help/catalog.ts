@@ -1,13 +1,16 @@
 import { MODULE_DEFINITIONS } from "@/modules/access/registry";
 import { CATEGORY_LABELS, ROLES, ROLE_META, type Role } from "@/modules/access/shared";
+import { ACADEMICS_GUIDES } from "./content/guides-academics";
+import { STRUCTURE_GUIDES } from "./content/guides-structure";
 import { FAQS, GLOSSARY } from "./content/static";
-import type { CategoryMeta, HelpCategory, SearchEntry } from "./types";
+import type { CategoryMeta, GuideContent, HelpCategory, SearchEntry } from "./types";
 
 /** Who may see an article. Evaluated on the server for navigation, search and every page. */
 export type VisibilityRule =
   | { kind: "all" }
   | { kind: "role"; role: Role }
-  | { kind: "module"; moduleKey: string };
+  | { kind: "module"; moduleKey: string }
+  | { kind: "anyModule"; moduleKeys: string[] };
 
 export interface HelpArticle {
   id: string;
@@ -28,6 +31,8 @@ export interface Viewer {
 export const CATEGORIES: CategoryMeta[] = [
   { id: "getting-started", title: "Getting Started", description: "Sign in, find your way around and learn what is available.", icon: "Rocket", href: "/help/getting-started" },
   { id: "role-guides", title: "Role-Based Guides", description: "Responsibilities and workflows for each role.", icon: "UserCog", href: "/help/roles" },
+  { id: "institutional-structure", title: "Institutional Structure", description: "Schools, departments, batches, divisions and semesters.", icon: "Network", href: "/help/guides/structure-overview" },
+  { id: "academic-records", title: "Academic Records", description: "Subjects, examinations, marks, results, SGPA and CGPA.", icon: "BookOpenCheck", href: "/help/guides/academics-overview" },
   { id: "module-docs", title: "Module Documentation", description: "What each module does and the rules behind it.", icon: "LayoutGrid", href: "/help/modules" },
   { id: "roles-permissions", title: "Roles & Permissions", description: "How access is decided, and what you hold right now.", icon: "ShieldCheck", href: "/help/how-access-works" },
   { id: "account-security", title: "Account & Security", description: "Passwords, sessions and account status.", icon: "KeyRound", href: "/help/account-security" },
@@ -84,10 +89,24 @@ const MODULE_ARTICLES: HelpArticle[] = MODULE_DEFINITIONS.map((m) => ({
   rule: { kind: "module", moduleKey: m.key },
 }));
 
+export const GUIDES: GuideContent[] = [...STRUCTURE_GUIDES, ...ACADEMICS_GUIDES];
+export const guideId = (slug: string) => `guide:${slug}`;
+export const findGuide = (slug: string) => GUIDES.find((g) => g.slug === slug);
+
+const GUIDE_ARTICLES: HelpArticle[] = GUIDES.map((g) => ({
+  id: guideId(g.slug),
+  href: `/help/guides/${g.slug}`,
+  title: g.title,
+  description: g.description,
+  category: g.category,
+  keywords: g.keywords,
+  rule: g.rule,
+}));
+
 const CATEGORY_INDEX = new Map(CATEGORIES.map((c, i) => [c.id, i]));
 
 /** Every article in reading order (prev / next follows this order). */
-export const ALL_ARTICLES: HelpArticle[] = [...STATIC_ARTICLES, ...ROLE_ARTICLES, ...MODULE_ARTICLES].sort(
+export const ALL_ARTICLES: HelpArticle[] = [...STATIC_ARTICLES, ...ROLE_ARTICLES, ...GUIDE_ARTICLES, ...MODULE_ARTICLES].sort(
   (a, b) => (CATEGORY_INDEX.get(a.category) ?? 0) - (CATEGORY_INDEX.get(b.category) ?? 0),
 );
 
@@ -100,6 +119,8 @@ export function isVisible(rule: VisibilityRule, viewer: Viewer): boolean {
       return viewer.roles.includes(rule.role) || viewer.viewableModules.has("module-management");
     case "module":
       return viewer.viewableModules.has(rule.moduleKey);
+    case "anyModule":
+      return rule.moduleKeys.some((k) => viewer.viewableModules.has(k));
   }
 }
 
@@ -133,6 +154,12 @@ export function buildSearchIndex(viewer: Viewer): SearchEntry[] {
     group: categoryTitle.get(a.category) ?? "Help",
     keywords: a.keywords,
   }));
+  for (const g of GUIDES) {
+    if (!isVisible(g.rule, viewer)) continue;
+    for (const b of g.blocks) {
+      if (b.type === "h2") entries.push({ id: `${guideId(g.slug)}#${headingId(b.text)}`, title: `${g.title}: ${b.text}`, description: g.description, href: `/help/guides/${g.slug}#${headingId(b.text)}`, group: "Sections", keywords: g.keywords });
+    }
+  }
   FAQS.forEach((f, i) =>
     entries.push({ id: `faq:${i}`, title: f.q, description: f.a, href: `/help/faq#${faqAnchor(i)}`, group: "FAQs", keywords: [f.a] }),
   );

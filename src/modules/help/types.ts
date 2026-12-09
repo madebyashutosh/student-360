@@ -36,6 +36,8 @@ export type HelpCategory =
   | "getting-started"
   | "role-guides"
   | "module-docs"
+  | "institutional-structure"
+  | "academic-records"
   | "roles-permissions"
   | "account-security"
   | "faq"
@@ -88,4 +90,19 @@ export interface ModuleGuideContent {
   errors: { problem: string; fix: string }[];
   /** Article ids, e.g. "role:ADMINISTRATOR" or "static:faq". */
   related: string[];
+}
+
+/** A task-oriented guide rendered from blocks at /help/guides/<slug>. */
+export interface GuideContent {
+  slug: string;
+  category: Extract<HelpCategory, "institutional-structure" | "academic-records">;
+  title: string;
+  description: string;
+  keywords: string[];
+  rule:
+    | { kind: "module"; moduleKey: string }
+    | { kind: "anyModule"; moduleKeys: string[] };
+  /** Article ids shown under "Related guides". */
+  related: string[];
+  blocks: Block[];
 }

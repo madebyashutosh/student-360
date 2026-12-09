@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ShieldAlert } from "lucide-react";
 import { MarksUploadWizard } from "@/components/academics/marks-upload-wizard";
 import { EmptyState } from "@/components/shared/empty-state";
+import { HelpHint } from "@/components/shared/help-hint";
 import { PageHeader } from "@/components/shared/page-header";
 import { AppError } from "@/lib/errors/app-error";
 import { requireModulePage } from "@/modules/access";
@@ -16,6 +17,7 @@ export default async function MarksUploadPage() {
       title="Marks upload"
       description="Upload marks from Excel or CSV. Imported marks stay as drafts until published."
       breadcrumbs={[{ label: "Academic Records", href: "/academics" }, { label: "Marks upload" }]}
+        actions={<HelpHint to="academicsImport" />}
     />
   );
   let data: [Awaited<ReturnType<typeof listExaminations>>, Awaited<ReturnType<typeof listMarksImports>>];

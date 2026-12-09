@@ -1,4 +1,4 @@
-import { BookText, CircleHelp, KeyRound, LayoutGrid, Rocket, ShieldCheck, UserCog, type LucideIcon } from "lucide-react";
+import { BookOpenCheck, BookText, Network, CircleHelp, KeyRound, LayoutGrid, Rocket, ShieldCheck, UserCog, type LucideIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { HelpSearchButton, HelpSuggestions } from "@/components/help/help-search";
@@ -10,13 +10,13 @@ import { STATUS_BADGE, STATUS_LABELS, type AccountStatus } from "@/modules/users
 
 export const metadata: Metadata = { title: "Help · Student 360" };
 
-const ICONS: Record<string, LucideIcon> = { Rocket, UserCog, LayoutGrid, ShieldCheck, KeyRound, CircleHelp, BookText };
+const ICONS: Record<string, LucideIcon> = { BookOpenCheck, Network, Rocket, UserCog, LayoutGrid, ShieldCheck, KeyRound, CircleHelp, BookText };
 
 export default async function HelpHomePage() {
   const actor = await requirePageActor();
   const [my, ctx] = await Promise.all([getMyAccess(actor), getHelpContext(actor)]);
   const visible = new Set(ctx.articles.map((a) => a.id));
-  const suggestions = ["static:faq", "page:my-access", "static:getting-started", "static:account-security"].filter((id) => visible.has(id));
+  const suggestions = ["static:getting-started", "guide:structure-overview", "guide:academics-overview", "page:my-access", "static:faq"].filter((id) => visible.has(id));
   const available = my.rows.filter((r) => !r.restriction);
   const restricted = my.rows.filter((r) => r.restriction);
   const status = my.status as AccountStatus;

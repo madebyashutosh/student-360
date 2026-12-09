@@ -6,6 +6,9 @@ import {
   MODULE_GUIDES,
   ROLE_GUIDES,
   ALL_ARTICLES,
+  GUIDES,
+  HELP_LINKS,
+  headingId,
   articleBreadcrumbs,
   buildSearchIndex,
   roleFromSlug,
@@ -76,3 +79,51 @@ describe("shareable links", () => {
     }
   });
 });
+
+describe("structure and academics guides", () => {
+  const hrefs = new Set(ALL_ARTICLES.map((a) => a.href));
+  const articleIds = new Set(ALL_ARTICLES.map((a) => a.id));
+
+  it("registers every guide once with a unique route", () => {
+    expect(new Set(GUIDES.map((g) => g.slug)).size).toBe(GUIDES.length);
+    for (const g of GUIDES) expect(hrefs.has(`/help/guides/${g.slug}`), g.slug).toBe(true);
+    expect(new Set(ALL_ARTICLES.map((a) => a.href)).size).toBe(ALL_ARTICLES.length);
+  });
+
+  it("only relates to articles that exist and never repeats a heading", () => {
+    for (const g of GUIDES) {
+      for (const id of g.related) expect(articleIds.has(id), `${g.slug} -> ${id}`).toBe(true);
+      const ids = g.blocks.flatMap((b) => (b.type === "h2" ? [headingId(b.text)] : []));
+      expect(new Set(ids).size, g.slug).toBe(ids.length);
+    }
+  });
+
+  it("gives every contextual help link a real article and section", () => {
+    for (const [key, link] of Object.entries(HELP_LINKS)) {
+      const [path, anchor] = link.href.split("#");
+      const article = ALL_ARTICLES.find((a) => a.href === path);
+      expect(article, key).toBeDefined();
+      const guide = GUIDES.find((g) => `/help/guides/${g.slug}` === path);
+      if (anchor && guide) expect(guide.blocks.some((b) => b.type === "h2" && headingId(b.text) === anchor), `${key} #${anchor}`).toBe(true);
+    }
+  });
+
+  it("limits guides to viewers with the matching module and indexes them for search", () => {
+    const guideIds = GUIDES.map((g) => `guide:${g.slug}`);
+    const studentIds = visibleArticles(student).map((a) => a.id);
+    for (const id of guideIds) expect(studentIds).not.toContain(id);
+    const adminIds = visibleArticles(admin).map((a) => a.id);
+    for (const id of guideIds) expect(adminIds).toContain(id);
+
+    const academicsOnly: Viewer = { roles: ["FACULTY"], viewableModules: new Set(["academics"]) };
+    const visible = visibleArticles(academicsOnly).map((a) => a.id);
+    expect(visible).toContain("guide:academics-marks-import");
+    expect(visible).not.toContain("guide:structure-batches");
+    expect(visible).toContain("guide:structure-integration");
+
+    const index = buildSearchIndex(admin);
+    expect(index.some((e) => e.href === "/help/guides/academics-marks-import")).toBe(true);
+    expect(index.some((e) => e.href.startsWith("/help/guides/structure-batches#"))).toBe(true);
+  });
+});
+

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HelpHint } from "@/components/shared/help-hint";
 import { PageHeader } from "@/components/shared/page-header";
 import { StructureManager } from "@/components/academics/structure-manager";
 import { canAccessModule, requireModulePage } from "@/modules/access";
@@ -21,6 +22,7 @@ export default async function StructurePage() {
         title="Subjects & grading"
         description="Subjects per department and semester, subject allocation, and the grading rules used for SGPA and CGPA."
         breadcrumbs={[{ label: "Academic Records", href: "/academics" }, { label: "Subjects & grading" }]}
+        actions={<HelpHint to="academicsSubjects" />}
       />
       <StructureManager
         subjects={subjects}

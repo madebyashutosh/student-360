@@ -14,3 +14,4 @@ export { MODULE_GUIDES } from "./content/modules";
 export { describeScopes, scopesFor, SCOPE_LABELS } from "./scope";
 export type * from "./types";
 export { requireHelpArticle } from "./guards";
+export * from "./links";

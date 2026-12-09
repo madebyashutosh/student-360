@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ModuleRegistry } from "@/components/admin/modules/module-registry";
 import { PermissionMatrixView } from "@/components/admin/modules/permission-matrix";
+import { HelpHint } from "@/components/shared/help-hint";
 import { PageHeader } from "@/components/shared/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { canAccessModule, getPermissionMatrix, requireModulePage } from "@/modules/access";
@@ -19,6 +20,7 @@ export default async function ModulesPage() {
         title="Modules & Permissions"
         description="Configure which modules exist and which roles can use them."
         breadcrumbs={[{ label: "Administration" }, { label: "Modules & Permissions" }]}
+        actions={<HelpHint to="modulesPermissions" />}
       />
       <Tabs defaultValue="matrix">
         <TabsList>

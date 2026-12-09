@@ -37,6 +37,8 @@ export const FAQS: FaqItem[] = [
     q: "Why was I signed out?",
     a: "Sessions last seven days and then expire. You are also signed out when an administrator revokes your sessions, or suspends or deactivates your account. Sign in again to continue; if sign-in is refused, contact an administrator.",
   },
+  { q: "Why can't I pick a batch, division or semester for a student?", a: "Those lists come from Institutional Structure and only show active entries that belong to the chosen department (and batch for divisions). Ask an administrator to add or reactivate the entry under Administration → Structure." },
+  { q: "Why are my academic figures missing a result?", a: "Only published results count. Marks still in draft, or results withdrawn for correction, are left out of SGPA, CGPA and backlogs until they are published again." },
 ];
 
 export const GLOSSARY: GlossaryItem[] = [
@@ -89,6 +91,46 @@ export const GLOSSARY: GlossaryItem[] = [
     definition:
       "Where an account is in its lifecycle: Active, Invited, Pending activation, Suspended or Deactivated. Only Active accounts can sign in.",
   },
+  {
+    term: "Institutional structure",
+    definition: "The configured hierarchy of schools, departments, batches, divisions and semesters that students, subjects and examinations are placed in. Managed by administrators under Administration → Structure.",
+  },
+  {
+    term: "Batch",
+    definition: "A cohort of students who joined a department in the same admission year, for example 2025. Batches belong to a department and contain divisions.",
+  },
+  {
+    term: "Division",
+    definition: "A section of a batch, such as A or B.",
+  },
+  {
+    term: "Deactivated (structure)",
+    definition: "An institutional entry that can no longer be picked for new assignments. Existing students, results and history keep their reference to it.",
+  },
+  {
+    term: "Draft result",
+    definition: "A mark that has been entered or imported but not yet published. Drafts are visible to staff only and do not count towards SGPA, CGPA or backlogs.",
+  },
+  {
+    term: "Published result",
+    definition: "A result released by authorised staff. Students can see it and it counts in academic calculations. It cannot be edited until an administrator withdraws it.",
+  },
+  {
+    term: "SGPA",
+    definition: "Semester Grade Point Average: credits multiplied by grade points, summed over the semester's subjects and divided by the total credits, using each subject's first attempt.",
+  },
+  {
+    term: "CGPA",
+    definition: "Cumulative Grade Point Average: the credit-weighted average over every subject's counted attempt (latest or best, as the grading scheme says), not an average of SGPAs.",
+  },
+  {
+    term: "Backlog",
+    definition: "A subject whose most recent attempt is a fail. It is shown as Active until a later attempt passes, then as Cleared.",
+  },
+  {
+    term: "Grading scheme",
+    definition: "The percentage bands, grade points and pass or fail rules that turn marks into grades, plus the CGPA policy. One scheme is the institution default.",
+  },
 ];
 
 export const GETTING_STARTED: Block[] = [
@@ -127,7 +169,7 @@ export const GETTING_STARTED: Block[] = [
   { type: "h2", text: "What is available today" },
   {
     type: "p",
-    text: "Sign-in, role dashboards, the student directory and profiles, user and role administration, module and permission management, audit logs and this Help Center are working. Academic records, attendance, mentoring, events, placements, conduct, reports and institutional settings are registered but do not have pages yet. Their guides are marked as not yet available.",
+    text: "Sign-in, role dashboards, the student directory and profiles, user and role administration, module and permission management, audit logs, Institutional Structure, Academic Records (subjects, examinations, marks import, results, SGPA / CGPA) and this Help Center are working. Attendance, mentoring, events, placements, conduct, reports and institutional settings are registered but do not have pages yet. Their guides are marked as not yet available.",
   },
   { type: "h2", text: "Reset a forgotten password" },
   {

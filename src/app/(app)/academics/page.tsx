@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AcademicFilters } from "@/components/academics/academic-filters";
 import { BarChart } from "@/components/academics/trend-charts";
+import { HelpHint } from "@/components/shared/help-hint";
 import { PageHeader } from "@/components/shared/page-header";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireModulePage } from "@/modules/access";
@@ -31,6 +32,7 @@ export default async function AcademicsPage({ searchParams }: { searchParams: Pr
         title="Academic Records"
         description="Published results, SGPA / CGPA and backlogs across the students you are responsible for."
         breadcrumbs={[{ label: "Academic Records" }]}
+        actions={<HelpHint to="academicsOverview" />}
       />
       <AcademicFilters options={options} />
       <dl className="grid grid-cols-2 divide-x divide-y rounded-lg border bg-card sm:grid-cols-3 lg:grid-cols-5 lg:divide-y-0">

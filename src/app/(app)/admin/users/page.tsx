@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { HelpHint } from "@/components/shared/help-hint";
 import { PageHeader } from "@/components/shared/page-header";
 import { StudentDirectory } from "@/components/students/student-directory";
 import { UsersTable } from "@/components/admin/users/users-table";
@@ -32,6 +33,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
         title="User Management"
         description="Manage student records and every sign-in account from one place."
         breadcrumbs={[{ label: "Administration" }, { label: "Users" }]}
+        actions={<HelpHint to="users" />}
       />
       <nav aria-label="User management sections" className="flex gap-1 border-b">
         {tabs.map((t) => (

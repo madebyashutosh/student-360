@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpHint } from "@/components/shared/help-hint";
 import { Download, FileSpreadsheet, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -138,7 +139,8 @@ export function BulkImportDialog({ noun, endpoint, addLabel }: Props) {
         <DialogHeader>
           <DialogTitle>Bulk add {noun}s from Excel</DialogTitle>
           <DialogDescription>
-            Download the sample, fill it in, upload it and review the preview. Nothing is created until you confirm.
+            Download the sample, fill it in, upload it and review the preview. Nothing is created until you confirm.{" "}
+            <HelpHint to={noun === "student" ? "structureImport" : "users"} />
           </DialogDescription>
         </DialogHeader>
 
