@@ -36,6 +36,14 @@ export const AUDIT_ACTIONS = [
   "STRUCTURE_DEACTIVATED",
   "STRUCTURE_DELETED",
   "STUDENTS_DIVISION_REASSIGNED",
+  "ATTENDANCE_SESSION_CREATED",
+  "ATTENDANCE_SUBMITTED",
+  "ATTENDANCE_CORRECTED",
+  "ATTENDANCE_IMPORTED",
+  "ATTENDANCE_THRESHOLD_SAVED",
+  "ATTENDANCE_ASSIGNMENT_SAVED",
+  "ATTENDANCE_ASSIGNMENT_REMOVED",
+  "ATTENDANCE_EXPORTED",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -78,9 +86,17 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   STRUCTURE_DEACTIVATED: "Institutional structure deactivated",
   STRUCTURE_DELETED: "Institutional structure deleted",
   STUDENTS_DIVISION_REASSIGNED: "Students moved between divisions",
+  ATTENDANCE_SESSION_CREATED: "Attendance session created",
+  ATTENDANCE_SUBMITTED: "Attendance submitted",
+  ATTENDANCE_CORRECTED: "Attendance corrected",
+  ATTENDANCE_IMPORTED: "Attendance imported",
+  ATTENDANCE_THRESHOLD_SAVED: "Attendance threshold saved",
+  ATTENDANCE_ASSIGNMENT_SAVED: "Faculty subject assignment saved",
+  ATTENDANCE_ASSIGNMENT_REMOVED: "Faculty subject assignment removed",
+  ATTENDANCE_EXPORTED: "Attendance report exported",
 };
 
-export type AuditTargetType = "USER" | "STUDENT" | "MODULE" | "ROLE" | "SUBJECT" | "EXAMINATION" | "GRADING_SCHEME" | "STRUCTURE";
+export type AuditTargetType = "USER" | "STUDENT" | "MODULE" | "ROLE" | "SUBJECT" | "EXAMINATION" | "GRADING_SCHEME" | "STRUCTURE" | "ATTENDANCE";
 
 export interface AuditEntryView {
   id: string;

@@ -67,20 +67,23 @@ model GradeBand {
 }
 
 model Subject {
-  id           String              @id @default(uuid()) @db.Uuid
-  departmentId String              @db.Uuid
-  department   Department          @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  code         String
-  name         String
-  credits      Decimal             @db.Decimal(4, 1)
-  semester     Int
-  isActive     Boolean             @default(true)
-  createdAt    DateTime            @default(now())
-  updatedAt    DateTime            @updatedAt
-  createdById  String?
-  updatedById  String?
-  allocations  SubjectAllocation[]
-  results      SubjectResult[]
+  id                   String                     @id @default(uuid()) @db.Uuid
+  departmentId         String                     @db.Uuid
+  department           Department                 @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  code                 String
+  name                 String
+  credits              Decimal                    @db.Decimal(4, 1)
+  semester             Int
+  isActive             Boolean                    @default(true)
+  createdAt            DateTime                   @default(now())
+  updatedAt            DateTime                   @updatedAt
+  createdById          String?
+  updatedById          String?
+  allocations          SubjectAllocation[]
+  results              SubjectResult[]
+  attendanceSessions   AttendanceSession[]
+  attendanceThresholds AttendanceThreshold[]
+  facultyAssignments   FacultySubjectAssignment[]
 
   @@unique([departmentId, code])
   @@index([departmentId, semester])

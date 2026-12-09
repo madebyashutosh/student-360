@@ -65,6 +65,7 @@ export const ROLE_GRANTS: Record<Role, Grant[]> = {
     g("academics:read", "department"),
     g("academics:write", "department"),
     g("academics:publish", "department"),
+    g("attendance:read", "department"),
   ],
   EVENTS_COORDINATOR: [
     g("event:manage", "all"),

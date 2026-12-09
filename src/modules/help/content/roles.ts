@@ -125,7 +125,7 @@ export const ROLE_GUIDES: Record<Role, RoleGuideContent> = {
       { title: "Check what you can access", steps: ["Open Help & documentation and choose My access.", "Review each module, the actions you hold and any restrictions."] },
       { title: "View your profile", moduleKey: "students", planned: "You will open your unified student profile from the Student Management module." },
       { title: "View academic records", moduleKey: "academics", steps: ["Open Academic Records (or the Academics tab of your profile).", "Check Overview for CGPA, latest SGPA and standing, then Semester Results and Backlogs.", "Only published results are shown, read-only. See Academic Records overview in Help for what each figure means."] },
-      { title: "Check attendance", moduleKey: "attendance", planned: "You will see your attendance and eligibility in the Attendance module." },
+      { title: "Check attendance", moduleKey: "attendance", steps: ["Open Attendance (or the Attendance tab of your profile); you land on your own attendance.", "Pick a semester to see attended / conducted sessions, percentage, the required threshold and eligibility for each subject.", "See Student attendance guide in Help for what each status means. Attendance is read-only for you."] },
       { title: "Submit an achievement and track verification", moduleKey: "events", planned: "You will submit achievements in Events & Achievements and see whether each is pending verification or verified." },
       { title: "View placement information", moduleKey: "placements", planned: "You will see your own placement records, where applicable." },
     ],
@@ -156,7 +156,7 @@ export const ROLE_GUIDES: Record<Role, RoleGuideContent> = {
       { title: "Check what you can access", steps: ["Open Help & documentation and choose My access.", "The Scope column shows how far each permission reaches."] },
       { title: "Find your students", moduleKey: "students", planned: "You will search students in Student Management, limited to your department." },
       { title: "View academic information", moduleKey: "academics", steps: ["Open Academic Records for the cohort dashboard, or open a student and choose the Academics tab.", "Filter the dashboard by school, department, batch, division and semester.", "By default faculty can read results but not import, publish or edit them."] },
-      { title: "Maintain attendance", moduleKey: "attendance", planned: "You will record and correct attendance for your classes." },
+      { title: "Maintain attendance", moduleKey: "attendance", steps: ["Open Attendance > Mark attendance and choose the academic context, subject and date.", "Mark students, save a draft if needed, then review and submit.", "Correct a submitted session by opening it and choosing Correct with a reason; or use Bulk import.", "You can only record subjects assigned to you; see Marking attendance guide in Help."] },
       { title: "Follow student progress", moduleKey: "reports", planned: "You will see reports limited to your scope." },
     ],
     faqs: [
@@ -195,7 +195,7 @@ export const ROLE_GUIDES: Record<Role, RoleGuideContent> = {
     overview: "Examination staff maintain marks and results and keep academic records accurate.",
     responsibilities: ["Import and correct marks.", "Publish results.", "Keep academic history consistent."],
     restrictions: [
-      "Your access focuses on academic records; attendance, mentoring, conduct and administration are outside this role unless an administrator extends it.",
+      "Your access focuses on academic records; attendance is view-only within your department; mentoring, conduct and administration are outside this role unless an administrator extends it.",
     ],
     workflows: [
       { title: "Open your dashboard and modules", steps: ["Sign in; you land on your role's dashboard.", "Open the modules listed there or in the sidebar."] },

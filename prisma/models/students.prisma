@@ -37,29 +37,31 @@ model School {
 }
 
 model StudentProfile {
-  userId          String                   @id
-  user            User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  admissionNumber String                   @unique
-  admissionYear   Int
-  admissionDate   DateTime?                @db.Date
-  dateOfBirth     DateTime?                @db.Date
-  gender          Gender?
+  userId                String                   @id
+  user                  User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  admissionNumber       String                   @unique
+  admissionYear         Int
+  admissionDate         DateTime?                @db.Date
+  dateOfBirth           DateTime?                @db.Date
+  gender                Gender?
   /// Personal contact address. Never used to sign in; that is `User.email`.
-  personalEmail   String?
-  batch           String?
-  batchId         String?                  @db.Uuid
-  batchRef        Batch?                   @relation(fields: [batchId], references: [id], onDelete: Restrict)
-  division        String?
-  divisionId      String?                  @db.Uuid
-  divisionRef     Division?                @relation(fields: [divisionId], references: [id], onDelete: Restrict)
-  semester        Int?
-  academicStatus  AcademicStatus           @default(ACTIVE)
-  createdAt       DateTime                 @default(now())
-  updatedAt       DateTime                 @updatedAt
-  contacts        GuardianContact[]
-  allocations     SubjectAllocation[]
-  results         SubjectResult[]
-  mappings        StudentAcademicMapping[]
+  personalEmail         String?
+  batch                 String?
+  batchId               String?                  @db.Uuid
+  batchRef              Batch?                   @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  division              String?
+  divisionId            String?                  @db.Uuid
+  divisionRef           Division?                @relation(fields: [divisionId], references: [id], onDelete: Restrict)
+  semester              Int?
+  academicStatus        AcademicStatus           @default(ACTIVE)
+  createdAt             DateTime                 @default(now())
+  updatedAt             DateTime                 @updatedAt
+  contacts              GuardianContact[]
+  allocations           SubjectAllocation[]
+  results               SubjectResult[]
+  mappings              StudentAcademicMapping[]
+  attendanceRecords     AttendanceRecord[]
+  attendanceCorrections AttendanceCorrection[]
 
   @@index([academicStatus])
   @@index([admissionYear])

@@ -10,21 +10,22 @@ enum AccountStatus {
 }
 
 model Department {
-  id           String                   @id @default(uuid()) @db.Uuid
-  code         String                   @unique
-  name         String
-  description  String?
-  isActive     Boolean                  @default(true)
-  schoolId     String?                  @db.Uuid
-  school       School?                  @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  createdAt    DateTime                 @default(now())
-  updatedAt    DateTime                 @default(now()) @updatedAt
-  profiles     UserProfile[]
-  subjects     Subject[]
-  examinations Examination[]
-  mappings     StudentAcademicMapping[]
-  batches      Batch[]
-  semesters    Semester[]
+  id                   String                   @id @default(uuid()) @db.Uuid
+  code                 String                   @unique
+  name                 String
+  description          String?
+  isActive             Boolean                  @default(true)
+  schoolId             String?                  @db.Uuid
+  school               School?                  @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @default(now()) @updatedAt
+  profiles             UserProfile[]
+  subjects             Subject[]
+  examinations         Examination[]
+  mappings             StudentAcademicMapping[]
+  batches              Batch[]
+  semesters            Semester[]
+  attendanceThresholds AttendanceThreshold[]
 
   @@index([schoolId])
   @@map("department")

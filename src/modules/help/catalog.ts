@@ -1,6 +1,7 @@
 import { MODULE_DEFINITIONS } from "@/modules/access/registry";
 import { CATEGORY_LABELS, ROLES, ROLE_META, type Role } from "@/modules/access/shared";
 import { ACADEMICS_GUIDES } from "./content/guides-academics";
+import { ATTENDANCE_GUIDES } from "./content/guides-attendance";
 import { STRUCTURE_GUIDES } from "./content/guides-structure";
 import { FAQS, GLOSSARY } from "./content/static";
 import type { CategoryMeta, GuideContent, HelpCategory, SearchEntry } from "./types";
@@ -33,6 +34,7 @@ export const CATEGORIES: CategoryMeta[] = [
   { id: "role-guides", title: "Role-Based Guides", description: "Responsibilities and workflows for each role.", icon: "UserCog", href: "/help/roles" },
   { id: "institutional-structure", title: "Institutional Structure", description: "Schools, departments, batches, divisions and semesters.", icon: "Network", href: "/help/guides/structure-overview" },
   { id: "academic-records", title: "Academic Records", description: "Subjects, examinations, marks, results, SGPA and CGPA.", icon: "BookOpenCheck", href: "/help/guides/academics-overview" },
+  { id: "attendance", title: "Attendance & Eligibility", description: "Marking, importing, thresholds, eligibility and reports.", icon: "CalendarCheck", href: "/help/guides/attendance-overview" },
   { id: "module-docs", title: "Module Documentation", description: "What each module does and the rules behind it.", icon: "LayoutGrid", href: "/help/modules" },
   { id: "roles-permissions", title: "Roles & Permissions", description: "How access is decided, and what you hold right now.", icon: "ShieldCheck", href: "/help/how-access-works" },
   { id: "account-security", title: "Account & Security", description: "Passwords, sessions and account status.", icon: "KeyRound", href: "/help/account-security" },
@@ -89,7 +91,7 @@ const MODULE_ARTICLES: HelpArticle[] = MODULE_DEFINITIONS.map((m) => ({
   rule: { kind: "module", moduleKey: m.key },
 }));
 
-export const GUIDES: GuideContent[] = [...STRUCTURE_GUIDES, ...ACADEMICS_GUIDES];
+export const GUIDES: GuideContent[] = [...STRUCTURE_GUIDES, ...ACADEMICS_GUIDES, ...ATTENDANCE_GUIDES];
 export const guideId = (slug: string) => `guide:${slug}`;
 export const findGuide = (slug: string) => GUIDES.find((g) => g.slug === slug);
 

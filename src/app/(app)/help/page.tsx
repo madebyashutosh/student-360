@@ -1,4 +1,4 @@
-import { BookOpenCheck, BookText, Network, CircleHelp, KeyRound, LayoutGrid, Rocket, ShieldCheck, UserCog, type LucideIcon } from "lucide-react";
+import { BookOpenCheck, CalendarCheck, BookText, Network, CircleHelp, KeyRound, LayoutGrid, Rocket, ShieldCheck, UserCog, type LucideIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { HelpSearchButton, HelpSuggestions } from "@/components/help/help-search";
@@ -10,7 +10,7 @@ import { STATUS_BADGE, STATUS_LABELS, type AccountStatus } from "@/modules/users
 
 export const metadata: Metadata = { title: "Help · Student 360" };
 
-const ICONS: Record<string, LucideIcon> = { BookOpenCheck, Network, Rocket, UserCog, LayoutGrid, ShieldCheck, KeyRound, CircleHelp, BookText };
+const ICONS: Record<string, LucideIcon> = { BookOpenCheck, CalendarCheck, Network, Rocket, UserCog, LayoutGrid, ShieldCheck, KeyRound, CircleHelp, BookText };
 
 export default async function HelpHomePage() {
   const actor = await requirePageActor();

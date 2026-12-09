@@ -5,22 +5,25 @@ enum BatchStatus {
 
 /// An intake of students in one department (e.g. "2024-28"). Names are unique within the department.
 model Batch {
-  id              String                   @id @default(uuid()) @db.Uuid
-  departmentId    String                   @db.Uuid
-  department      Department               @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  name            String
-  admissionYear   Int
-  startYear       Int?
-  expectedEndYear Int?
-  status          BatchStatus              @default(ACTIVE)
+  id                   String                     @id @default(uuid()) @db.Uuid
+  departmentId         String                     @db.Uuid
+  department           Department                 @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  name                 String
+  admissionYear        Int
+  startYear            Int?
+  expectedEndYear      Int?
+  status               BatchStatus                @default(ACTIVE)
   /// Inactive batches stay visible in history but cannot be chosen for new assignments.
-  isActive        Boolean                  @default(true)
-  createdAt       DateTime                 @default(now())
-  updatedAt       DateTime                 @updatedAt
-  divisions       Division[]
-  students        StudentProfile[]
-  mappings        StudentAcademicMapping[]
-  examinations    Examination[]
+  isActive             Boolean                    @default(true)
+  createdAt            DateTime                   @default(now())
+  updatedAt            DateTime                   @updatedAt
+  divisions            Division[]
+  students             StudentProfile[]
+  mappings             StudentAcademicMapping[]
+  examinations         Examination[]
+  attendanceSessions   AttendanceSession[]
+  attendanceThresholds AttendanceThreshold[]
+  facultyAssignments   FacultySubjectAssignment[]
 
   @@unique([departmentId, name])
   @@index([departmentId, isActive])
@@ -29,15 +32,17 @@ model Batch {
 
 /// A section of a batch (e.g. "A"). Names are unique within the batch.
 model Division {
-  id        String                   @id @default(uuid()) @db.Uuid
-  batchId   String                   @db.Uuid
-  batch     Batch                    @relation(fields: [batchId], references: [id], onDelete: Restrict)
-  name      String
-  isActive  Boolean                  @default(true)
-  createdAt DateTime                 @default(now())
-  updatedAt DateTime                 @updatedAt
-  students  StudentProfile[]
-  mappings  StudentAcademicMapping[]
+  id                 String                     @id @default(uuid()) @db.Uuid
+  batchId            String                     @db.Uuid
+  batch              Batch                      @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  name               String
+  isActive           Boolean                    @default(true)
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+  students           StudentProfile[]
+  mappings           StudentAcademicMapping[]
+  attendanceSessions AttendanceSession[]
+  facultyAssignments FacultySubjectAssignment[]
 
   @@unique([batchId, name])
   @@map("division")

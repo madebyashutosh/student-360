@@ -105,11 +105,17 @@ export const MODULE_GUIDES: Record<string, ModuleGuideContent> = {
     related: ["guide:academics-overview", "guide:academics-marks-import", "guide:academics-publishing", "guide:academics-permissions", "role:EXAMINATION_STAFF", ...COMMON],
   },
   attendance: {
-    summary: "Attendance tracking and eligibility.",
-    audience: "Faculty who maintain it, and students and mentors who follow it.",
-    rules: ["Faculty maintain attendance for students in their scope.", "Students see only their own attendance."],
+    summary: "Session-wise attendance, percentages, configurable eligibility thresholds, imports and reports.",
+    audience: "Faculty who record it, administrators who set thresholds, HoD / Dean who review it, and students who follow it.",
+    rules: [
+      "Attendance is recorded against submitted class sessions; present and late count as attended, absent and excused do not.",
+      "Faculty can mark, import and correct attendance only for subjects and divisions assigned to them. Administrators are not limited.",
+      "Students see only their own attendance, read-only.",
+      "Percentages are calculated, never typed. No threshold exists until an administrator saves one; until then students are not yet evaluated.",
+      "Corrections keep the original status and a reason. Corrections, imports, exports and threshold changes are audited.",
+    ],
     errors: [NOT_VISIBLE, FORBIDDEN],
-    related: ["role:FACULTY", ...COMMON],
+    related: ["guide:attendance-overview", "guide:attendance-faculty", "guide:attendance-import", "guide:attendance-eligibility", "guide:attendance-faq", "role:FACULTY", ...COMMON],
   },
   mentoring: {
     summary: "Mentor assignments, sessions, observations and follow-ups.",

@@ -63,7 +63,7 @@ export const MODULE_DEFINITIONS: ModuleDefinition[] = [
     route: "/attendance",
     category: "ACADEMIC_OPERATIONS",
     sortOrder: 40,
-    implemented: false,
+    implemented: true,
     actions: ["VIEW", "CREATE", "EDIT", "EXPORT", "MANAGE"],
   },
   {
@@ -229,6 +229,7 @@ export const ROLE_PRESETS: Record<Role, Preset> = {
     dashboard: V,
     students: V,
     academics: FULL,
+    attendance: V,
     reports: V,
   },
   EVENTS_COORDINATOR: {
@@ -247,7 +248,7 @@ export const ROLE_PRESETS: Record<Role, Preset> = {
     dashboard: V,
     students: ["VIEW", "EXPORT"],
     academics: V,
-    attendance: V,
+    attendance: ["VIEW", "EXPORT"],
     mentoring: V,
     events: ["VIEW", "APPROVE"],
     placements: V,

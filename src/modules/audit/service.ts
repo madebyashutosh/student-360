@@ -8,7 +8,7 @@ import { AUDIT_ACTIONS, pageWindow, type AuditEntryView, type PageWindow } from 
 export const auditQuerySchema = paginationSchema.extend({
   q: z.string().trim().max(100).optional(),
   action: z.enum(AUDIT_ACTIONS).optional(),
-  targetType: z.enum(["USER", "STUDENT", "MODULE", "ROLE", "SUBJECT", "EXAMINATION", "GRADING_SCHEME", "STRUCTURE"]).optional(),
+  targetType: z.enum(["USER", "STUDENT", "MODULE", "ROLE", "SUBJECT", "EXAMINATION", "GRADING_SCHEME", "STRUCTURE", "ATTENDANCE"]).optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   order: z.enum(["desc", "asc"]).default("desc"),

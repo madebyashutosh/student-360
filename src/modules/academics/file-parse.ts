@@ -58,7 +58,12 @@ function cellText(value: ExcelJS.CellValue): string {
   return String(value).trim();
 }
 
-async function readWorkbook(buffer: Buffer): Promise<string[][]> {
+export interface TableLimits {
+  maxRows: number;
+  extensions: readonly string[];
+}
+
+async function readWorkbook(buffer: Buffer, limits: TableLimits): Promise<string[][]> {
   const wb = new ExcelJS.Workbook();
   try {
     await wb.xlsx.load(buffer as unknown as ArrayBuffer); // exceljs types predate Node's generic Buffer
@@ -68,7 +73,7 @@ async function readWorkbook(buffer: Buffer): Promise<string[][]> {
   const sheet = wb.worksheets.find((s) => s.state === "visible" && s.rowCount > 0 && !["Instructions", "Lists"].includes(s.name));
   if (!sheet) throw AppError.validation("The workbook has no data sheet");
   const rows: string[][] = [];
-  const last = Math.min(sheet.rowCount, MARKS_IMPORT_LIMITS.maxRows + 1);
+  const last = Math.min(sheet.rowCount, limits.maxRows + 1);
   const width = sheet.columnCount;
   for (let r = 1; r <= last; r += 1) {
     const row = sheet.getRow(r);
@@ -77,16 +82,16 @@ async function readWorkbook(buffer: Buffer): Promise<string[][]> {
   return rows;
 }
 
-/** Reads a .xlsx or .csv marks file into a header row plus data rows. */
-export async function parseTable(fileName: string, buffer: Buffer): Promise<ParsedTable> {
+/** Reads a .xlsx or .csv file into a header row plus data rows. Limits default to the marks import's. */
+export async function parseTable(fileName: string, buffer: Buffer, limits: TableLimits = MARKS_IMPORT_LIMITS): Promise<ParsedTable> {
   const name = fileName.toLowerCase();
   if (name.endsWith(".xls")) {
     throw AppError.validation("Legacy .xls files are not supported. Open the file and save it as .xlsx or .csv, then upload it again.");
   }
-  if (!MARKS_IMPORT_LIMITS.extensions.some((ext) => name.endsWith(ext))) {
+  if (!limits.extensions.some((ext) => name.endsWith(ext))) {
     throw AppError.validation("Upload an Excel (.xlsx) or CSV (.csv) file");
   }
-  const all = name.endsWith(".csv") ? parseCsv(buffer.toString("utf8")) : await readWorkbook(buffer);
+  const all = name.endsWith(".csv") ? parseCsv(buffer.toString("utf8")) : await readWorkbook(buffer, limits);
   const headerIndex = all.findIndex((r) => r.some((c) => c.trim() !== ""));
   if (headerIndex < 0) throw AppError.validation("The file is empty");
 
@@ -107,8 +112,8 @@ export async function parseTable(fileName: string, buffer: Buffer): Promise<Pars
     rowNumbers.push(headerIndex + offset + 2);
   });
   if (rows.length === 0) throw AppError.validation("The file has no data rows");
-  if (rows.length > MARKS_IMPORT_LIMITS.maxRows) {
-    throw AppError.validation(`A file can contain at most ${MARKS_IMPORT_LIMITS.maxRows} rows. Split it into smaller files.`);
+  if (rows.length > limits.maxRows) {
+    throw AppError.validation(`A file can contain at most ${limits.maxRows} rows. Split it into smaller files.`);
   }
   return { headers, rows, rowNumbers };
 }

@@ -1,0 +1,37 @@
+erDiagram
+  Subject ||--o{ AttendanceSession : has
+  Batch ||--o{ AttendanceSession : has
+  Division ||--o{ AttendanceSession : has
+  AttendanceSession ||--o{ AttendanceRecord : contains
+  AttendanceSession ||--o{ AttendanceCorrection : history
+  StudentProfile ||--o{ AttendanceRecord : has
+  StudentProfile ||--o{ AttendanceCorrection : has
+  Department |o--o{ AttendanceThreshold : scopes
+  Batch |o--o{ AttendanceThreshold : scopes
+  Subject |o--o{ AttendanceThreshold : scopes
+  Subject ||--o{ FacultySubjectAssignment : assigned
+  Division ||--o{ FacultySubjectAssignment : assigned
+  Batch ||--o{ FacultySubjectAssignment : assigned
+  AttendanceSession {
+    uuid id PK
+    date sessionDate
+    int slot
+    enum status "OPEN|SUBMITTED"
+  }
+  AttendanceRecord {
+    uuid id PK
+    enum status "PRESENT|LATE|ABSENT|EXCUSED"
+  }
+  AttendanceCorrection {
+    uuid id PK
+    enum fromStatus
+    enum toStatus
+    string reason
+  }
+  AttendanceThreshold {
+    uuid id PK
+    enum level
+    decimal minPercent
+    datetime effectiveFrom
+    datetime effectiveTo
+  }

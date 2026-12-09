@@ -1,0 +1,17 @@
+flowchart TD
+  A[Faculty selects year, batch, division, semester, subject] --> B[Open or create session for date and number]
+  B -->|existing session| C[Open existing]
+  B -->|new| C
+  C --> D[Mark roster / save draft]
+  D --> E{Every student marked?}
+  E -->|no| D
+  E -->|yes| F[Review and submit]
+  F --> G[(Session SUBMITTED = conducted)]
+  G --> H[Percentage and eligibility computed on read]
+  I[Threshold in force: subject > batch > department > institution] --> H
+  G --> J[Correction with reason]
+  J --> K[(AttendanceCorrection + audit)]
+  K --> H
+  L[XLSX/CSV import] --> M[Preview: validate rows, duplicates, whole sessions]
+  M --> N[Confirm: one transaction]
+  N --> G

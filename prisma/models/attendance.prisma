@@ -1,0 +1,137 @@
+// Attendance and eligibility. Students, subjects, batches, divisions and departments are owned elsewhere
+// and referenced by id. Actor columns (markedById, ...) are plain ids without foreign keys so history
+// survives user removal. Percentages and eligibility are derived from SUBMITTED sessions and never stored.
+
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  ABSENT
+  EXCUSED
+}
+
+enum AttendanceSessionStatus {
+  /// Created but not yet submitted. Not counted as conducted.
+  OPEN
+  /// Submitted: counts as a conducted session. Changes after this point are corrections.
+  SUBMITTED
+}
+
+enum AttendanceThresholdLevel {
+  INSTITUTION
+  DEPARTMENT
+  BATCH
+  SUBJECT
+}
+
+/// One conducted (or about to be conducted) class of a subject for a division.
+model AttendanceSession {
+  id            String                  @id @default(uuid()) @db.Uuid
+  subjectId     String                  @db.Uuid
+  subject       Subject                 @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  batchId       String                  @db.Uuid
+  batch         Batch                   @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  divisionId    String                  @db.Uuid
+  division      Division                @relation(fields: [divisionId], references: [id], onDelete: Restrict)
+  semester      Int
+  academicYear  String
+  sessionDate   DateTime                @db.Date
+  /// Distinguishes several sessions of one subject on the same day (1, 2, ...).
+  slot          Int                     @default(1)
+  topic         String?
+  status        AttendanceSessionStatus @default(OPEN)
+  createdAt     DateTime                @default(now())
+  createdById   String
+  submittedAt   DateTime?
+  submittedById String?
+  records       AttendanceRecord[]
+  corrections   AttendanceCorrection[]
+
+  @@unique([subjectId, divisionId, sessionDate, slot])
+  @@index([batchId, divisionId, semester])
+  @@index([subjectId, semester, status])
+  @@index([sessionDate])
+  @@map("attendance_session")
+}
+
+model AttendanceRecord {
+  id          String            @id @default(uuid()) @db.Uuid
+  sessionId   String            @db.Uuid
+  session     AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  studentId   String
+  student     StudentProfile    @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  status      AttendanceStatus
+  markedAt    DateTime          @default(now())
+  markedById  String
+  updatedAt   DateTime          @updatedAt
+  updatedById String?
+
+  @@unique([sessionId, studentId])
+  @@index([studentId])
+  @@map("attendance_record")
+}
+
+/// Append-only history of every change to a submitted record.
+model AttendanceCorrection {
+  id            String            @id @default(uuid()) @db.Uuid
+  sessionId     String            @db.Uuid
+  session       AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  studentId     String
+  student       StudentProfile    @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  fromStatus    AttendanceStatus?
+  toStatus      AttendanceStatus
+  reason        String
+  correctedById String
+  /// Snapshot of who corrected, readable after the account changes.
+  correctedBy   String
+  createdAt     DateTime          @default(now())
+
+  @@index([sessionId])
+  @@index([studentId, createdAt])
+  @@map("attendance_correction")
+}
+
+/// Minimum attendance percentage. The most specific active row applies (subject, then batch, then
+/// department, then institution). A change closes the current row and opens a new one.
+model AttendanceThreshold {
+  id            String                   @id @default(uuid()) @db.Uuid
+  level         AttendanceThresholdLevel
+  departmentId  String?                  @db.Uuid
+  department    Department?              @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  batchId       String?                  @db.Uuid
+  batch         Batch?                   @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  subjectId     String?                  @db.Uuid
+  subject       Subject?                 @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  minPercent    Decimal                  @db.Decimal(5, 2)
+  effectiveFrom DateTime                 @default(now())
+  /// Null while this is the active threshold for its scope.
+  effectiveTo   DateTime?
+  createdById   String
+  createdBy     String
+  note          String?
+
+  @@index([level, effectiveTo])
+  @@index([departmentId])
+  @@index([batchId])
+  @@index([subjectId])
+  @@map("attendance_threshold")
+}
+
+/// Which faculty member teaches which subject to which division in an academic year.
+model FacultySubjectAssignment {
+  id           String   @id @default(uuid()) @db.Uuid
+  facultyId    String
+  subjectId    String   @db.Uuid
+  subject      Subject  @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  batchId      String   @db.Uuid
+  batch        Batch    @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  divisionId   String   @db.Uuid
+  division     Division @relation(fields: [divisionId], references: [id], onDelete: Restrict)
+  academicYear String
+  createdAt    DateTime @default(now())
+  createdById  String
+
+  @@unique([facultyId, subjectId, divisionId, academicYear])
+  @@index([facultyId])
+  @@index([subjectId])
+  @@map("faculty_subject_assignment")
+}
