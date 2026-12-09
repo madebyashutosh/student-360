@@ -164,7 +164,7 @@ export function MotionButton({
       className={cn(
         // GSAP owns transform; keep CSS transitions to colour/shadow so the two never fight.
         "relative overflow-hidden transition-[background-color,box-shadow,border-color,color,opacity] hover:shadow-md",
-        "before:pointer-events-none before:absolute before:inset-y-0 before:left-0 before:w-1/3 before:-skew-x-12 before:bg-primary-foreground/25 before:opacity-[var(--sweep-o,0)] before:translate-x-[var(--sweep,-150%)]",
+        "before:pointer-events-none before:absolute before:inset-y-0 before:left-0 before:w-1/3 before:-skew-x-12 before:bg-gradient-to-r before:from-transparent before:via-primary-foreground/25 before:to-transparent before:opacity-[var(--sweep-o,0)] before:translate-x-[var(--sweep,-150%)]",
         className,
       )}
     />

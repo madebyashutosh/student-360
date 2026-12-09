@@ -1,23 +1,16 @@
 "use client";
 
-import { Check, Laptop, Moon, Sun } from "lucide-react";
-import { useTheme } from "next-themes";
 import gsap from "gsap";
+import { Moon, Sun } from "lucide-react";
+import { useTheme } from "next-themes";
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { useThemeTransition } from "@/components/shared/theme-transition";
+import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 const OPTIONS = [
   { value: "light", label: "Light", icon: Sun },
   { value: "dark", label: "Dark", icon: Moon },
-  { value: "system", label: "System", icon: Laptop },
 ] as const;
 
 const subscribe = () => () => {};
@@ -30,21 +23,29 @@ export function useMounted() {
   );
 }
 
-/** Header dropdown for choosing Light, Dark or System appearance. */
-export function ThemeSwitcher() {
-  const { theme } = useTheme();
-  const setTheme = useThemeTransition();
+/**
+ * The appearance actually in effect. Without a saved choice next-themes follows the OS; the user
+ * only ever picks Light or Dark, and picking one persists it.
+ */
+function useAppearance(): "light" | "dark" | undefined {
+  const { resolvedTheme } = useTheme();
   const mounted = useMounted();
-  const current = mounted ? (theme ?? "system") : "system";
-  const Icon = OPTIONS.find((o) => o.value === current)?.icon ?? Laptop;
+  if (!mounted) return undefined;
+  return resolvedTheme === "dark" ? "dark" : "light";
+}
+
+/** Two-state Light/Dark toggle (header and auth screens). */
+export function ThemeSwitcher() {
+  const appearance = useAppearance();
+  const setTheme = useThemeTransition();
   const trigger = useRef<HTMLButtonElement>(null);
   const iconBox = useRef<HTMLSpanElement>(null);
-  const seen = useRef(current);
+  const seen = useRef(appearance);
 
   // Turn the icon over when the mode changes (not on first render).
   useEffect(() => {
-    if (seen.current === current) return;
-    seen.current = current;
+    if (seen.current === appearance) return;
+    seen.current = appearance;
     const el = iconBox.current;
     if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches)
       return;
@@ -57,48 +58,37 @@ export function ThemeSwitcher() {
       tween.kill();
       gsap.set(el, { clearProps: "transform,opacity" });
     };
-  }, [current]);
+  }, [appearance]);
+
+  const Icon = appearance === "dark" ? Moon : Sun;
+  const next = appearance === "dark" ? "light" : "dark";
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          ref={trigger}
-          variant="ghost"
-          size="icon"
-          aria-label="Change theme"
-        >
-          <span ref={iconBox} className="flex">
-            <Icon />
-          </span>
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {OPTIONS.map(({ value, label, icon: ItemIcon }) => (
-          <DropdownMenuItem
-            key={value}
-            onSelect={() => setTheme(value, trigger.current)}
-          >
-            <ItemIcon /> {label}
-            {current === value && <Check className="ml-auto" />}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Button
+      ref={trigger}
+      variant="ghost"
+      size="icon"
+      aria-label={appearance ? `Switch to ${next} theme` : "Toggle theme"}
+      disabled={!appearance}
+      onClick={() => setTheme(next, trigger.current)}
+    >
+      <span ref={iconBox} className="flex">
+        {appearance && <Icon />}
+      </span>
+    </Button>
   );
 }
 
-/** Inline segmented control with the same three modes (used on /design-system). */
+/** Inline segmented control with the same two modes (used on /design-system). */
 export function ThemeToggleGroup() {
-  const { theme } = useTheme();
+  const appearance = useAppearance();
   const setTheme = useThemeTransition();
-  const mounted = useMounted();
   return (
     <ToggleGroup
       type="single"
       variant="outline"
       size="sm"
-      value={mounted ? (theme ?? "system") : "system"}
+      value={appearance ?? ""}
       onValueChange={(v) => v && setTheme(v)}
       aria-label="Theme"
     >

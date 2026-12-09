@@ -27,9 +27,9 @@ To change the palette, edit only `globals.css`, then review `/design-system` in 
 
 ## Themes
 
-`next-themes` is mounted once in the root layout (`ThemeProvider`: `attribute="class"`, `defaultTheme="system"`, `enableSystem`). Light/Dark set the `dark` class on `<html>` explicitly; System follows the OS `prefers-color-scheme` live. The choice is persisted in `localStorage`; next-themes injects a blocking script so there is no flash, and `<html suppressHydrationWarning>` avoids the expected class mismatch. Do not add a second theme state system.
+`next-themes` is mounted once in the root layout (`ThemeProvider`: `attribute="class"`, `defaultTheme="system"`, `enableSystem`). With no saved choice the theme follows the OS `prefers-color-scheme` (first visit); the UI offers only Light and Dark, and picking one sets the `dark` class explicitly and persists it in `localStorage`, so later OS changes no longer override it; next-themes injects a blocking script so there is no flash, and `<html suppressHydrationWarning>` avoids the expected class mismatch. Do not add a second theme state system.
 
-Use `ThemeSwitcher` (header dropdown) or `ThemeToggleGroup`. Components reading the theme on render must wait until mounted (`useMounted`) to avoid hydration mismatches.
+Use `ThemeSwitcher` (two-state Light/Dark toggle; reveal animation via `useThemeTransition`) or `ThemeToggleGroup`. Components reading the theme on render must wait until mounted (`useMounted`) to avoid hydration mismatches.
 
 ## Adding shadcn components
 

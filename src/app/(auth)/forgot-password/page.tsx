@@ -6,7 +6,6 @@ import { useState } from "react";
 import { MotionButton } from "@/components/shared/motion-button";
 import { FormMessage } from "@/components/shared/form-message";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth/client";
@@ -16,7 +15,7 @@ export default function ForgotPasswordPage() {
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function onSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const email = String(
       new FormData(event.currentTarget).get("email") ?? "",

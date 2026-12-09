@@ -190,12 +190,20 @@
   color: var(--foreground) !important;
 }
 
-/* Theme change: the new theme is revealed as a circle (radius driven by GSAP via --theme-r). */
-::view-transition-old(root),
-::view-transition-new(root) {
+/* Theme change: the new theme is revealed as a circle (radius driven by GSAP via --theme-r).
+   The no-op animation keeps the view transition alive for as long as the reveal runs. */
+::view-transition-old(root) {
   animation: none;
   mix-blend-mode: normal;
 }
 ::view-transition-new(root) {
+  animation: theme-reveal-hold 780ms linear;
+  mix-blend-mode: normal;
   clip-path: circle(var(--theme-r, 0px) at var(--theme-x, 50%) var(--theme-y, 50%));
+}
+@keyframes theme-reveal-hold {
+  from,
+  to {
+    opacity: 1;
+  }
 }

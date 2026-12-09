@@ -170,7 +170,7 @@ export function DesignSystemPreview() {
 
   return (
     <div className="space-y-4">
-      <Section id="theme" title="Theme" description="Light, Dark or System. The choice persists across reloads.">
+      <Section id="theme" title="Theme" description="Follows the system theme on the first visit; choosing Light or Dark persists across reloads.">
         <div className="flex flex-wrap items-center gap-3">
           <ThemeToggleGroup />
           <p className="text-sm text-muted-foreground">
