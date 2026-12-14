@@ -11,6 +11,8 @@ import {
   updateDepartment,
   updateDivision,
   updateDivisionSchema,
+  updateProgram,
+  updateProgramSchema,
   updateSchool,
   updateSemester,
   updateSemesterSchema,
@@ -28,6 +30,9 @@ export const PATCH = handle(async (request: Request, ctx: RouteContext<"/api/v1/
       break;
     case "departments":
       await updateDepartment(actor, id, parse(departmentSchema, body));
+      break;
+    case "programs":
+      await updateProgram(actor, id, parse(updateProgramSchema, body));
       break;
     case "batches":
       await updateBatch(actor, id, parse(updateBatchSchema, body));

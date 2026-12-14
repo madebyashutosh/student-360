@@ -65,11 +65,11 @@ test.describe("signed-in help and admin UI", () => {
     await page.waitForURL(/\/admin\/dashboard/);
   });
 
-  test("permissions tab list has no scrollbar at desktop, tablet and mobile widths", async ({ page }) => {
+  test("access control tab list has no scrollbar at desktop, tablet and mobile widths", async ({ page }) => {
     for (const width of [1440, 768, 375]) {
       await page.setViewportSize({ width, height: 900 });
-      await page.goto("/admin/modules");
-      const list = page.getByRole("tablist").first();
+      await page.goto("/admin/access");
+      const list = page.getByRole("navigation", { name: "Access Control sections" });
       await expect(list).toBeVisible();
       const m = await list.evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight }));
       expect(m.sh).toBe(m.ch);

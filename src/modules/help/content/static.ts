@@ -37,7 +37,7 @@ export const FAQS: FaqItem[] = [
     q: "Why was I signed out?",
     a: "Sessions last seven days and then expire. You are also signed out when an administrator revokes your sessions, or suspends or deactivates your account. Sign in again to continue; if sign-in is refused, contact an administrator.",
   },
-  { q: "Why can't I pick a batch, division or semester for a student?", a: "Those lists come from Institutional Structure and only show active entries that belong to the chosen department (and batch for divisions). Ask an administrator to add or reactivate the entry under Administration → Structure." },
+  { q: "Why can't I pick a batch, division or semester for a student?", a: "Those lists come from Institutional Structure and only show active entries that belong to the chosen department (and batch for divisions). Ask an administrator to add or reactivate the entry under Administration → Institutional Structure." },
   { q: "Why are my academic figures missing a result?", a: "Only published results count. Marks still in draft, or results withdrawn for correction, are left out of SGPA, CGPA and backlogs until they are published again." },
 ];
 
@@ -93,7 +93,7 @@ export const GLOSSARY: GlossaryItem[] = [
   },
   {
     term: "Institutional structure",
-    definition: "The configured hierarchy of schools, departments, batches, divisions and semesters that students, subjects and examinations are placed in. Managed by administrators under Administration → Structure.",
+    definition: "The configured hierarchy of schools, departments, batches, divisions and semesters that students, subjects and examinations are placed in. Managed by administrators under Administration → Institutional Structure.",
   },
   {
     term: "Batch",
@@ -197,7 +197,7 @@ export const HOW_ACCESS_WORKS: Block[] = [
   { type: "h2", text: "2. Module permissions" },
   {
     type: "p",
-    text: "Each role holds a set of actions per module (View, Create, Edit, Delete, Export, Approve / Verify, Manage). Only actions that fit a module are offered. Administrators configure these on the Modules & Permissions page, and the change applies on the next request.",
+    text: "Each role holds a set of actions per module (View, Create, Edit, Delete, Export, Approve / Verify, Manage). Only actions that fit a module are offered. Administrators configure these on the Access Control page (Permissions tab), and the change applies on the next request.",
   },
   { type: "h2", text: "3. Module status" },
   {

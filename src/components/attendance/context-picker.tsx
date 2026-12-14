@@ -44,8 +44,14 @@ export function ContextPicker({
   const subjects = options.subjects.filter(
     (s) =>
       batch &&
-      s.departmentId === batch.departmentId &&
-      String(s.semester) === value.semester &&
+      s.offerings.some(
+        (o) =>
+          o.departmentId === batch.departmentId &&
+          String(o.semester) === value.semester &&
+          (!o.batchId || o.batchId === value.batchId) &&
+          (!o.divisionId || o.divisionId === value.divisionId) &&
+          (!o.academicYear || o.academicYear === value.academicYear),
+      ) &&
       (!assigned || !value.divisionId || assigned.some((a) => a.subjectId === s.id && a.divisionId === value.divisionId)),
   );
 

@@ -10,11 +10,12 @@ import { HelpHint } from "@/components/shared/help-hint";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { requireModulePage } from "@/modules/access";
+import { SectionTabs } from "@/components/shared/section-tabs";
+import { canAccessModule, requireModulePage } from "@/modules/access";
 import { getCalendar, getFilterOptions } from "@/modules/academic-operations";
 import { getCaps } from "../caps";
 
-export const metadata: Metadata = { title: "Semester calendar · Academic Operations · Student 360" };
+export const metadata: Metadata = { title: "Academic Calendar · Student 360" };
 
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const actor = await requireModulePage("academic-operations", "VIEW");
@@ -22,7 +23,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const { id, new: isNew } = await searchParams;
   const options = await getFilterOptions(actor);
   const editing = caps.manage && id ? await getCalendar(actor, id) : null;
-  const crumbs = [{ label: "Academic Operations", href: "/academic-operations" }, { label: "Semester calendar", href: "/academic-operations/calendar" }];
+  const crumbs = [{ label: "Academic Calendar", href: "/academic-operations/calendar" }];
+  const structureAllowed = await canAccessModule(actor, "institution-structure", "VIEW");
 
   if (caps.manage && (editing || isNew)) {
     return (
@@ -42,10 +44,17 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   return (
     <>
       <PageHeader
-        title="Semester calendar"
-        description="Each department and semester has one calendar of working days, slots and holidays."
+        title="Academic Calendar"
+        description="Each department and semester has one calendar of working days, slots and holidays (important dates)."
         breadcrumbs={crumbs}
         actions={<div className="flex items-center gap-3"><HelpHint to="aoCalendar" />{caps.manage ? <Button asChild><Link href="/academic-operations/calendar?new=1"><Plus /> New calendar</Link></Button> : null}</div>}
+      />
+      <SectionTabs
+        label="Academic Calendar sections"
+        tabs={[
+          { href: "/academic-operations/calendar", label: "Terms & important dates", exact: true },
+          ...(structureAllowed ? [{ href: "/admin/structure?tab=periods", label: "Academic years & semesters", active: false }] : []),
+        ]}
       />
       {options.calendars.length === 0 ? (
         <EmptyState icon={CalendarDays} title="No semester calendars" description={caps.manage ? "Create a calendar to define when lectures can be scheduled." : "A coordinator has not created a calendar yet."} />

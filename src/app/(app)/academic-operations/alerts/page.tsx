@@ -12,7 +12,7 @@ import { requireModulePage } from "@/modules/access";
 import { filterSchema, getAlertConfig, getFilterOptions, getOverview } from "@/modules/academic-operations";
 import { getCaps } from "../caps";
 
-export const metadata: Metadata = { title: "Alerts · Academic Operations · Student 360" };
+export const metadata: Metadata = { title: "Alerts · Lecture Planning · Student 360" };
 
 export default async function AlertsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const actor = await requireModulePage("academic-operations", "VIEW");
@@ -29,7 +29,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
       <PageHeader
         title="Alerts"
         description="Subjects that are behind schedule, have unmarked lectures or students near the attendance threshold."
-        breadcrumbs={[{ label: "Academic Operations", href: "/academic-operations" }, { label: "Alerts" }]}
+        breadcrumbs={[{ label: "Lecture Planning", href: "/academic-operations" }, { label: "Alerts" }]}
         actions={<HelpHint to="aoAlerts" />}
       />
       <OpsFilters options={options} keys={["academicYear", "dept", "batch", "division", "semester", "faculty"]} />

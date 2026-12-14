@@ -99,6 +99,8 @@ describe.skipIf(!configured)("attendance (database)", () => {
     await prisma.facultySubjectAssignment.deleteMany({ where: { subject: dept } });
     await prisma.attendanceThreshold.deleteMany({ where: { OR: [{ department: { code: { startsWith: tag } } }, { subject: dept }] } });
     await prisma.subjectAllocation.deleteMany({ where: { subject: dept } });
+    await prisma.subjectOffering.deleteMany({ where: { subject: dept } });
+    await prisma.lecturePlanVersion.deleteMany({ where: { subject: dept } });
     await prisma.subject.deleteMany({ where: dept });
     await prisma.studentAcademicMapping.deleteMany({ where: { studentId: { in: [s1.userId, s2.userId] } } });
     await prisma.user.deleteMany({ where: { email: { startsWith: `${tag}.` } } });

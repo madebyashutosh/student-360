@@ -7,6 +7,8 @@ import { recordAudit, type AuditAction } from "@/modules/audit";
 import { assertDepartmentUsable } from "./resolve";
 import type {
   BatchInput,
+  ProgramInput,
+  UpdateProgramInput,
   DepartmentInput,
   DivisionInput,
   SchoolInput,
@@ -21,6 +23,7 @@ import {
   type DepartmentRow,
   type DivisionRow,
   type Page,
+  type ProgramRow,
   type SchoolRow,
   type SemesterRow,
   type StructureKind,
@@ -106,11 +109,37 @@ export async function listDepartments(actor: Actor, q: StructureListQuery): Prom
   );
 }
 
+export async function listPrograms(actor: Actor, q: StructureListQuery): Promise<Page<ProgramRow>> {
+  await authorizeModule(actor, MODULE, "VIEW");
+  const where: Prisma.ProgramWhereInput = {
+    ...activeFilter(q.status),
+    ...(q.departmentId ? { departmentId: q.departmentId } : {}),
+    ...(q.schoolId ? { department: { schoolId: q.schoolId } } : {}),
+    ...(q.q ? { OR: [{ name: contains(q.q) }, { code: contains(q.q) }] } : {}),
+  };
+  const [total, rows] = await Promise.all([
+    prisma.program.count({ where }),
+    prisma.program.findMany({
+      where,
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+      skip: (q.page - 1) * q.size,
+      take: q.size,
+      include: { department: { select: { name: true } }, _count: { select: { batches: true, offerings: true } } },
+    }),
+  ]);
+  return page(
+    rows.map((p) => ({ id: p.id, code: p.code, name: p.name, description: p.description, isActive: p.isActive, departmentId: p.departmentId, departmentName: p.department.name, batches: p._count.batches, offerings: p._count.offerings })),
+    total,
+    q,
+  );
+}
+
 export async function listBatches(actor: Actor, q: StructureListQuery): Promise<Page<BatchRow>> {
   await authorizeModule(actor, MODULE, "VIEW");
   const where: Prisma.BatchWhereInput = {
     ...activeFilter(q.status),
     ...(q.departmentId ? { departmentId: q.departmentId } : {}),
+    ...(q.programId ? { programId: q.programId } : {}),
     ...(q.schoolId ? { department: { schoolId: q.schoolId } } : {}),
     ...(q.q ? { name: contains(q.q) } : {}),
   };
@@ -121,7 +150,7 @@ export async function listBatches(actor: Actor, q: StructureListQuery): Promise<
       orderBy: [{ admissionYear: "desc" }, { name: "asc" }],
       skip: (q.page - 1) * q.size,
       take: q.size,
-      include: { department: { select: { name: true } }, _count: { select: { divisions: true, students: true } } },
+      include: { department: { select: { name: true } }, program: { select: { name: true } }, _count: { select: { divisions: true, students: true } } },
     }),
   ]);
   return page(
@@ -129,6 +158,8 @@ export async function listBatches(actor: Actor, q: StructureListQuery): Promise<
       id: b.id,
       departmentId: b.departmentId,
       departmentName: b.department.name,
+      programId: b.programId,
+      programName: b.program?.name ?? null,
       name: b.name,
       admissionYear: b.admissionYear,
       startYear: b.startYear,
@@ -211,18 +242,19 @@ export async function listSemesters(actor: Actor, q: StructureListQuery): Promis
  */
 export async function loadStructure(opts: { includeInactive: boolean; departmentIds?: string[] | null }): Promise<StructureTree> {
   const active = opts.includeInactive ? {} : { isActive: true };
-  const [schools, allDepartments, batches, divisions, semesters] = await Promise.all([
+  const [schools, allDepartments, programs, batches, divisions, semesters] = await Promise.all([
     prisma.school.findMany({ where: active, orderBy: { name: "asc" }, select: { id: true, code: true, name: true, isActive: true } }),
     prisma.department.findMany({ where: active, orderBy: { name: "asc" }, select: { id: true, code: true, name: true, schoolId: true, isActive: true } }),
+    prisma.program.findMany({ where: active, orderBy: { name: "asc" }, select: { id: true, departmentId: true, code: true, name: true, isActive: true } }),
     prisma.batch.findMany({
       where: active,
       orderBy: [{ admissionYear: "desc" }, { name: "asc" }],
-      select: { id: true, departmentId: true, name: true, admissionYear: true, status: true, isActive: true },
+      select: { id: true, departmentId: true, programId: true, name: true, admissionYear: true, status: true, isActive: true },
     }),
     prisma.division.findMany({ where: active, orderBy: { name: "asc" }, select: { id: true, batchId: true, name: true, isActive: true } }),
     prisma.semester.findMany({ where: active, orderBy: { number: "asc" }, select: { id: true, departmentId: true, number: true, name: true, isActive: true } }),
   ]);
-  if (!opts.departmentIds) return { ...emptyTree(), schools, departments: allDepartments, batches, divisions, semesters };
+  if (!opts.departmentIds) return { ...emptyTree(), schools, departments: allDepartments, programs, batches, divisions, semesters };
   const scope = new Set(opts.departmentIds);
   const departments = allDepartments.filter((d) => scope.has(d.id));
   const schoolIds = new Set(departments.map((d) => d.schoolId));
@@ -231,6 +263,7 @@ export async function loadStructure(opts: { includeInactive: boolean; department
   return {
     schools: schools.filter((s) => schoolIds.has(s.id)),
     departments,
+    programs: programs.filter((p) => scope.has(p.departmentId)),
     batches: scopedBatches,
     divisions: divisions.filter((d) => batchIds.has(d.batchId)),
     semesters: semesters.filter((m) => scope.has(m.departmentId)),
@@ -334,12 +367,52 @@ export async function updateDepartment(actor: Actor, id: string, input: Departme
   }
 }
 
+async function assertProgramInDepartment(tx: Prisma.TransactionClient, programId: string | null | undefined, departmentId: string) {
+  if (!programId) return;
+  const program = await tx.program.findUnique({ where: { id: programId }, select: { departmentId: true, isActive: true } });
+  if (!program || program.departmentId !== departmentId) throw AppError.validation("The program does not belong to this department");
+  if (!program.isActive) throw AppError.validation("The program is inactive");
+}
+
+export async function createProgram(actor: Actor, input: ProgramInput) {
+  await authorizeModule(actor, MODULE, "CREATE");
+  try {
+    return await prisma.$transaction(async (tx) => {
+      await assertDepartmentUsable(tx, input.departmentId);
+      const row = await tx.program.create({ data: input });
+      await audit(tx, actor, "STRUCTURE_CREATED", "programs", row.id, row.code, `Created program ${row.code} ${row.name}`, { departmentId: row.departmentId });
+      return row;
+    });
+  } catch (err) {
+    return mapConflict(err, `A program with code ${input.code} already exists in this department`);
+  }
+}
+
+export async function updateProgram(actor: Actor, id: string, input: UpdateProgramInput) {
+  await authorizeModule(actor, MODULE, "EDIT");
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const before = await tx.program.findUnique({ where: { id } });
+      if (!before) throw AppError.notFound("Program not found");
+      const row = await tx.program.update({ where: { id }, data: input });
+      await audit(tx, actor, "STRUCTURE_UPDATED", "programs", id, row.code, `Updated program ${row.code}`, {
+        before: { code: before.code, name: before.name, description: before.description },
+        after: { code: row.code, name: row.name, description: row.description },
+      });
+      return row;
+    });
+  } catch (err) {
+    return mapConflict(err, `A program with code ${input.code} already exists in this department`);
+  }
+}
+
 export async function createBatch(actor: Actor, input: BatchInput) {
   await authorizeModule(actor, MODULE, "CREATE");
   try {
     return await prisma.$transaction(async (tx) => {
       await assertDepartmentUsable(tx, input.departmentId);
-      const row = await tx.batch.create({ data: input });
+      await assertProgramInDepartment(tx, input.programId, input.departmentId);
+      const row = await tx.batch.create({ data: { ...input, programId: input.programId ?? null } });
       await audit(tx, actor, "STRUCTURE_CREATED", "batches", row.id, row.name, `Created batch ${row.name} (admission ${row.admissionYear})`, {
         departmentId: row.departmentId,
       });
@@ -356,6 +429,7 @@ export async function updateBatch(actor: Actor, id: string, input: UpdateBatchIn
     return await prisma.$transaction(async (tx) => {
       const before = await tx.batch.findUnique({ where: { id } });
       if (!before) throw AppError.notFound("Batch not found");
+      if (input.programId !== undefined) await assertProgramInDepartment(tx, input.programId, before.departmentId);
       const row = await tx.batch.update({ where: { id }, data: input });
       if (row.name !== before.name) {
         // Label snapshots follow the rename; closed mapping history keeps the name it was recorded with.
@@ -483,6 +557,17 @@ export async function setStructureActive(actor: Actor, kind: StructureKind, id: 
         await tx.department.update({ where: { id }, data: { isActive } });
         break;
       }
+      case "programs": {
+        const row = await tx.program.findUnique({ where: { id }, include: { department: true } });
+        if (!row) throw AppError.notFound("Program not found");
+        label = row.code;
+        if (!isActive && (await tx.batch.count({ where: { programId: id, isActive: true } })) > 0) {
+          throw AppError.conflict("Deactivate this program's active batches first");
+        }
+        if (isActive && !row.department.isActive) throw AppError.conflict("Activate the department first");
+        await tx.program.update({ where: { id }, data: { isActive } });
+        break;
+      }
       case "batches": {
         const row = await tx.batch.findUnique({ where: { id }, include: { department: true } });
         if (!row) throw AppError.notFound("Batch not found");
@@ -545,28 +630,40 @@ export async function deleteStructure(actor: Actor, kind: StructureKind, id: str
           const row = await tx.department.findUnique({ where: { id } });
           if (!row) throw AppError.notFound("Department not found");
           label = row.code;
-          const [batches, subjects, exams, users] = await Promise.all([
+          const [batches, subjects, exams, users, programs, offerings] = await Promise.all([
             tx.batch.count({ where: { departmentId: id } }),
             tx.subject.count({ where: { departmentId: id } }),
             tx.examination.count({ where: { departmentId: id } }),
             tx.userProfile.count({ where: { departmentId: id } }),
+            tx.program.count({ where: { departmentId: id } }),
+            tx.subjectOffering.count({ where: { departmentId: id } }),
           ]);
-          if (batches + subjects + exams + users > 0) throw inUse();
+          if (batches + subjects + exams + users + programs + offerings > 0) throw inUse();
           await tx.semester.deleteMany({ where: { departmentId: id } });
           await tx.department.delete({ where: { id } });
+          break;
+        }
+        case "programs": {
+          const row = await tx.program.findUnique({ where: { id } });
+          if (!row) throw AppError.notFound("Program not found");
+          label = row.code;
+          const [batches, offerings] = await Promise.all([tx.batch.count({ where: { programId: id } }), tx.subjectOffering.count({ where: { programId: id } })]);
+          if (batches + offerings > 0) throw inUse();
+          await tx.program.delete({ where: { id } });
           break;
         }
         case "batches": {
           const row = await tx.batch.findUnique({ where: { id } });
           if (!row) throw AppError.notFound("Batch not found");
           label = row.name;
-          const [divisions, students, mappings, exams] = await Promise.all([
+          const [divisions, students, mappings, exams, offerings] = await Promise.all([
             tx.division.count({ where: { batchId: id } }),
             tx.studentProfile.count({ where: { batchId: id } }),
             tx.studentAcademicMapping.count({ where: { batchId: id } }),
             tx.examination.count({ where: { batchId: id } }),
+            tx.subjectOffering.count({ where: { batchId: id } }),
           ]);
-          if (divisions + students + mappings + exams > 0) throw inUse();
+          if (divisions + students + mappings + exams + offerings > 0) throw inUse();
           await tx.batch.delete({ where: { id } });
           break;
         }
@@ -574,11 +671,12 @@ export async function deleteStructure(actor: Actor, kind: StructureKind, id: str
           const row = await tx.division.findUnique({ where: { id } });
           if (!row) throw AppError.notFound("Division not found");
           label = row.name;
-          const [students, mappings] = await Promise.all([
+          const [students, mappings, offerings] = await Promise.all([
             tx.studentProfile.count({ where: { divisionId: id } }),
             tx.studentAcademicMapping.count({ where: { divisionId: id } }),
+            tx.subjectOffering.count({ where: { divisionId: id } }),
           ]);
-          if (students + mappings > 0) throw inUse();
+          if (students + mappings + offerings > 0) throw inUse();
           await tx.division.delete({ where: { id } });
           break;
         }
@@ -606,3 +704,70 @@ export async function deleteStructure(actor: Actor, kind: StructureKind, id: str
 }
 
 export type { BatchStatus };
+
+/* ------------------------------ history & usage ----------------------------- */
+
+const STRUCTURE_HISTORY_ACTIONS = ["STRUCTURE_CREATED", "STRUCTURE_UPDATED", "STRUCTURE_ACTIVATED", "STRUCTURE_DEACTIVATED", "STRUCTURE_DELETED"] as const;
+
+/** Audit trail of structure changes, visible to anyone who may view the structure module. */
+export async function listStructureHistory(actor: Actor, limit = 100) {
+  await authorizeModule(actor, MODULE, "VIEW");
+  return prisma.auditLog.findMany({
+    where: { targetType: "STRUCTURE", action: { in: [...STRUCTURE_HISTORY_ACTIONS] } },
+    select: { id: true, action: true, actorId: true, actorLabel: true, targetType: true, targetId: true, targetLabel: true, summary: true, changes: true, createdAt: true },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: limit,
+  });
+}
+
+export interface StructureOverview {
+  counts: Record<StructureKind, { active: number; total: number }>;
+  students: number;
+  activeOfferings: number;
+  /** Active entities that cannot yet be used downstream, with where to fix them. */
+  gaps: { label: string; count: number; href: string }[];
+}
+
+export async function getStructureOverview(actor: Actor): Promise<StructureOverview> {
+  await authorizeModule(actor, MODULE, "VIEW");
+  const tree = await loadStructure({ includeInactive: true });
+  const counts = Object.fromEntries(
+    (Object.keys(tree) as StructureKind[]).map((k) => [k, { active: tree[k].filter((x) => x.isActive).length, total: tree[k].length }]),
+  ) as StructureOverview["counts"];
+  const [students, activeOfferings] = await Promise.all([
+    prisma.studentProfile.count(),
+    prisma.subjectOffering.count({ where: { status: "ACTIVE" } }),
+  ]);
+  const deptWithoutSchool = tree.departments.filter((d) => d.isActive && !d.schoolId).length;
+  const batchWithoutProgram = tree.batches.filter((b) => b.isActive && !b.programId).length;
+  const batchWithoutDivision = tree.batches.filter((b) => b.isActive && !tree.divisions.some((d) => d.batchId === b.id && d.isActive)).length;
+  const gaps = [
+    { label: "department(s) are not assigned to a school", count: deptWithoutSchool, href: "/admin/structure?tab=hierarchy&kind=departments" },
+    { label: "active batch(es) have no program (optional, helps reporting)", count: batchWithoutProgram, href: "/admin/structure?tab=hierarchy&kind=batches" },
+    { label: "active batch(es) have no division", count: batchWithoutDivision, href: "/admin/structure?tab=hierarchy&kind=divisions" },
+  ].filter((g) => g.count > 0);
+  return { counts, students, activeOfferings, gaps };
+}
+
+export interface AcademicYearRow {
+  academicYear: string;
+  calendars: number;
+  offerings: number;
+}
+
+/**
+ * Academic years are not an entity: they are the labels already used by semester calendars and subject
+ * offerings. This lists them with how much is attached, so administrators see the periods in use.
+ */
+export async function listAcademicYears(actor: Actor): Promise<AcademicYearRow[]> {
+  await authorizeModule(actor, MODULE, "VIEW");
+  const [calendars, offerings] = await Promise.all([
+    prisma.semesterCalendar.groupBy({ by: ["academicYear"], _count: { _all: true } }),
+    prisma.subjectOffering.groupBy({ by: ["academicYear"], where: { academicYear: { not: null } }, _count: { _all: true } }),
+  ]);
+  const byYear = new Map<string, AcademicYearRow>();
+  const row = (y: string) => byYear.get(y) ?? { academicYear: y, calendars: 0, offerings: 0 };
+  for (const c of calendars) byYear.set(c.academicYear, { ...row(c.academicYear), calendars: c._count._all });
+  for (const o of offerings) if (o.academicYear) byYear.set(o.academicYear, { ...row(o.academicYear), offerings: o._count._all });
+  return [...byYear.values()].sort((a, b) => b.academicYear.localeCompare(a.academicYear));
+}

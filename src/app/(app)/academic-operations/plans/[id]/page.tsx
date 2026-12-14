@@ -9,7 +9,7 @@ import { ChangesTable } from "@/components/academic-operations/progress-tables";
 import { Section } from "@/components/academic-operations/ops-ui";
 import { getCaps } from "../../caps";
 
-export const metadata: Metadata = { title: "Lecture plan · Academic Operations · Student 360" };
+export const metadata: Metadata = { title: "Lecture plan · Lecture Planning · Student 360" };
 
 export default async function PlanPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -22,7 +22,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
       <PageHeader
         title={`${plan.subjectCode} · ${plan.subjectName}`}
         description={`${plan.batchName} ${plan.divisionName} · ${plan.academicYear} · Semester ${plan.semester}`}
-        breadcrumbs={[{ label: "Academic Operations", href: "/academic-operations" }, { label: "Lecture plans", href: "/academic-operations/plans" }, { label: plan.subjectCode }]}
+        breadcrumbs={[{ label: "Lecture Planning", href: "/academic-operations" }, { label: "Lecture plans", href: "/academic-operations/plans" }, { label: plan.subjectCode }]}
         actions={<HelpHint to="aoPlanEdits" />}
       />
       <PlanDetailView initial={plan} faculty={options.faculty} rooms={options.rooms} canManage={caps.manage} />

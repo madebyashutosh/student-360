@@ -101,6 +101,8 @@ describe.skipIf(!configured)("academic operations (database)", () => {
     await prisma.semesterCalendar.deleteMany({ where: dept });
     await prisma.facultySubjectAssignment.deleteMany({ where: { subject: dept } });
     await prisma.subjectAllocation.deleteMany({ where: { subject: dept } });
+    await prisma.subjectOffering.deleteMany({ where: { subject: dept } });
+    await prisma.lecturePlanVersion.deleteMany({ where: { subject: dept } });
     await prisma.subject.deleteMany({ where: dept });
     await prisma.studentAcademicMapping.deleteMany({ where: { studentId: student?.userId ?? "" } });
     await prisma.user.deleteMany({ where: { email: { startsWith: `${tag}.` } } });

@@ -45,6 +45,17 @@ export const MODULE_DEFINITIONS: ModuleDefinition[] = [
     actions: ["VIEW", "CREATE", "EDIT", "DELETE", "EXPORT", "MANAGE"],
   },
   {
+    key: "subject-management",
+    name: "Subject Management",
+    description: "Universal subject catalogue, subject offerings and versioned lecture plans.",
+    icon: "Library",
+    route: "/subjects",
+    category: "ACADEMIC_OPERATIONS",
+    sortOrder: 26,
+    implemented: true,
+    actions: ["VIEW", "CREATE", "EDIT", "DELETE", "APPROVE", "MANAGE"],
+  },
+  {
     key: "academics",
     name: "Academic Records",
     description: "Marks, results and academic history.",
@@ -68,13 +79,13 @@ export const MODULE_DEFINITIONS: ModuleDefinition[] = [
   },
   {
     key: "academic-operations",
-    name: "Academic Operations",
-    navLabel: "Academic Ops",
-    description: "Lecture plans, semester timetables, schedule changes and academic progress monitoring.",
-    icon: "CalendarRange",
+    name: "Lecture Planning & Calendar",
+    navLabel: "Lecture Planning",
+    description: "Academic calendars, lecture plans, semester timetables, schedule changes and academic progress monitoring.",
+    icon: "ClipboardList",
     route: "/academic-operations",
     category: "ACADEMIC_OPERATIONS",
-    sortOrder: 45,
+    sortOrder: 27,
     implemented: true,
     actions: ["VIEW", "CREATE", "EDIT", "APPROVE", "MANAGE"],
   },
@@ -136,8 +147,7 @@ export const MODULE_DEFINITIONS: ModuleDefinition[] = [
   {
     key: "user-management",
     name: "User Management",
-    navLabel: "Users",
-    description: "Create and manage user accounts, roles and account status.",
+    description: "Create and manage user accounts, role assignments and account status.",
     icon: "UserCog",
     route: "/admin/users",
     category: "ADMINISTRATION",
@@ -149,7 +159,6 @@ export const MODULE_DEFINITIONS: ModuleDefinition[] = [
   {
     key: "institution-structure",
     name: "Institutional Structure",
-    navLabel: "Structure",
     description: "Schools, departments, batches, divisions and semesters.",
     icon: "Network",
     route: "/admin/structure",
@@ -160,11 +169,10 @@ export const MODULE_DEFINITIONS: ModuleDefinition[] = [
   },
   {
     key: "module-management",
-    name: "Module & Permission Management",
-    navLabel: "Modules & Permissions",
-    description: "Enable modules and configure which roles can use them.",
+    name: "Access Control",
+    description: "Roles, permissions, modules and role assignments.",
     icon: "ShieldCheck",
-    route: "/admin/modules",
+    route: "/admin/access",
     category: "ADMINISTRATION",
     sortOrder: 110,
     isCore: true,
@@ -212,6 +220,7 @@ export const ROLE_PRESETS: Record<Role, Preset> = {
   ADMINISTRATOR: Object.fromEntries(MODULE_DEFINITIONS.map((m) => [m.key, m.actions])),
   STUDENT: {
     "academic-operations": V,
+    "subject-management": V,
     dashboard: V,
     students: V,
     academics: V,
@@ -223,6 +232,7 @@ export const ROLE_PRESETS: Record<Role, Preset> = {
   },
   FACULTY: {
     "academic-operations": ["VIEW", "EDIT"],
+    "subject-management": V,
     dashboard: V,
     students: V,
     academics: V,
@@ -240,6 +250,7 @@ export const ROLE_PRESETS: Record<Role, Preset> = {
     "recognition-conduct": ["VIEW", "CREATE"],
   },
   EXAMINATION_STAFF: {
+    "subject-management": ["VIEW", "CREATE", "EDIT"],
     dashboard: V,
     students: V,
     academics: FULL,
@@ -264,10 +275,12 @@ export const ROLE_PRESETS: Record<Role, Preset> = {
     academics: V,
     attendance: V,
     "academic-operations": FULL,
+    "subject-management": FULL,
     reports: V,
   },
   HOD_DEAN: {
     "academic-operations": V,
+    "subject-management": V,
     dashboard: V,
     students: ["VIEW", "EXPORT"],
     academics: V,
@@ -287,18 +300,26 @@ export function presetFor(role: Role, moduleKey: string): ModuleAction[] {
   return def ? wanted.filter((a) => def.actions.includes(a)) : [];
 }
 
-/** Extra pages that belong to a module and share its permissions. */
-export const EXTRA_ROUTES: { moduleKey: string; key: string; name: string; icon: string; route: string }[] = [
-  { moduleKey: "module-management", key: "roles", name: "Roles", icon: "KeyRound", route: "/admin/roles" },
+/** Extra sidebar entries for pages that belong to a module and share its permissions. */
+export const EXTRA_NAV: { moduleKey: string; key: string; name: string; icon: string; route: string; sortOrder: number }[] = [
+  { moduleKey: "academic-operations", key: "academic-calendar", name: "Academic Calendar", icon: "CalendarRange", route: "/academic-operations/calendar", sortOrder: 25 },
+];
+
+/** Routes that moved; they redirect to the new page but must keep resolving to the owning module. */
+export const LEGACY_ROUTES: { moduleKey: string; route: string }[] = [
+  { moduleKey: "module-management", route: "/admin/modules" },
+  { moduleKey: "module-management", route: "/admin/roles" },
+];
+
+const ROUTE_TABLE = [
+  ...MODULE_DEFINITIONS.map((m) => ({ key: m.key, route: m.route })),
+  ...EXTRA_NAV.map((e) => ({ key: e.moduleKey, route: e.route })),
+  ...LEGACY_ROUTES.map((e) => ({ key: e.moduleKey, route: e.route })),
 ];
 
 /** Module that owns `pathname` (longest route match), or undefined for unregistered paths. */
 export function moduleKeyForPath(pathname: string): string | undefined {
-  const candidates = [
-    ...MODULE_DEFINITIONS.map((m) => ({ key: m.key, route: m.route })),
-    ...EXTRA_ROUTES.map((e) => ({ key: e.moduleKey, route: e.route })),
-  ]
-    .filter((r) => pathname === r.route || pathname.startsWith(`${r.route}/`))
-    .sort((a, b) => b.route.length - a.route.length);
-  return candidates[0]?.key;
+  return ROUTE_TABLE.filter((r) => pathname === r.route || pathname.startsWith(`${r.route}/`)).sort(
+    (a, b) => b.route.length - a.route.length,
+  )[0]?.key;
 }

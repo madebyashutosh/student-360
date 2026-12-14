@@ -6,9 +6,11 @@ import { AttendanceFilters } from "@/components/attendance/attendance-filters";
 import { EligibilityBadge, formatPercent } from "@/components/attendance/attendance-ui";
 import { EmptyState } from "@/components/shared/empty-state";
 import { HelpHint } from "@/components/shared/help-hint";
+import { EntityReferences } from "@/components/shared/entity-references";
 import { PageHeader } from "@/components/shared/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { getAreaReferences } from "@/modules/references";
 import { requireModulePage } from "@/modules/access";
 import {
   ELIGIBILITY_LABELS,
@@ -42,6 +44,8 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
     { label: "Overall attendance", value: formatPercent(dashboard.overallPercent), hint: "Attended ÷ conducted" },
     { label: "Below threshold", value: dashboard.counts.BELOW_THRESHOLD.toLocaleString(), hint: "Student-subject pairs" },
   ];
+
+  const references = await getAreaReferences(actor, "attendance");
 
   return (
     <>
@@ -134,6 +138,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
           </section>
         </div>
       )}
+      <EntityReferences groups={references.groups} />
     </>
   );
 }

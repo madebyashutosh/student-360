@@ -40,6 +40,10 @@ Authenticate first, then authorize in the service for every protected operation.
 - **Audit:** every administrative change writes `AuditLog` via `recordAudit`; secrets are stripped by `stripSecrets`.
 - **Demo data:** `SEED_DEMO_USERS=true` with `SEED_DEMO_PASSWORD` in `npm run db:seed` creates one user per role.
 
+## Access Control UI and subject permissions
+
+`/admin/access` (module `module-management`, labelled "Access Control") manages the matrix, module registry and role assignments; `/admin/modules` and `/admin/roles` redirect there. Module `subject-management` follows the same model: catalogue/offering writes need the module action plus `academics:write` in the department; lecture plan writes need the action plus `schedule:write`. References resolvers authorize with the same checks (`docs/architecture/references-standard.md`).
+
 ## Help Center (`/help`)
 
 `src/modules/help` adds documentation without a second permission engine or registry.

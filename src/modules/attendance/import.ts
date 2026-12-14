@@ -86,7 +86,24 @@ async function validate(actor: Actor, ctx: ImportContext, fileName: string, buff
   if (blocking.length || !batch) return empty();
 
   const [subjects, students] = await Promise.all([
-    prisma.subject.findMany({ where: { departmentId: batch.departmentId, semester: ctx.semester, isActive: true }, select: { id: true, code: true, departmentId: true } }),
+    prisma.subject.findMany({
+      where: {
+        isActive: true,
+        offerings: {
+          some: {
+            status: "ACTIVE",
+            departmentId: batch.departmentId,
+            semester: ctx.semester,
+            AND: [
+              { OR: [{ batchId: null }, { batchId: ctx.batchId }] },
+              { OR: [{ divisionId: null }, { divisionId: ctx.divisionId }] },
+              { OR: [{ academicYear: null }, { academicYear: ctx.academicYear }] },
+            ],
+          },
+        },
+      },
+      select: { id: true, code: true },
+    }),
     prisma.studentProfile.findMany({
       where: { divisionId: ctx.divisionId, academicStatus: "ACTIVE" },
       select: { userId: true, admissionNumber: true, user: { select: { profile: { select: { institutionalId: true } } } }, allocations: { where: { semester: ctx.semester }, select: { subjectId: true } } },
@@ -123,7 +140,7 @@ async function validate(actor: Actor, ctx: ImportContext, fileName: string, buff
 
     const subject = subjectByCode.get(subjectCell.toLowerCase());
     if (!subjectCell) errors.push("Subject Code is empty");
-    else if (!subject) errors.push(`Subject "${subjectCell}" is not an active semester ${ctx.semester} subject of this department`);
+    else if (!subject) errors.push(`Subject "${subjectCell}" is not offered to ${batch.name} ${division?.name ?? ""} in semester ${ctx.semester} for ${ctx.academicYear}`);
     else if (student && !student.allocations.some((a) => a.subjectId === subject.id)) errors.push(`${student.user.profile?.institutionalId ?? studentCell} is not allocated ${subject.code} for semester ${ctx.semester}`);
 
     const date = parseDate(dateCell);
@@ -141,7 +158,7 @@ async function validate(actor: Actor, ctx: ImportContext, fileName: string, buff
 
     if (subject && !allowedSubject.has(subject.id)) {
       try {
-        await authorizeSessionWrite(actor, "CREATE", { subjectId: subject.id, departmentId: subject.departmentId, divisionId: ctx.divisionId, academicYear: ctx.academicYear });
+        await authorizeSessionWrite(actor, "CREATE", { subjectId: subject.id, departmentId: batch.departmentId, divisionId: ctx.divisionId, academicYear: ctx.academicYear });
         allowedSubject.set(subject.id, null);
       } catch (err) {
         allowedSubject.set(subject.id, err instanceof AppError ? err.message : "Not permitted");

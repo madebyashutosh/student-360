@@ -9,7 +9,7 @@ import { requireModulePage } from "@/modules/access";
 import { listChanges } from "@/modules/academic-operations";
 import { Section } from "@/components/academic-operations/ops-ui";
 
-export const metadata: Metadata = { title: "Change history · Academic Operations · Student 360" };
+export const metadata: Metadata = { title: "Change history · Lecture Planning · Student 360" };
 
 export default async function ChangesPage() {
   const actor = await requireModulePage("academic-operations", "VIEW");
@@ -19,7 +19,7 @@ export default async function ChangesPage() {
       <PageHeader
         title="Change history"
         description="Every reschedule, cancellation, faculty change and completion, with who made it and why."
-        breadcrumbs={[{ label: "Academic Operations", href: "/academic-operations" }, { label: "Change history" }]}
+        breadcrumbs={[{ label: "Lecture Planning", href: "/academic-operations" }, { label: "Change history" }]}
         actions={<HelpHint to="aoChanges" />}
       />
       {changes.length === 0 ? (

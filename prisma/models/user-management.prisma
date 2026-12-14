@@ -29,6 +29,8 @@ model Department {
   rooms                AcademicRoom[]
   calendars            SemesterCalendar[]
   alertConfigs         AcademicAlertConfig[]
+  programs             Program[]
+  offerings            SubjectOffering[]
 
   @@index([schoolId])
   @@map("department")

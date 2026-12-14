@@ -10,7 +10,7 @@ import { getCaps } from "../caps";
 import { EmptyState } from "@/components/shared/empty-state";
 import { CalendarDays } from "lucide-react";
 
-export const metadata: Metadata = { title: "Schedule management · Academic Operations · Student 360" };
+export const metadata: Metadata = { title: "Schedule management · Lecture Planning · Student 360" };
 
 export default async function SchedulePage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const actor = await requireModulePage("academic-operations", "EDIT");
@@ -18,7 +18,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   const filter = filterSchema.parse(await searchParams);
   const options = await getFilterOptions(actor);
   const calendarId = filter.calendarId ?? options.calendars[0]?.id;
-  const crumbs = [{ label: "Academic Operations", href: "/academic-operations" }, { label: "Schedule management" }];
+  const crumbs = [{ label: "Lecture Planning", href: "/academic-operations" }, { label: "Schedule management" }];
 
   if (!caps.manage || !calendarId) {
     return (

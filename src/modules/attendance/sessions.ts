@@ -1,3 +1,4 @@
+import { findApplicableOfferings } from "@/modules/subjects";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { AppError } from "@/lib/errors/app-error";
@@ -33,8 +34,8 @@ const sessionSelect = {
   status: true,
   createdAt: true,
   submittedAt: true,
-  subject: { select: { code: true, name: true, departmentId: true } },
-  batch: { select: { name: true } },
+  subject: { select: { code: true, name: true } },
+  batch: { select: { name: true, departmentId: true } },
   division: { select: { name: true } },
   records: { select: { status: true } },
 } satisfies Prisma.AttendanceSessionSelect;
@@ -91,9 +92,9 @@ export async function getAttendanceOptions(actor: Actor): Promise<AttendanceOpti
   const [structure, subjects, assignments, academicYears] = await Promise.all([
     loadStructure({ includeInactive: false, departmentIds: scope }),
     prisma.subject.findMany({
-      where: { isActive: true, ...(scope ? { departmentId: { in: scope } } : {}) },
-      select: { id: true, code: true, name: true, departmentId: true, semester: true },
-      orderBy: [{ semester: "asc" }, { code: "asc" }],
+      where: { isActive: true, offerings: { some: { status: "ACTIVE", ...(scope ? { departmentId: { in: scope } } : {}) } } },
+      select: { id: true, code: true, name: true, offerings: { where: { status: "ACTIVE", ...(scope ? { departmentId: { in: scope } } : {}) }, select: { departmentId: true, semester: true, batchId: true, divisionId: true, academicYear: true } } },
+      orderBy: { code: "asc" },
       take: 2000,
     }),
     unrestricted ? Promise.resolve([]) : listAssignments(actor, { facultyId: actor.userId }),
@@ -108,7 +109,7 @@ export async function listAssignments(actor: Actor, filter: { facultyId?: string
   const rows = await prisma.facultySubjectAssignment.findMany({
     where: {
       ...(filter.facultyId ? { facultyId: filter.facultyId } : {}),
-      ...(scope ? { subject: { departmentId: { in: scope } } } : {}),
+      ...(scope ? { batch: { departmentId: { in: scope } } } : {}),
     },
     include: { subject: { select: { code: true, name: true } }, batch: { select: { name: true } }, division: { select: { name: true } } },
     orderBy: [{ academicYear: "desc" }, { createdAt: "desc" }],
@@ -134,22 +135,24 @@ export async function listAssignments(actor: Actor, filter: { facultyId?: string
 /** Validates subject, batch, division and semester agree with each other and are usable. Returns the department. */
 export async function resolveSessionContext(
   db: Prisma.TransactionClient | typeof prisma,
-  input: { subjectId: string; batchId: string; divisionId: string; semester: number },
+  input: { subjectId: string; batchId: string; divisionId: string; semester?: number; academicYear?: string },
 ): Promise<{ departmentId: string }> {
   const [subject, batch, division] = await Promise.all([
-    db.subject.findUnique({ where: { id: input.subjectId }, select: { departmentId: true, semester: true, isActive: true, code: true } }),
+    db.subject.findUnique({ where: { id: input.subjectId }, select: { isActive: true, code: true } }),
     db.batch.findUnique({ where: { id: input.batchId }, select: { departmentId: true, isActive: true, name: true } }),
     db.division.findUnique({ where: { id: input.divisionId }, select: { batchId: true, isActive: true, name: true } }),
   ]);
   if (!subject) throw AppError.validation("Subject not found");
   if (!batch) throw AppError.validation("Batch not found");
   if (!division || division.batchId !== input.batchId) throw AppError.validation("The division does not belong to the selected batch");
-  if (subject.departmentId !== batch.departmentId) throw AppError.validation("The subject and the batch belong to different departments");
-  if (subject.semester !== input.semester) throw AppError.validation(`${subject.code} is a semester ${subject.semester} subject, not semester ${input.semester}`);
+  const offerings = await findApplicableOfferings(db, { ...input, departmentId: batch.departmentId });
+  if (!offerings.length) {
+    throw AppError.validation(`${subject.code} has no active offering for this department${input.semester ? ` in semester ${input.semester}` : ""}, batch and division. Add one under Subject Management > Offerings`);
+  }
   if (!subject.isActive) throw AppError.validation("This subject is inactive");
   if (!batch.isActive) throw AppError.validation("This batch is inactive and cannot receive new attendance");
   if (!division.isActive) throw AppError.validation("This division is inactive and cannot receive new attendance");
-  await assertSemesterConfigured(db, batch.departmentId, input.semester);
+  if (input.semester !== undefined) await assertSemesterConfigured(db, batch.departmentId, input.semester);
   return { departmentId: batch.departmentId };
 }
 
@@ -203,7 +206,7 @@ export async function listSessions(actor: Actor, query: SessionListQuery): Promi
   await authorizeAttendance(actor, "VIEW", "attendance:read", {});
   const scope = departmentScope(actor, "attendance:read");
   const where: Prisma.AttendanceSessionWhereInput = {
-    ...(scope ? { subject: { departmentId: { in: scope } } } : {}),
+    ...(scope ? { batch: { departmentId: { in: scope } } } : {}),
     ...(query.subjectId ? { subjectId: query.subjectId } : {}),
     ...(query.batchId ? { batchId: query.batchId } : {}),
     ...(query.divisionId ? { divisionId: query.divisionId } : {}),
@@ -250,8 +253,8 @@ async function loadRoster(session: SessionRow, db: Prisma.TransactionClient | ty
 
 export async function getSessionDetail(actor: Actor, id: string): Promise<SessionDetail> {
   const row = await loadSession(id);
-  await authorizeAttendance(actor, "VIEW", "attendance:read", { departmentId: row.subject.departmentId });
-  const scope = { subjectId: row.subjectId, departmentId: row.subject.departmentId, divisionId: row.divisionId, academicYear: row.academicYear };
+  await authorizeAttendance(actor, "VIEW", "attendance:read", { departmentId: row.batch.departmentId });
+  const scope = { subjectId: row.subjectId, departmentId: row.batch.departmentId, divisionId: row.divisionId, academicYear: row.academicYear };
   const can = async (action: "CREATE" | "EDIT") => {
     try {
       await authorizeSessionWrite(actor, action, scope);
@@ -313,7 +316,7 @@ function assertOpen(row: SessionRow) {
 /** Saves marks without submitting. The session stays open and is not counted as conducted. */
 export async function saveDraftMarks(actor: Actor, id: string, input: MarkInput): Promise<SessionView> {
   const row = await loadSession(id);
-  await authorizeSessionWrite(actor, "CREATE", { subjectId: row.subjectId, departmentId: row.subject.departmentId, divisionId: row.divisionId, academicYear: row.academicYear });
+  await authorizeSessionWrite(actor, "CREATE", { subjectId: row.subjectId, departmentId: row.batch.departmentId, divisionId: row.divisionId, academicYear: row.academicYear });
   assertOpen(row);
   await prisma.$transaction((tx) => writeMarks(tx, row, input.marks, actor.userId));
   return toSessionView(await loadSession(id));
@@ -322,7 +325,7 @@ export async function saveDraftMarks(actor: Actor, id: string, input: MarkInput)
 /** Submits the session: every student on the roster must have a status. From now on it counts as conducted. */
 export async function submitSession(actor: Actor, id: string, input: MarkInput): Promise<SessionView> {
   const row = await loadSession(id);
-  await authorizeSessionWrite(actor, "CREATE", { subjectId: row.subjectId, departmentId: row.subject.departmentId, divisionId: row.divisionId, academicYear: row.academicYear });
+  await authorizeSessionWrite(actor, "CREATE", { subjectId: row.subjectId, departmentId: row.batch.departmentId, divisionId: row.divisionId, academicYear: row.academicYear });
   assertOpen(row);
   await prisma.$transaction(async (tx) => {
     const roster = await writeMarks(tx, row, input.marks, actor.userId);
@@ -349,7 +352,7 @@ export async function submitSession(actor: Actor, id: string, input: MarkInput):
 /** Changes one record of a submitted session. The previous status stays in the correction history. */
 export async function correctRecord(actor: Actor, id: string, input: CorrectionInput): Promise<CorrectionView> {
   const row = await loadSession(id);
-  await authorizeSessionWrite(actor, "EDIT", { subjectId: row.subjectId, departmentId: row.subject.departmentId, divisionId: row.divisionId, academicYear: row.academicYear });
+  await authorizeSessionWrite(actor, "EDIT", { subjectId: row.subjectId, departmentId: row.batch.departmentId, divisionId: row.divisionId, academicYear: row.academicYear });
   if (row.status !== "SUBMITTED") throw AppError.conflict("Only submitted attendance can be corrected. Edit an open session directly.");
   return prisma.$transaction(async (tx) => {
     const roster = await loadRoster(row, tx);

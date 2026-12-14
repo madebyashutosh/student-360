@@ -67,8 +67,8 @@ export interface SubjectChoice {
   id: string;
   code: string;
   name: string;
-  departmentId: string;
-  semester: number;
+  /** Where the subject is offered; the offering, not the subject, defines department and semester. */
+  offerings: { departmentId: string; semester: number; batchId: string | null; divisionId: string | null; academicYear: string | null }[];
 }
 
 export interface AttendanceOptions {

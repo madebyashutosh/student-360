@@ -7,6 +7,7 @@ import {
   createBatch,
   createDepartment,
   createDivision,
+  createProgram,
   createSchool,
   createSemesters,
   departmentSchema,
@@ -15,8 +16,10 @@ import {
   listDepartments,
   listDivisions,
   listQuerySchema,
+  listPrograms,
   listSchools,
   listSemesters,
+  programSchema,
   schoolSchema,
   semesterSchema,
 } from "@/modules/institution";
@@ -30,6 +33,8 @@ export const GET = handle(async (request: Request, ctx: RouteContext<"/api/v1/ad
       return ok(await listSchools(actor, query));
     case "departments":
       return ok(await listDepartments(actor, query));
+    case "programs":
+      return ok(await listPrograms(actor, query));
     case "batches":
       return ok(await listBatches(actor, query));
     case "divisions":
@@ -48,6 +53,8 @@ export const POST = handle(async (request: Request, ctx: RouteContext<"/api/v1/a
       return ok(await createSchool(actor, parse(schoolSchema, body)), { status: 201 });
     case "departments":
       return ok(await createDepartment(actor, parse(departmentSchema, body)), { status: 201 });
+    case "programs":
+      return ok(await createProgram(actor, parse(programSchema, body)), { status: 201 });
     case "batches":
       return ok(await createBatch(actor, parse(batchSchema, body)), { status: 201 });
     case "divisions":

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { EntityReferences } from "@/components/shared/entity-references";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { UserAvatar } from "@/components/shared/user-avatar";
@@ -21,6 +22,7 @@ import {
   getStudentProfile,
   getStudentTimeline,
 } from "@/modules/students";
+import { getStudentReferences } from "@/modules/references";
 import { STATUS_BADGE, STATUS_LABELS } from "@/modules/users";
 
 export const metadata: Metadata = { title: "Student · Student 360" };
@@ -79,10 +81,12 @@ export default async function StudentProfilePage({
     { id: "personal", label: "Personal Information" },
     ...(student.contactsVisible ? [{ id: "contacts", label: "Guardian & Emergency" }] : []),
     ...moduleSections,
+    { id: "references", label: "References" },
     { id: "timeline", label: "Activity Timeline" },
   ];
   const tab = tabs.some((t) => t.id === requestedTab) ? (requestedTab as string) : "overview";
   const timeline = tab === "timeline" ? await getStudentTimeline(actor, id) : [];
+  const references = tab === "references" ? await getStudentReferences(actor, id) : null;
   const isSelf = actor.userId === id;
 
   return (
@@ -203,6 +207,8 @@ export default async function StudentProfilePage({
             </Panel>
           )),
       )}
+
+      {references && <EntityReferences groups={references.groups} />}
 
       {tab === "timeline" && (
         <Panel title="Activity timeline">

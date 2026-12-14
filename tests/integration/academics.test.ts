@@ -97,6 +97,8 @@ describe.skipIf(!configured)("academic records (database)", () => {
     await prisma.marksImport.deleteMany({ where: { examination: { department: { code: { startsWith: tag } } } } });
     await prisma.examination.deleteMany({ where: { department: { code: { startsWith: tag } } } });
     await prisma.subjectAllocation.deleteMany({ where: { subject: { department: { code: { startsWith: tag } } } } });
+    await prisma.subjectOffering.deleteMany({ where: { subject: { department: { code: { startsWith: tag } } } } });
+    await prisma.lecturePlanVersion.deleteMany({ where: { subject: { department: { code: { startsWith: tag } } } } });
     await prisma.subject.deleteMany({ where: { department: { code: { startsWith: tag } } } });
     await prisma.gradingScheme.deleteMany({ where: { code: { startsWith: tag } } });
     await prisma.studentAcademicMapping.deleteMany({ where: { studentId } });

@@ -1,6 +1,6 @@
 import type { GuideContent } from "../types";
 
-const WHO = "Administrators, by default. Creating needs Create access to Institutional Structure, renaming and activating or deactivating need Edit, and deleting needs Full management. An administrator can change this in Modules & Permissions.";
+const WHO = "Administrators, by default. Creating needs Create access to Institutional Structure, renaming and activating or deactivating need Edit, and deleting needs Full management. An administrator can change this in Access Control.";
 
 export const STRUCTURE_GUIDES: GuideContent[] = [
   {
@@ -14,15 +14,16 @@ export const STRUCTURE_GUIDES: GuideContent[] = [
     blocks: [
       { type: "h2", text: "What it does" },
       { type: "p", text: "Institutional Structure is where your institution is described to Student 360. Nothing is built in: every school, department, batch, division and semester that appears in a dropdown anywhere in the application is configured here first." },
-      { type: "route", route: "/admin/structure", label: "Administration → Structure" },
+      { type: "route", route: "/admin/structure", label: "Administration → Institutional Structure" },
       { type: "h2", text: "How the entities relate" },
       { type: "list", items: [
         "School contains departments.",
+        "Department contains programs (optional) and batches.",
         "Department contains batches and semesters.",
         "Batch contains divisions.",
         "A school, department, batch or division can exist only under an active parent. Semesters belong to a department, not to a batch.",
       ] },
-      { type: "p", text: "The page has one tab for each level: Schools, Departments, Batches, Divisions and Semesters. A summary strip on each tab shows how many entries are active, and you can search, filter by parent and filter by Status." },
+      { type: "p", text: "The page has six tabs: Overview, Hierarchy (schools, departments, programs, batches and divisions), Academic Periods (semesters and academic years), Relationships (a browsable tree), References (what any entity is connected to) and History. Programs are optional: a batch may belong to a program but does not have to." },
       { type: "h2", text: "Where the structure is used" },
       { type: "list", items: [
         "Student Management: department, batch, division and semester when adding, editing or importing students.",
@@ -61,7 +62,7 @@ export const STRUCTURE_GUIDES: GuideContent[] = [
       { type: "p", text: WHO },
       { type: "h2", text: "Create a school" },
       { type: "steps", items: [
-        "Open Administration → Structure and stay on the Schools tab.",
+        "Open Administration → Institutional Structure, Hierarchy tab, and stay on Schools.",
         "Select New school.",
         "Enter a Code (2–20 characters: letters, numbers, dot, hyphen or underscore; it is stored in capitals) and a Name (2–120 characters). Description is optional.",
         "Save.",
@@ -110,7 +111,7 @@ export const STRUCTURE_GUIDES: GuideContent[] = [
       { type: "p", text: "The department must exist and be active, along with its school." },
       { type: "h2", text: "Create a batch" },
       { type: "steps", items: [
-        "Open Administration → Structure and choose the Batches tab.",
+        "Open Administration → Institutional Structure and choose the Batches tab.",
         "Select New batch.",
         "Choose the Department and type the Batch name (1–40 characters).",
         "Enter the Admission year. Start year and Expected completion year are optional; the completion year cannot be before the start year. Years must be between 1950 and 2200.",
@@ -150,7 +151,7 @@ export const STRUCTURE_GUIDES: GuideContent[] = [
       { type: "p", text: "The batch must exist and be active." },
       { type: "h2", text: "Create a division" },
       { type: "steps", items: [
-        "Open Administration → Structure and choose the Divisions tab.",
+        "Open Administration → Institutional Structure and choose the Divisions tab.",
         "Select New division.",
         "Choose the Batch and type the Division name.",
         "Save. Use the Batch filter to see the divisions of one batch.",
@@ -191,7 +192,7 @@ export const STRUCTURE_GUIDES: GuideContent[] = [
       { type: "p", text: WHO },
       { type: "h2", text: "Create semesters" },
       { type: "steps", items: [
-        "Open Administration → Structure and choose the Semesters tab.",
+        "Open Administration → Institutional Structure and choose the Academic Periods tab.",
         "Select New semester and choose the Department.",
         "Enter the Semester number (1–99). Display name is optional.",
         "Save. To create several, select Add several semesters at once and enter How many to add; numbering continues from the highest existing number.",
@@ -299,7 +300,7 @@ export const STRUCTURE_GUIDES: GuideContent[] = [
       ] },
       { type: "h2", text: "Troubleshooting" },
       { type: "troubleshooting", items: [
-        { problem: "A department, batch or semester is missing from a form", fix: "It is inactive or not yet configured. An administrator can add or reactivate it under Administration → Structure." },
+        { problem: "A department, batch or semester is missing from a form", fix: "It is inactive or not yet configured. An administrator can add or reactivate it under Administration → Institutional Structure." },
         { problem: "Student X does not belong to the selected department and batch", fix: "Check the student's current placement on their profile, or choose the right examination." },
       ] },
     ],

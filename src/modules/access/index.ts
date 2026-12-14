@@ -7,13 +7,15 @@ export {
   getEffectiveAccess,
   getNavigation,
   getPermissionMatrix,
+  listAccessHistory,
   listModules,
+  listRoleAssignments,
   listRoles,
   resetRolePreset,
   setModuleState,
   setRolePermission,
 } from "./service";
-export type { EffectiveModuleAccess, ModuleView, PermissionMatrix, RoleAccessRow, RoleSummary } from "./service";
+export type { RoleAssignmentRow, EffectiveModuleAccess, ModuleView, PermissionMatrix, RoleAccessRow, RoleSummary } from "./service";
 export * from "./schemas";
 export * from "./shared";
 export { denyAccess, requireModulePage, requirePageActor, requireRoleDashboard } from "./guards";

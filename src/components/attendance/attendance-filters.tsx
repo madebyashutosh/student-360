@@ -31,7 +31,7 @@ export function AttendanceFilters({ options, withStatus = false }: { options: At
   const batches = structure.batches.filter((b) => !dept || b.departmentId === dept);
   const divisions = structure.divisions.filter((d) => (batch ? d.batchId === batch : batches.some((b) => b.id === d.batchId)));
   const semesterNumbers = [...new Set(structure.semesters.filter((s) => !dept || s.departmentId === dept).map((s) => s.number))].sort((a, b) => a - b);
-  const subjectChoices = subjects.filter((s) => (!dept || s.departmentId === dept) && (!semester || s.semester === Number(semester)));
+  const subjectChoices = subjects.filter((s) => s.offerings.some((o) => (!dept || o.departmentId === dept) && (!semester || o.semester === Number(semester))));
 
   const fields: { key: Key; label: string; plural: string; items: { value: string; label: string }[] }[] = [
     { key: "academicYear", label: "Academic year", plural: "academic years", items: academicYears.map((y) => ({ value: y, label: y })) },

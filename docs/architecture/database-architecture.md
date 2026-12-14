@@ -38,7 +38,8 @@ UUID PKs for internal entities; institutional student ID is a separate unique co
 
 ## Planned model (by domain)
 
-- **Institution:** Institution → School → Department → Batch → Division; AcademicYear, Semester, Subject.
+- **Institution:** School → Department → Program (optional) → Batch → Division; Semester per department. Academic years are derived strings, not a table.
+- **Subjects (implemented):** `Subject` (universal), `SubjectOffering` (subject × department/program/batch/division/semester/year, unique `scopeKey`), `SubjectPrerequisite`, `LecturePlanVersion` (+ `LecturePlanVersionTopic`; partial unique indexes allow one draft and one published per subject); `SubjectLecturePlan.versionId` optional FK. Migration `20261214070237_universal_subjects` is additive.
 - **Students:** Student (UUID, institutionalId, status), Guardian, Enrollment history (student, batch, division, semester, from/to).
 - **Academics:** SubjectAllocation, Examination, Mark, SemesterResult (SGPA), cumulative CGPA, Backlog.
 - **Attendance:** AttendanceSession, AttendanceRecord; percentage and eligibility computed.

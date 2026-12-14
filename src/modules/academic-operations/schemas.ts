@@ -104,6 +104,8 @@ export const planSchema = z.object({
   facultyId: z.string().min(1, "Select the faculty"),
   theoryRoomId: optionalUuid,
   practicalRoomId: optionalUuid,
+  /** Start from a published lecture plan version of the subject; its topics seed the sessions. */
+  versionId: optionalUuid,
   sessions: z.array(plannedSessionSchema).max(MAX_PLAN_SESSIONS).default([]),
 });
 export type PlanInputValues = z.infer<typeof planSchema>;

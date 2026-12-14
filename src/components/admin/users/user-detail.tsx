@@ -157,7 +157,7 @@ export function UserDetailView({
           <p className="text-sm text-muted-foreground">
             Modules reachable through the assigned roles. Module access never overrides record-level scope
             (own record, assigned students, department).{" "}
-            <Link href="/admin/modules" className="text-informational hover:underline">
+            <Link href="/admin/access" className="text-informational hover:underline">
               Manage permissions
             </Link>
           </p>

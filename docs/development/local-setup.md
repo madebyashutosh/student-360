@@ -104,7 +104,7 @@ npm run test:e2e                  # starts/reuses `npm run dev` on :3000
 
 ## Demo accounts and email links
 
-Set `SEED_ADMIN_*` for the administrator. For one demo user per role set `SEED_DEMO_USERS=true` and `SEED_DEMO_PASSWORD`, then `npm run db:seed` (`student|faculty|mentor|exam|events|placement|hod@example.edu`). The demo `exam` user is assigned to department `CSE` (Examination Staff only act within their department); existing databases need the user's department set manually. The seed also creates a default `10-POINT` grading scheme and, for demo users only, a demo batch `2024-28`, division `A` and semesters 1–8 for `CSE`. These are local conveniences; real institutions configure their structure at `/admin/structure`.
+Set `SEED_ADMIN_*` for the administrator. For one demo user per role set `SEED_DEMO_USERS=true` and `SEED_DEMO_PASSWORD`, then `npm run db:seed` (`student|faculty|mentor|exam|events|placement|hod@example.edu`). The demo `exam` user is assigned to department `CSE` (Examination Staff only act within their department); existing databases need the user's department set manually. The seed also creates a default `10-POINT` grading scheme and, for demo users only, a demo batch `2024-28`, division `A` and semesters 1–8 for `CSE`. These are local conveniences; real institutions configure their structure at `/admin/structure` (Institutional Structure).
 
 ## Email (Resend)
 

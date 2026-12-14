@@ -27,6 +27,11 @@ export function AppSidebar({ nav }: { nav: NavModule[] }) {
     items: nav.filter((n) => n.category === category && n.key !== "dashboard"),
   })).filter((g) => g.items.length > 0);
 
+  // Nested routes (e.g. the calendar under Lecture Planning) activate only their own entry: longest match wins.
+  const activeKey = nav
+    .filter((n) => pathname === n.route || pathname.startsWith(`${n.route}/`))
+    .sort((a, b) => b.route.length - a.route.length)[0]?.key;
+
   const sections = [
     ...(workspace.length ? [{ label: "Workspace", items: workspace }] : []),
     ...groups,
@@ -53,7 +58,7 @@ export function AppSidebar({ nav }: { nav: NavModule[] }) {
                     <SidebarMenuButton
                       asChild
                       tooltip={item.name}
-                      isActive={pathname === item.route || pathname.startsWith(`${item.route}/`)}
+                      isActive={item.key === activeKey}
                     >
                       <Link href={item.route}>
                         <ModuleIcon name={item.icon} />

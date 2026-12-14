@@ -10,12 +10,12 @@ import { filterSchema, listLectures, todayIso } from "@/modules/academic-operati
 import { addDays } from "@/modules/academic-operations/engine";
 import { getCaps } from "../caps";
 
-export const metadata: Metadata = { title: "My lectures · Academic Operations · Student 360" };
+export const metadata: Metadata = { title: "My lectures · Lecture Planning · Student 360" };
 
 export default async function MyLecturesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const actor = await requireModulePage("academic-operations", "VIEW");
   const caps = await getCaps(actor);
-  const header = <PageHeader title="My lectures" description="Lectures assigned to you. Record what was taught, mark lectures not conducted or report a problem." breadcrumbs={[{ label: "Academic Operations", href: "/academic-operations" }, { label: "My lectures" }]} actions={<HelpHint to="aoMyLectures" />} />;
+  const header = <PageHeader title="My lectures" description="Lectures assigned to you. Record what was taught, mark lectures not conducted or report a problem." breadcrumbs={[{ label: "Lecture Planning", href: "/academic-operations" }, { label: "My lectures" }]} actions={<HelpHint to="aoMyLectures" />} />;
 
   if (!caps.staff || !caps.complete) {
     return (

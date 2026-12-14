@@ -552,3 +552,16 @@ export async function performBulkAction(actor: Actor, input: BulkActionInput): P
   }
   return result;
 }
+
+const USER_HISTORY_ACTIONS = ["USER_CREATED", "USER_UPDATED", "USER_STATUS_CHANGED", "USER_ROLES_CHANGED", "USER_INVITATION_SENT", "USER_PASSWORD_RESET_REQUESTED", "USER_SESSIONS_REVOKED", "USER_PHOTO_UPLOADED", "USER_PHOTO_REPLACED", "USER_PHOTO_REMOVED"];
+
+/** Account changes (not sign-ins), for everyone or one user. */
+export async function listUserHistory(actor: Actor, userId?: string, limit = 100) {
+  await authorizeModule(actor, MODULE, "VIEW");
+  return prisma.auditLog.findMany({
+    where: { action: { in: USER_HISTORY_ACTIONS }, ...(userId ? { targetId: userId } : {}) },
+    select: { id: true, action: true, actorId: true, actorLabel: true, targetType: true, targetId: true, targetLabel: true, summary: true, changes: true, createdAt: true },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: limit,
+  });
+}

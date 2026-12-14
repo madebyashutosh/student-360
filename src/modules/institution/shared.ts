@@ -1,7 +1,7 @@
 export type BatchStatus = "ACTIVE" | "COMPLETED";
 export const BATCH_STATUS_LABELS: Record<BatchStatus, string> = { ACTIVE: "Active", COMPLETED: "Completed" };
 
-export const STRUCTURE_KINDS = ["schools", "departments", "batches", "divisions", "semesters"] as const;
+export const STRUCTURE_KINDS = ["schools", "departments", "programs", "batches", "divisions", "semesters"] as const;
 export type StructureKind = (typeof STRUCTURE_KINDS)[number];
 
 export interface SchoolRow {
@@ -26,10 +26,24 @@ export interface DepartmentRow {
   students: number;
 }
 
+export interface ProgramRow {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  isActive: boolean;
+  departmentId: string;
+  departmentName: string;
+  batches: number;
+  offerings: number;
+}
+
 export interface BatchRow {
   id: string;
   departmentId: string;
   departmentName: string;
+  programId: string | null;
+  programName: string | null;
   name: string;
   admissionYear: number;
   startYear: number | null;
@@ -72,12 +86,13 @@ export interface Page<T> {
 export interface StructureTree {
   schools: { id: string; code: string; name: string; isActive: boolean }[];
   departments: { id: string; code: string; name: string; schoolId: string | null; isActive: boolean }[];
-  batches: { id: string; departmentId: string; name: string; admissionYear: number; status: BatchStatus; isActive: boolean }[];
+  programs: { id: string; departmentId: string; code: string; name: string; isActive: boolean }[];
+  batches: { id: string; departmentId: string; programId: string | null; name: string; admissionYear: number; status: BatchStatus; isActive: boolean }[];
   divisions: { id: string; batchId: string; name: string; isActive: boolean }[];
   semesters: { id: string; departmentId: string; number: number; name: string; isActive: boolean }[];
 }
 
-export const emptyTree = (): StructureTree => ({ schools: [], departments: [], batches: [], divisions: [], semesters: [] });
+export const emptyTree = (): StructureTree => ({ schools: [], departments: [], programs: [], batches: [], divisions: [], semesters: [] });
 
 export interface FilterSelection {
   school?: string | null;

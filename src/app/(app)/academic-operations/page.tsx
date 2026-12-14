@@ -30,9 +30,9 @@ export default async function AcademicOperationsOverview({ searchParams }: { sea
   return (
     <>
       <PageHeader
-        title="Academic Operations"
+        title="Lecture Planning"
         description="Lecture requirements, schedule changes and pace across the subjects in your scope."
-        breadcrumbs={[{ label: "Academic Operations" }]}
+        breadcrumbs={[{ label: "Lecture Planning" }]}
         actions={<HelpHint to="aoOverview" />}
       />
       <OpsFilters options={options} keys={["academicYear", "dept", "batch", "division", "semester", "subject", "faculty"]} />

@@ -2,7 +2,7 @@ import { prisma } from "@/lib/db/prisma";
 import { AppError } from "@/lib/errors/app-error";
 import type { Actor } from "@/lib/permissions/types";
 import { recordAudit } from "@/modules/audit/record";
-import { EXTRA_ROUTES, MODULE_BY_KEY, MODULE_DEFINITIONS, presetFor } from "./registry";
+import { EXTRA_NAV, MODULE_BY_KEY, moduleKeyForPath, presetFor } from "./registry";
 import type { SetRolePermissionInput, UpdateModuleInput } from "./schemas";
 import { syncModuleRegistry } from "./sync";
 import {
@@ -12,7 +12,6 @@ import {
   ROLE_META,
   homeForRoles,
   levelOf,
-  matchesRoute,
   normalizeActions,
   roleForDashboardPath,
   type ModuleAction,
@@ -116,12 +115,13 @@ export async function getNavigation(actor: Actor): Promise<NavModule[]> {
       icon: m.icon,
       route: m.key === "dashboard" ? homeForRoles(actor.roles) : m.route,
       category: m.category,
+      sortOrder: m.sortOrder,
     });
-    for (const extra of EXTRA_ROUTES.filter((e) => e.moduleKey === m.key)) {
-      nav.push({ key: extra.key, name: extra.name, icon: extra.icon, route: extra.route, category: m.category });
+    for (const extra of EXTRA_NAV.filter((e) => e.moduleKey === m.key)) {
+      nav.push({ key: extra.key, name: extra.name, icon: extra.icon, route: extra.route, category: m.category, sortOrder: extra.sortOrder });
     }
   }
-  return nav;
+  return nav.sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
 /** Whether the actor may open `pathname`. Used to validate post-login callback URLs. */
@@ -132,14 +132,8 @@ export async function canAccessPath(actor: Actor, pathname: string): Promise<boo
   const dashboardRole = roleForDashboardPath(pathname);
   if (dashboardRole) return actor.roles.includes(dashboardRole) && !!access.get("dashboard")?.has("VIEW");
 
-  const routes = [
-    ...MODULE_DEFINITIONS.map((m) => ({ key: m.key, route: m.route })),
-    ...EXTRA_ROUTES.map((e) => ({ key: e.moduleKey, route: e.route })),
-  ]
-    .filter((r) => matchesRoute(r.route, pathname))
-    .sort((a, b) => b.route.length - a.route.length);
-  const match = routes[0];
-  return !!match && !!access.get(match.key)?.has("VIEW");
+  const key = moduleKeyForPath(pathname);
+  return !!key && !!access.get(key)?.has("VIEW");
 }
 
 function toView(
@@ -406,4 +400,44 @@ export async function getEffectiveAccess(actor: Actor): Promise<EffectiveModuleA
         CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category) ||
         (MODULE_BY_KEY.get(a.key)?.sortOrder ?? 0) - (MODULE_BY_KEY.get(b.key)?.sortOrder ?? 0),
     );
+}
+
+/* ---------------------- role assignments & history ---------------------- */
+
+export interface RoleAssignmentRow {
+  userId: string;
+  name: string;
+  email: string;
+  role: Role;
+  status: string;
+  assignedAt: string;
+}
+
+/** Who holds which role. A user holding several roles appears once per role. */
+export async function listRoleAssignments(actor: Actor, filter: { role?: Role; q?: string }, limit = 500): Promise<RoleAssignmentRow[]> {
+  await authorizeModule(actor, "module-management", "VIEW");
+  const q = filter.q?.trim();
+  const rows = await prisma.userRole.findMany({
+    where: {
+      ...(filter.role ? { role: filter.role } : {}),
+      ...(q ? { user: { OR: [{ name: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }] } } : {}),
+    },
+    select: { userId: true, role: true, createdAt: true, user: { select: { name: true, email: true, profile: { select: { status: true } } } } },
+    orderBy: [{ role: "asc" }, { user: { name: "asc" } }],
+    take: limit,
+  });
+  return rows.map((r) => ({ userId: r.userId, name: r.user.name, email: r.user.email, role: r.role, status: r.user.profile?.status ?? "ACTIVE", assignedAt: r.createdAt.toISOString() }));
+}
+
+const ACCESS_HISTORY_ACTIONS = ["MODULE_ENABLED", "MODULE_DISABLED", "MODULE_UPDATED", "PERMISSION_CHANGED", "ROLE_PRESET_RESET", "USER_ROLES_CHANGED"];
+
+/** Changes to modules, permissions and role assignments. */
+export async function listAccessHistory(actor: Actor, limit = 100) {
+  await authorizeModule(actor, "module-management", "VIEW");
+  return prisma.auditLog.findMany({
+    where: { action: { in: ACCESS_HISTORY_ACTIONS } },
+    select: { id: true, action: true, actorId: true, actorLabel: true, targetType: true, targetId: true, targetLabel: true, summary: true, changes: true, createdAt: true },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: limit,
+  });
 }

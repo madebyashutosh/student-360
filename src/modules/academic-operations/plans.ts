@@ -1,3 +1,4 @@
+import { getPublishedTopics } from "@/modules/subjects";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { AppError } from "@/lib/errors/app-error";
@@ -180,8 +181,15 @@ export async function createPlan(actor: Actor, input: PlanInputValues): Promise<
       select: { id: true },
     });
     if (duplicate) throw AppError.conflict("A lecture plan already exists for this subject, division and academic year");
+    let sessions = input.sessions;
+    if (input.versionId) {
+      if (sessions.length) throw AppError.validation("Choose either a lecture plan version or a custom list of sessions");
+      const topics = await getPublishedTopics(tx, input.versionId, input.subjectId);
+      sessions = topics.map((t) => ({ type: t.type, topic: t.topic, durationMinutes: t.durationMinutes ?? undefined }));
+    }
     const plan = await tx.subjectLecturePlan.create({
       data: {
+        versionId: input.versionId ?? null,
         subjectId: input.subjectId,
         batchId: input.batchId,
         divisionId: input.divisionId,
@@ -193,14 +201,14 @@ export async function createPlan(actor: Actor, input: PlanInputValues): Promise<
         createdById: actor.userId,
       },
     });
-    if (input.sessions.length) await tx.plannedLectureSession.createMany({ data: sessionRows(plan.id, input.sessions, 1) });
+    if (sessions.length) await tx.plannedLectureSession.createMany({ data: sessionRows(plan.id, sessions, 1) });
     await recordAudit(tx, {
       actor: auditActor(actor),
       action: "SCHEDULE_PLAN_SAVED",
       targetType: "SCHEDULE",
       targetId: plan.id,
-      summary: `Created a lecture plan with ${input.sessions.length} planned session(s)`,
-      changes: { subjectId: input.subjectId, divisionId: input.divisionId, academicYear: input.academicYear, sessions: input.sessions.length },
+      summary: `Created a lecture plan with ${sessions.length} planned session(s)`,
+      changes: { subjectId: input.subjectId, divisionId: input.divisionId, academicYear: input.academicYear, sessions: sessions.length, versionId: input.versionId ?? null },
     });
     return plan.id;
   });

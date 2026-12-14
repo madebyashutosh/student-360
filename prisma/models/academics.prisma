@@ -66,12 +66,18 @@ model GradeBand {
   @@map("grade_band")
 }
 
+/// The institution-wide identity of a subject. Where and when it is taught is described by SubjectOffering rows,
+/// so one subject is never duplicated per department, batch or semester. `departmentId` is the owning
+/// ("home") department that governs the subject and `semester` its typical semester; both are kept because
+/// results, attendance and examinations read them, while offerings carry the real applicability.
 model Subject {
   id                   String                     @id @default(uuid()) @db.Uuid
   departmentId         String                     @db.Uuid
   department           Department                 @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   code                 String
   name                 String
+  description          String?
+  category             SubjectCategory            @default(THEORY)
   credits              Decimal                    @db.Decimal(4, 1)
   semester             Int
   isActive             Boolean                    @default(true)
@@ -86,6 +92,10 @@ model Subject {
   facultyAssignments   FacultySubjectAssignment[]
   lecturePlans         SubjectLecturePlan[]
   lectureSessions      LectureSession[]
+  offerings            SubjectOffering[]
+  prerequisites        SubjectPrerequisite[]      @relation("SubjectPrerequisites")
+  requiredBy           SubjectPrerequisite[]      @relation("RequiredBySubjects")
+  planVersions         LecturePlanVersion[]
 
   @@unique([departmentId, code])
   @@index([departmentId, semester])

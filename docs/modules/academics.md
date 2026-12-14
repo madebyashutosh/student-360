@@ -22,3 +22,7 @@
 
 **Limitations:** `.xls` is not supported (no parser dependency); save as `.xlsx` or CSV. Charts are plain SVG.
 **Depends on:** students (students depends on academics for mapping sync, so academics never imports students), audit, access.
+
+## Subjects moved to Subject Management
+
+Subject identity (code, name, category, credits, offerings, lecture plans) is now owned by `src/modules/subjects` (`docs/modules/subjects.md`). The Academic Records "Grading & allocations" page keeps allocations, grading and examinations; subject create/edit there is disabled in favour of `/subjects`. The legacy `POST /api/v1/academics/subjects` still works and also creates the default offering. Marks, results, SGPA/CGPA, backlogs and allocations are unchanged. Allocation and examination flows still read `Subject.departmentId` and `semester`.

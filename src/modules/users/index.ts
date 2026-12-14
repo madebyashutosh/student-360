@@ -6,6 +6,7 @@ export {
   exportUsers,
   getUserDetail,
   listDepartments,
+  listUserHistory,
   listUsers,
   performBulkAction,
   performUserAction,

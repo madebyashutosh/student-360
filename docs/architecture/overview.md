@@ -27,4 +27,8 @@ Central principle: every student has **one institutional identity**. Modules own
 - `lib/errors` — `AppError`, `handle()`, `ok()`, `parse()`.
 - `lib/validation` — shared Zod pieces (pagination, uuid).
 
-Decisions: [ADR-0001](../decisions/ADR-0001-modular-monolith.md). See also [application architecture](application-architecture.md).
+## Product structure
+
+Academic subjects are universal (`src/modules/subjects`), applied to academic contexts through offerings, with versioned lecture plans. Navigation and the platform-wide References standard are described in [information architecture](information-architecture.md) and [references standard](references-standard.md). Cross-module relationship views live in `src/modules/references`, which reads other domains and authorizes through them.
+
+Decisions: [ADR-0002](../decisions/ADR-0002-universal-subjects-and-ia.md), [ADR-0001](../decisions/ADR-0001-modular-monolith.md). See also [application architecture](application-architecture.md).

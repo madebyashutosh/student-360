@@ -25,6 +25,7 @@ import {
   type DepartmentRow,
   type DivisionRow,
   type Page,
+  type ProgramRow,
   type SchoolRow,
   type SemesterRow,
   type StructureKind,
@@ -33,35 +34,40 @@ import {
 
 interface Props {
   tree: StructureTree;
+  /** Which entity kinds this view manages; the Hierarchy and Academic Periods tabs each show a subset. */
+  kinds?: StructureKind[];
+  initialKind?: StructureKind;
   can: { create: boolean; edit: boolean; manage: boolean };
 }
 
-type Row = SchoolRow | DepartmentRow | BatchRow | DivisionRow | SemesterRow;
+type Row = SchoolRow | DepartmentRow | ProgramRow | BatchRow | DivisionRow | SemesterRow;
 
 const KIND_META: Record<StructureKind, { label: string; singular: string; empty: string }> = {
   schools: { label: "Schools", singular: "school", empty: "Create the first school to start building the institutional structure." },
   departments: { label: "Departments", singular: "department", empty: "Departments belong to a school. Create a school first, then add departments." },
+  programs: { label: "Programs", singular: "program", empty: "Programs belong to a department. Add departments first." },
   batches: { label: "Batches", singular: "batch", empty: "Batches belong to a department. Add departments first." },
   divisions: { label: "Divisions", singular: "division", empty: "Divisions belong to a batch. Add batches first." },
   semesters: { label: "Semesters", singular: "semester", empty: "Define the semester structure each department follows." },
 };
-const TAB_HELP = { schools: "structureSchools", departments: "structureSchools", batches: "structureBatches", divisions: "structureDivisions", semesters: "structureSemesters" } as const;
-const KINDS = Object.keys(KIND_META) as StructureKind[];
+const TAB_HELP = { schools: "structureSchools", departments: "structureSchools", programs: "structureBatches", batches: "structureBatches", divisions: "structureDivisions", semesters: "structureSemesters" } as const;
+const ALL_KINDS = Object.keys(KIND_META) as StructureKind[];
 
 const ALL = "__all__";
 const errorOf = (err: unknown, fallback: string) => (err instanceof ApiClientError ? err.message : fallback);
 const rowName = (row: Row) => (row as { name: string }).name;
 const capital = (s: string) => `${s[0].toUpperCase()}${s.slice(1)}`;
 
-export function StructureManager({ tree, can }: Props) {
-  const [kind, setKind] = useState<StructureKind>("schools");
+export function StructureManager({ tree, can, kinds = ALL_KINDS, initialKind }: Props) {
+  const KINDS = kinds;
+  const [kind, setKind] = useState<StructureKind>(initialKind && kinds.includes(initialKind) ? initialKind : kinds[0]);
   const count = (k: StructureKind) => {
     const list: { isActive: boolean }[] = tree[k];
     return [list.filter((x) => x.isActive).length, list.length] as const;
   };
   return (
     <div className="space-y-4">
-      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-5">
+      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-3 lg:grid-cols-6">
         {KINDS.map((k) => {
           const [active, total] = count(k);
           return (
@@ -88,7 +94,7 @@ function EntityPanel({ kind, tree, can }: { kind: StructureKind; tree: Structure
   const meta = KIND_META[kind];
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
-  const [parent, setParent] = useState({ schoolId: "", departmentId: "", batchId: "" });
+  const [parent, setParent] = useState({ schoolId: "", departmentId: "", batchId: "", programId: "" });
   const [status, setStatus] = useState("");
   const [pageNo, setPageNo] = useState(1);
   const [data, setData] = useState<Page<Row> | null>(null);
@@ -108,7 +114,8 @@ function EntityPanel({ kind, tree, can }: { kind: StructureKind; tree: Structure
     if (debouncedQ) params.set("q", debouncedQ);
     if (status) params.set("status", status);
     if (parent.schoolId && kind === "departments") params.set("schoolId", parent.schoolId);
-    if (parent.departmentId && (kind === "batches" || kind === "divisions" || kind === "semesters")) params.set("departmentId", parent.departmentId);
+    if (parent.departmentId && (kind === "programs" || kind === "batches" || kind === "divisions" || kind === "semesters")) params.set("departmentId", parent.departmentId);
+    if (parent.programId && kind === "batches") params.set("programId", parent.programId);
     if (parent.batchId && kind === "divisions") params.set("batchId", parent.batchId);
     let stale = false;
     apiRequest<Page<Row>>(`/api/v1/admin/structure/${kind}?${params}`, "GET")
@@ -141,7 +148,7 @@ function EntityPanel({ kind, tree, can }: { kind: StructureKind; tree: Structure
     }
   };
 
-  const filtered = !!(debouncedQ || status || parent.schoolId || parent.departmentId || parent.batchId);
+  const filtered = !!(debouncedQ || status || parent.schoolId || parent.departmentId || parent.batchId || parent.programId);
   const setP = (patch: Partial<typeof parent>) => { setParent((p) => ({ ...p, ...patch })); setPageNo(1); };
   const batchChoices = tree.batches.filter((b) => !parent.departmentId || b.departmentId === parent.departmentId);
   const target = confirm ? `"${rowName(confirm.row)}"` : "";
@@ -153,8 +160,11 @@ function EntityPanel({ kind, tree, can }: { kind: StructureKind; tree: Structure
         {kind === "departments" && (
           <FilterSelect label="School" all="All schools" value={parent.schoolId} onChange={(v) => setP({ schoolId: v })} options={tree.schools.map((s) => ({ value: s.id, label: s.name }))} />
         )}
-        {(kind === "batches" || kind === "divisions" || kind === "semesters") && (
+        {(kind === "programs" || kind === "batches" || kind === "divisions" || kind === "semesters") && (
           <FilterSelect label="Department" all="All departments" value={parent.departmentId} onChange={(v) => setP({ departmentId: v, batchId: "" })} options={tree.departments.map((d) => ({ value: d.id, label: d.name }))} />
+        )}
+        {kind === "batches" && (
+          <FilterSelect label="Program" all="All programs" value={parent.programId} onChange={(v) => setP({ programId: v })} options={tree.programs.map((p) => ({ value: p.id, label: p.name }))} />
         )}
         {kind === "divisions" && (
           <FilterSelect label="Batch" all="All batches" value={parent.batchId} onChange={(v) => setP({ batchId: v })} options={batchChoices.map((b) => ({ value: b.id, label: b.name }))} />
@@ -252,7 +262,8 @@ function header(kind: StructureKind) {
   switch (kind) {
     case "schools": return head("Code", "Name", "Departments");
     case "departments": return head("Code", "Name", "School", "Batches", "Students");
-    case "batches": return head("Batch", "Department", "Admission", "Duration", "Divisions", "Students");
+    case "programs": return head("Code", "Name", "Department", "Batches", "Offerings");
+    case "batches": return head("Batch", "Program", "Department", "Admission", "Duration", "Divisions", "Students");
     case "divisions": return head("Division", "Batch", "Department", "Students");
     case "semesters": return head("Number", "Display name", "Department");
   }
@@ -266,7 +277,8 @@ function cells(kind: StructureKind, row: Row) {
   switch (kind) {
     case "schools": { const r = row as SchoolRow; return <>{mono(r.code)}{txt(r.name)}{num(r.departments)}</>; }
     case "departments": { const r = row as DepartmentRow; return <>{mono(r.code)}{txt(r.name)}{txt(r.schoolName)}{num(r.batches)}{num(r.students)}</>; }
-    case "batches": { const r = row as BatchRow; return <>{txt(r.name)}{txt(r.departmentName)}{num(r.admissionYear)}{txt(r.startYear && r.expectedEndYear ? `${r.startYear}–${r.expectedEndYear}` : null)}{num(r.divisions)}{num(r.students)}</>; }
+    case "programs": { const r = row as ProgramRow; return <>{mono(r.code)}{txt(r.name)}{txt(r.departmentName)}{num(r.batches)}{num(r.offerings)}</>; }
+    case "batches": { const r = row as BatchRow; return <>{txt(r.name)}{txt(r.programName)}{txt(r.departmentName)}{num(r.admissionYear)}{txt(r.startYear && r.expectedEndYear ? `${r.startYear}–${r.expectedEndYear}` : null)}{num(r.divisions)}{num(r.students)}</>; }
     case "divisions": { const r = row as DivisionRow; return <>{txt(r.name)}{txt(r.batchName)}{txt(r.departmentName)}{num(r.students)}</>; }
     case "semesters": { const r = row as SemesterRow; return <>{num(r.number)}{txt(r.name)}{txt(r.departmentName)}</>; }
   }
@@ -279,7 +291,7 @@ function statusBadge(kind: StructureKind, row: Row) {
 }
 
 type Fields = Record<string, string>;
-const blank = (): Fields => ({ code: "", name: "", description: "", schoolId: "", departmentId: "", batchId: "", admissionYear: "", startYear: "", expectedEndYear: "", status: "ACTIVE", number: "", count: "" });
+const blank = (): Fields => ({ code: "", name: "", description: "", schoolId: "", departmentId: "", batchId: "", programId: "", admissionYear: "", startYear: "", expectedEndYear: "", status: "ACTIVE", number: "", count: "" });
 
 function initialFields(kind: StructureKind, row: Row | null): Fields {
   const base = blank();
@@ -287,7 +299,8 @@ function initialFields(kind: StructureKind, row: Row | null): Fields {
   switch (kind) {
     case "schools": { const r = row as SchoolRow; return { ...base, code: r.code, name: r.name, description: r.description ?? "" }; }
     case "departments": { const r = row as DepartmentRow; return { ...base, code: r.code, name: r.name, description: r.description ?? "", schoolId: r.schoolId ?? "" }; }
-    case "batches": { const r = row as BatchRow; return { ...base, name: r.name, departmentId: r.departmentId, admissionYear: String(r.admissionYear), startYear: r.startYear ? String(r.startYear) : "", expectedEndYear: r.expectedEndYear ? String(r.expectedEndYear) : "", status: r.status }; }
+    case "programs": { const r = row as ProgramRow; return { ...base, code: r.code, name: r.name, description: r.description ?? "", departmentId: r.departmentId }; }
+    case "batches": { const r = row as BatchRow; return { ...base, name: r.name, departmentId: r.departmentId, programId: r.programId ?? "", admissionYear: String(r.admissionYear), startYear: r.startYear ? String(r.startYear) : "", expectedEndYear: r.expectedEndYear ? String(r.expectedEndYear) : "", status: r.status }; }
     case "divisions": { const r = row as DivisionRow; return { ...base, name: r.name, batchId: r.batchId, departmentId: r.departmentId }; }
     case "semesters": { const r = row as SemesterRow; return { ...base, name: r.name, departmentId: r.departmentId, number: String(r.number) }; }
   }
@@ -335,6 +348,7 @@ function EntityDialog({ kind, tree, state, onClose, onSaved }: { kind: Structure
 
   const schoolOpts = tree.schools.filter((s) => s.isActive || s.id === f.schoolId).map((s) => ({ value: s.id, label: s.name }));
   const deptOpts = tree.departments.filter((d) => d.isActive || d.id === f.departmentId).map((d) => ({ value: d.id, label: d.name }));
+  const programOpts = tree.programs.filter((p) => (p.isActive || p.id === f.programId) && (!f.departmentId || p.departmentId === f.departmentId)).map((p) => ({ value: p.id, label: p.name }));
   const batchOpts = tree.batches
     .filter((b) => b.isActive || b.id === f.batchId)
     .map((b) => ({ value: b.id, label: `${b.name} · ${tree.departments.find((d) => d.id === b.departmentId)?.name ?? ""}` }));
@@ -344,7 +358,8 @@ function EntityDialog({ kind, tree, state, onClose, onSaved }: { kind: Structure
     switch (kind) {
       case "schools": return { code: f.code, name: f.name, description: f.description };
       case "departments": return { schoolId: f.schoolId, code: f.code, name: f.name, description: f.description };
-      case "batches": return { departmentId: f.departmentId, name: f.name, admissionYear: f.admissionYear, startYear: optional(f.startYear), expectedEndYear: optional(f.expectedEndYear), status: f.status };
+      case "programs": return row ? { code: f.code, name: f.name, description: f.description } : { departmentId: f.departmentId, code: f.code, name: f.name, description: f.description };
+      case "batches": return { departmentId: f.departmentId, programId: f.programId, name: f.name, admissionYear: f.admissionYear, startYear: optional(f.startYear), expectedEndYear: optional(f.expectedEndYear), status: f.status };
       case "divisions": return row ? { name: f.name } : { batchId: f.batchId, name: f.name };
       case "semesters":
         if (row) return { name: f.name };
@@ -377,9 +392,13 @@ function EntityDialog({ kind, tree, state, onClose, onSaved }: { kind: Structure
         <div className="grid gap-3 sm:grid-cols-2">
           {kind === "schools" && <>{text("code", "Code")}{text("name", "Name")}{area}</>}
           {kind === "departments" && <>{pick("schoolId", "School", schoolOpts)}{text("code", "Code")}<div className="sm:col-span-2">{text("name", "Name")}</div>{area}</>}
+          {kind === "programs" && <>
+            <div className="sm:col-span-2">{pick("departmentId", "Department", deptOpts, !!row)}</div>
+            {text("code", "Code")}{text("name", "Name")}{area}
+          </>}
           {kind === "batches" && <>
             <div className="sm:col-span-2">{pick("departmentId", "Department", deptOpts, !!row)}</div>
-            {text("name", "Batch name")}{text("admissionYear", "Admission year", { inputMode: "numeric" })}
+            {pick("programId", "Program (optional)", [{ value: "", label: "No program" }, ...programOpts])}{text("name", "Batch name")}{text("admissionYear", "Admission year", { inputMode: "numeric" })}
             {text("startYear", "Start year (optional)", { inputMode: "numeric" })}{text("expectedEndYear", "Expected completion year (optional)", { inputMode: "numeric" })}
             {pick("status", "Status", [{ value: "ACTIVE", label: BATCH_STATUS_LABELS.ACTIVE }, { value: "COMPLETED", label: BATCH_STATUS_LABELS.COMPLETED }])}
           </>}

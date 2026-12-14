@@ -164,6 +164,7 @@ export interface NavModule {
   icon: string;
   route: string;
   category: ModuleCategory;
+  sortOrder: number;
 }
 
 /** Whether `pathname` falls under the module route (exact or nested). */

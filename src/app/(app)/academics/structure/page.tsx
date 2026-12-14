@@ -5,7 +5,7 @@ import { StructureManager } from "@/components/academics/structure-manager";
 import { canAccessModule, requireModulePage } from "@/modules/access";
 import { getAcademicFilterOptions, listGradingSchemes, listSubjects } from "@/modules/academics";
 
-export const metadata: Metadata = { title: "Subjects & grading · Student 360" };
+export const metadata: Metadata = { title: "Grading & allocations · Student 360" };
 
 export default async function StructurePage() {
   const actor = await requireModulePage("academics", "VIEW");
@@ -19,16 +19,17 @@ export default async function StructurePage() {
   return (
     <>
       <PageHeader
-        title="Subjects & grading"
-        description="Subjects per department and semester, subject allocation, and the grading rules used for SGPA and CGPA."
-        breadcrumbs={[{ label: "Academic Records", href: "/academics" }, { label: "Subjects & grading" }]}
+        title="Grading & allocations"
+        description="Allocate subjects to students and configure the grading rules used for SGPA and CGPA. Subjects themselves are managed in Subject Management."
+        breadcrumbs={[{ label: "Academic Records", href: "/academics" }, { label: "Grading & allocations" }]}
         actions={<HelpHint to="academicsSubjects" />}
       />
       <StructureManager
         subjects={subjects}
         schemes={schemes}
         structure={options.structure}
-        can={{ subjects: create, allocate: create, configure: manage }}
+        // Subject create/edit lives in Subject Management; this page only allocates them.
+        can={{ subjects: false, allocate: create, configure: manage }}
       />
     </>
   );

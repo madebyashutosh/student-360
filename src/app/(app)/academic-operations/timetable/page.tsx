@@ -13,7 +13,7 @@ import { filterSchema, getDraft, getFilterOptions, listLectures, todayIso } from
 import { addDays, weekStart } from "@/modules/academic-operations/engine";
 import { getCaps } from "../caps";
 
-export const metadata: Metadata = { title: "Timetable · Academic Operations · Student 360" };
+export const metadata: Metadata = { title: "Timetable · Lecture Planning · Student 360" };
 
 const isView = (v: string | undefined): v is TimetableView => v === "semester" || v === "week" || v === "day";
 
@@ -48,7 +48,7 @@ export default async function TimetablePage({ searchParams }: { searchParams: Pr
       <PageHeader
         title="Timetable"
         description={caps.staff ? "Published lectures by semester, week or day. Filter by division, subject or faculty." : "Your division’s upcoming Theory and Practical lectures."}
-        breadcrumbs={[{ label: "Academic Operations", href: "/academic-operations" }, { label: "Timetable" }]}
+        breadcrumbs={[{ label: "Lecture Planning", href: "/academic-operations" }, { label: "Timetable" }]}
         actions={<HelpHint to="aoTimetable" />}
       />
       <div className="flex flex-wrap items-center justify-between gap-2">

@@ -11,7 +11,7 @@ src/modules/<domain>/
   index.ts        public API — the only import surface for other modules
 ```
 
-Create files only when needed. Planned domains: auth, users, institution, students, academics, attendance, mentoring, events, achievements, placements, recognition, conduct, verification, audit, documents, reports (see [modules](../modules/students.md)).
+Create files only when needed. Implemented since the restructuring: subjects, references. Planned domains: auth, users, institution, students, academics, attendance, mentoring, events, achievements, placements, recognition, conduct, verification, audit, documents, reports (see [modules](../modules/students.md)).
 
 ## Rules
 

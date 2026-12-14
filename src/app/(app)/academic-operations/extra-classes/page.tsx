@@ -10,7 +10,7 @@ import { requireModulePage } from "@/modules/access";
 import { filterSchema, getCalendar, getFilterOptions, listLectures, listPlans } from "@/modules/academic-operations";
 import { getCaps } from "../caps";
 
-export const metadata: Metadata = { title: "Extra classes · Academic Operations · Student 360" };
+export const metadata: Metadata = { title: "Extra classes · Lecture Planning · Student 360" };
 
 export default async function ExtraClassesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const actor = await requireModulePage("academic-operations", "EDIT");
@@ -18,7 +18,7 @@ export default async function ExtraClassesPage({ searchParams }: { searchParams:
   const filter = filterSchema.parse(await searchParams);
   const options = await getFilterOptions(actor);
   const calendar = options.calendars.find((c) => c.id === filter.calendarId) ?? options.calendars[0];
-  const header = <PageHeader title="Extra classes" description="Classes held outside the plan. Count one towards a planned session when it replaces a missed topic." breadcrumbs={[{ label: "Academic Operations", href: "/academic-operations" }, { label: "Extra classes" }]} actions={<HelpHint to="aoExtra" />} />;
+  const header = <PageHeader title="Extra classes" description="Classes held outside the plan. Count one towards a planned session when it replaces a missed topic." breadcrumbs={[{ label: "Lecture Planning", href: "/academic-operations" }, { label: "Extra classes" }]} actions={<HelpHint to="aoExtra" />} />;
 
   if (!caps.manage || !calendar) {
     return (

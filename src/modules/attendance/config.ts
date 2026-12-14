@@ -76,9 +76,11 @@ async function authorizeThresholdScope(actor: Actor, input: Pick<ThresholdInput,
     departmentId = batch.departmentId;
   }
   if (input.level === "SUBJECT") {
-    const subject = await prisma.subject.findUnique({ where: { id: input.subjectId }, select: { departmentId: true } });
-    if (!subject) throw AppError.validation("Subject not found");
-    departmentId = subject.departmentId;
+    const offered = await prisma.subjectOffering.findMany({ where: { subjectId: input.subjectId, status: "ACTIVE" }, select: { departmentId: true } });
+    if (!offered.length) throw AppError.validation("Subject has no active offering");
+    // A subject offered across departments may be configured by a manager of any department offering it.
+    const scoped = departmentScope(actor, "attendance:write");
+    departmentId = offered.find((o) => !scoped || scoped.includes(o.departmentId))?.departmentId ?? offered[0].departmentId;
   }
   if (input.level === "DEPARTMENT" && departmentId) {
     const dept = await prisma.department.findUnique({ where: { id: departmentId }, select: { id: true } });
@@ -155,9 +157,7 @@ export async function removeThreshold(actor: Actor, id: string): Promise<void> {
 }
 
 export async function assignFaculty(actor: Actor, input: AssignmentInput): Promise<AssignmentView> {
-  const subject = await prisma.subject.findUnique({ where: { id: input.subjectId }, select: { semester: true } });
-  if (!subject) throw AppError.validation("Subject not found");
-  const { departmentId } = await resolveSessionContext(prisma, { ...input, semester: subject.semester });
+  const { departmentId } = await resolveSessionContext(prisma, input);
   await authorizeAttendance(actor, "MANAGE", "attendance:write", { departmentId });
 
   const faculty = await prisma.user.findUnique({
@@ -196,10 +196,10 @@ export async function assignFaculty(actor: Actor, input: AssignmentInput): Promi
 export async function removeAssignment(actor: Actor, id: string): Promise<void> {
   const row = await prisma.facultySubjectAssignment.findUnique({
     where: { id },
-    include: { subject: { select: { code: true, departmentId: true } }, batch: { select: { name: true } }, division: { select: { name: true } } },
+    include: { subject: { select: { code: true } }, batch: { select: { name: true, departmentId: true } }, division: { select: { name: true } } },
   });
   if (!row) throw AppError.notFound("Assignment not found");
-  await authorizeAttendance(actor, "MANAGE", "attendance:write", { departmentId: row.subject.departmentId });
+  await authorizeAttendance(actor, "MANAGE", "attendance:write", { departmentId: row.batch.departmentId });
   await prisma.$transaction(async (tx) => {
     await tx.facultySubjectAssignment.delete({ where: { id } });
     await recordAudit(tx, {

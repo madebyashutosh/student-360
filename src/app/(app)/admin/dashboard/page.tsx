@@ -72,7 +72,7 @@ export default async function AdminDashboardPage() {
         )}
         {o.can.manageModules && (
           <Button asChild variant="outline">
-            <Link href="/admin/modules">
+            <Link href="/admin/access">
               <KeyRound /> Manage roles and permissions
             </Link>
           </Button>

@@ -27,13 +27,14 @@ describe("institution schemas", () => {
 describe("narrowStructure", () => {
   const tree: StructureTree = {
     schools: [{ id: "s1", code: "S1", name: "S1", isActive: true }, { id: "s2", code: "S2", name: "S2", isActive: true }],
+    programs: [],
     departments: [
       { id: "d1", code: "D1", name: "D1", schoolId: "s1", isActive: true },
       { id: "d2", code: "D2", name: "D2", schoolId: "s2", isActive: true },
     ],
     batches: [
-      { id: "b1", departmentId: "d1", name: "X", admissionYear: 2024, status: "ACTIVE", isActive: true },
-      { id: "b2", departmentId: "d2", name: "Y", admissionYear: 2024, status: "ACTIVE", isActive: true },
+      { id: "b1", departmentId: "d1", programId: null, name: "X", admissionYear: 2024, status: "ACTIVE", isActive: true },
+      { id: "b2", departmentId: "d2", programId: null, name: "Y", admissionYear: 2024, status: "ACTIVE", isActive: true },
     ],
     divisions: [
       { id: "v1", batchId: "b1", name: "P", isActive: true },

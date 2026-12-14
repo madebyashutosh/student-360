@@ -14,7 +14,7 @@ import { requireModulePage } from "@/modules/access";
 import { filterSchema, getFilterOptions, listPlans } from "@/modules/academic-operations";
 import { getCaps } from "../caps";
 
-export const metadata: Metadata = { title: "Lecture plans · Academic Operations · Student 360" };
+export const metadata: Metadata = { title: "Lecture plans · Lecture Planning · Student 360" };
 
 export default async function PlansPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const actor = await requireModulePage("academic-operations", "VIEW");
@@ -27,7 +27,7 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
       <PageHeader
         title="Lecture plans"
         description="The ordered Theory and Practical sessions each subject needs for the semester."
-        breadcrumbs={[{ label: "Academic Operations", href: "/academic-operations" }, { label: "Lecture plans" }]}
+        breadcrumbs={[{ label: "Lecture Planning", href: "/academic-operations" }, { label: "Lecture plans" }]}
         actions={<div className="flex items-center gap-3"><HelpHint to="aoPlans" />{caps.manage ? <CreatePlanDialog options={options} /> : null}</div>}
       />
       <OpsFilters options={options} keys={["academicYear", "dept", "batch", "division", "semester", "subject", "faculty"]} />

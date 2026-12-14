@@ -12,7 +12,7 @@ import { requireModulePage } from "@/modules/access";
 import { filterSchema, getFilterOptions, getOverview } from "@/modules/academic-operations";
 import { getCaps } from "../caps";
 
-export const metadata: Metadata = { title: "Progress · Academic Operations · Student 360" };
+export const metadata: Metadata = { title: "Progress · Lecture Planning · Student 360" };
 
 export default async function ProgressPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const actor = await requireModulePage("academic-operations", "VIEW");
@@ -27,7 +27,7 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
       <PageHeader
         title="Progress"
         description="Required, scheduled and completed lectures. Extra classes are tracked apart and never count towards the requirement."
-        breadcrumbs={[{ label: "Academic Operations", href: "/academic-operations" }, { label: "Progress" }]}
+        breadcrumbs={[{ label: "Lecture Planning", href: "/academic-operations" }, { label: "Progress" }]}
         actions={<HelpHint to="aoProgress" />}
       />
       <OpsFilters options={options} keys={[...filterKeys]} />

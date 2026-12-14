@@ -8,11 +8,12 @@ export default async function AcademicOperationsLayout({ children }: { children:
   const caps = await getCaps(actor);
   const base = "/academic-operations";
   const links: OpsNavLink[] = [
-    ...(caps.staff ? [{ href: base, label: "Overview", exact: true }, { href: `${base}/plans`, label: "Lecture plans" }, { href: `${base}/calendar`, label: "Semester calendar" }] : []),
+    ...(caps.staff ? [{ href: base, label: "Overview", exact: true }, { href: `${base}/plans`, label: "Division plans" }] : []),
     { href: `${base}/timetable`, label: "Timetable" },
     ...(caps.faculty || (caps.staff && caps.complete && !caps.manage) ? [{ href: `${base}/my-lectures`, label: "My lectures" }] : []),
     ...(caps.manage ? [{ href: `${base}/schedule`, label: "Schedule management" }, { href: `${base}/extra-classes`, label: "Extra classes" }] : []),
     { href: `${base}/progress`, label: "Progress" },
+    { href: "/subjects?tab=plans", label: "Plan versions" },
     ...(caps.staff ? [{ href: `${base}/alerts`, label: "Alerts" }, { href: `${base}/changes`, label: "Change history" }] : []),
   ];
   return (

@@ -98,7 +98,7 @@ export const ACADEMICS_GUIDES: GuideContent[] = [
       { type: "p", text: "To allocate one subject to a single student, open the student's Academics tab, choose Subject Allocation, select the Subject, Semester and Academic year, and select Allocate. A bin icon removes an allocation, which is blocked once results exist for it. Marks imports also allocate the subjects they contain." },
       { type: "h2", text: "Troubleshooting" },
       { type: "troubleshooting", items: [
-        { problem: "Semester N is not configured for this department", fix: "Create the semester under Administration → Structure first." },
+        { problem: "Semester N is not configured for this department", fix: "Create the semester under Administration → Institutional Structure first." },
         { problem: "A subject with this code already exists", fix: "Use a different code, or edit the existing subject." },
         { problem: "Credits and semester cannot be changed", fix: "Results exist for the subject. Create a new subject instead if the definition really changed." },
         { problem: "No subjects appear in Allocate to batch", fix: "The chosen semester has no active subjects for that department." },
@@ -398,7 +398,7 @@ export const ACADEMICS_GUIDES: GuideContent[] = [
     related: ["static:how-access-works", "page:roles-permissions", "guide:academics-publishing", "guide:academics-grading"],
     blocks: [
       { type: "h2", text: "What it does" },
-      { type: "p", text: "Two checks decide each action: the module permission for your role, and the academic permission that comes with the role. Both must allow it. An administrator can change module permissions in Modules & Permissions, so these are the defaults." },
+      { type: "p", text: "Two checks decide each action: the module permission for your role, and the academic permission that comes with the role. Both must allow it. An administrator can change module permissions in Access Control, so these are the defaults." },
       { type: "h2", text: "Who can use it" },
       { type: "p", text: "Everyone with access to Academic Records. The table below is what each role can do by default." },
       { type: "list", items: [

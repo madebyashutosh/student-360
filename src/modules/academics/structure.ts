@@ -1,3 +1,4 @@
+import { assertUniversalCode, ensureDefaultOffering } from "@/modules/subjects";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { AppError } from "@/lib/errors/app-error";
@@ -55,10 +56,12 @@ export async function createSubject(actor: Actor, input: SubjectInput): Promise<
     return await prisma.$transaction(async (tx) => {
       await assertDepartmentUsable(tx, input.departmentId);
       await assertSemesterConfigured(tx, input.departmentId, input.semester);
+      await assertUniversalCode(tx, input.code);
       const subject = await tx.subject.create({
         data: { ...input, createdById: actor.userId, updatedById: actor.userId },
         include: subjectInclude,
       });
+      await ensureDefaultOffering(tx, subject, actor.userId);
       await recordAudit(tx, {
         actor: auditActor(actor),
         action: "SUBJECT_CREATED",
@@ -120,13 +123,25 @@ export async function allocateSubjects(actor: Actor, input: AllocateSubjectsInpu
   const subjects = await prisma.subject.findMany({ where: { id: { in: input.subjectIds } }, select: { id: true, code: true, departmentId: true, isActive: true } });
   if (subjects.length !== new Set(input.subjectIds).size) throw AppError.validation("One or more subjects were not found");
   if (subjects.some((s) => !s.isActive)) throw AppError.validation("Inactive subjects cannot be allocated");
-  const departments = new Set(subjects.map((s) => s.departmentId));
-  if (departments.size > 1) throw AppError.validation("Allocate subjects of one department at a time");
-  const [departmentId] = [...departments];
+  // The department is the cohort's, not the subject's: a universal subject is allocated wherever it is offered.
+  let departmentId = input.departmentId;
+  if (input.studentIds?.length) {
+    const owners = await prisma.userProfile.findMany({ where: { userId: { in: input.studentIds } }, select: { departmentId: true } });
+    const found = new Set(owners.map((o) => o.departmentId));
+    if (found.size !== 1 || owners.length !== new Set(input.studentIds).size) throw AppError.validation("Allocate to students of one department at a time");
+    departmentId = [...found][0] ?? undefined;
+  }
+  if (!departmentId) throw AppError.validation("Choose students, or a department and batch");
 
   await authorizeAcademics(actor, "EDIT", "academics:write", { departmentId });
 
   await assertSemesterConfigured(prisma, departmentId, input.semester);
+  for (const subject of subjects) {
+    const offered = await prisma.subjectOffering.count({
+      where: { subjectId: subject.id, departmentId, semester: input.semester, status: "ACTIVE", OR: [{ academicYear: null }, { academicYear: input.academicYear }] },
+    });
+    if (!offered) throw AppError.validation(`${subject.code} is not offered in this department for semester ${input.semester}. Add an offering first`);
+  }
   const batchName = input.studentIds?.length ? null : (await findBatch(prisma, departmentId, input.batch ?? "")).name;
   if (batchName && input.division) {
     const batch = await findBatch(prisma, departmentId, batchName);

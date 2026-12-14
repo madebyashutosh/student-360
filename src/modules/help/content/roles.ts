@@ -69,7 +69,7 @@ export const ROLE_GUIDES: Record<Role, RoleGuideContent> = {
         title: "Manage application modules",
         moduleKey: "module-management",
         steps: [
-          "Open Modules & Permissions and switch to the Module registry tab.",
+          "Open Access Control and switch to the Modules tab.",
           "Use the Enabled switch to turn a module on or off, and In navigation to show or hide it in the sidebar.",
           "Disabling asks for confirmation, because the module becomes unreachable for everyone, including direct links and API calls.",
         ],
@@ -78,7 +78,7 @@ export const ROLE_GUIDES: Record<Role, RoleGuideContent> = {
         title: "Configure permissions",
         moduleKey: "module-management",
         steps: [
-          "Open Modules & Permissions and stay on the Permission matrix tab.",
+          "Open Access Control and stay on the Permissions tab.",
           "For each module and role choose No access, View only, Create / edit or Full management.",
           "Use Restore preset on a role's column to return it to the built-in defaults.",
           "Changes apply on the next request; there is no cache to refresh.",

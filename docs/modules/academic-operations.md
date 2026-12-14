@@ -41,3 +41,7 @@ Keep these guides in step with the behaviour described above; document only impl
 ## Tests
 
 `tests/unit/scheduling-engine.test.ts`, `tests/unit/scheduling-calc.test.ts`, `tests/integration/academic-operations.test.ts` (needs the local DB).
+
+## Relationship to Subject Management
+
+Reusable, versioned lecture plans belong to the **subject** (`docs/modules/subjects.md`). The `SubjectLecturePlan` described above is the per-division plan: `createPlan` accepts an optional `versionId` of a **published** version and copies its topics into the plan; later versions do not change existing division plans. Plans without `versionId` (all pre-existing ones) behave as before. The Academic Calendar page (`/academic-operations/calendar`) has its own sidebar entry; the Calendar tab was removed from this module's tab bar. Navigation: `docs/architecture/information-architecture.md`.

@@ -3,8 +3,10 @@ import { redirect } from "next/navigation";
 import { AcademicFilters } from "@/components/academics/academic-filters";
 import { BarChart } from "@/components/academics/trend-charts";
 import { HelpHint } from "@/components/shared/help-hint";
+import { EntityReferences } from "@/components/shared/entity-references";
 import { PageHeader } from "@/components/shared/page-header";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { getAreaReferences } from "@/modules/references";
 import { requireModulePage } from "@/modules/access";
 import { academicFilterSchema, getAcademicDashboard, getAcademicFilterOptions } from "@/modules/academics";
 
@@ -25,6 +27,8 @@ export default async function AcademicsPage({ searchParams }: { searchParams: Pr
     { label: "Average SGPA", value: dashboard.averageSgpa?.toFixed(2) ?? "—", hint: "Latest SGPA per student" },
     { label: "Average CGPA", value: dashboard.averageCgpa?.toFixed(2) ?? "—", hint: "Credit-weighted per student" },
   ];
+
+  const references = await getAreaReferences(actor, "academics");
 
   return (
     <>
@@ -80,6 +84,7 @@ export default async function AcademicsPage({ searchParams }: { searchParams: Pr
           </Table>
         </section>
       </div>
+      <EntityReferences groups={references.groups} />
     </>
   );
 }

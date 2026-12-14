@@ -28,7 +28,11 @@ export const semesterNumber = z.coerce.number().int().min(1, "Enter a valid seme
 export const schoolSchema = z.object({ code, name, description });
 export const departmentSchema = z.object({ schoolId: uuid, code, name, description });
 
+export const programSchema = z.object({ departmentId: uuid, code, name, description });
+export const updateProgramSchema = programSchema.omit({ departmentId: true });
+
 const batchFields = {
+  programId: z.preprocess((v) => (v === "" ? null : v), z.union([uuid, z.null()]).optional()),
   name: z.string().trim().min(1, "Enter a batch name").max(40),
   admissionYear: year,
   startYear: optionalYear,
@@ -64,6 +68,7 @@ export const listQuerySchema = z.object({
   schoolId: uuid.optional().catch(undefined),
   departmentId: uuid.optional().catch(undefined),
   batchId: uuid.optional().catch(undefined),
+  programId: uuid.optional().catch(undefined),
   status: z.enum(["active", "inactive"]).optional().catch(undefined),
   page: z.coerce.number().int().min(1).default(1).catch(1),
   size: z.coerce.number().int().min(1).max(100).default(25).catch(25),
@@ -71,6 +76,8 @@ export const listQuerySchema = z.object({
 
 export type SchoolInput = z.infer<typeof schoolSchema>;
 export type DepartmentInput = z.infer<typeof departmentSchema>;
+export type ProgramInput = z.infer<typeof programSchema>;
+export type UpdateProgramInput = z.infer<typeof updateProgramSchema>;
 export type BatchInput = z.infer<typeof batchSchema>;
 export type UpdateBatchInput = z.infer<typeof updateBatchSchema>;
 export type DivisionInput = z.infer<typeof divisionSchema>;

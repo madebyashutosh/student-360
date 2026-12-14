@@ -13,6 +13,8 @@ export const HELP_LINKS = {
   structureImport: { href: "/help/guides/structure-integration#student-imports", label: "Structure rules for imports" },
   academicsOverview: { href: "/help/guides/academics-overview", label: "Academic Records overview" },
   academicsStudentRecord: { href: "/help/guides/academics-overview#a-student-s-academic-record", label: "Academic record guide" },
+  subjectManagement: { href: "/help/guides/subject-management", label: "Subject Management guide" },
+  subjectLecturePlans: { href: "/help/guides/subject-management#lecture-plan-versions", label: "Lecture plan versions guide" },
   academicsSubjects: { href: "/help/guides/academics-subjects", label: "Subject configuration guide" },
   academicsAllocation: { href: "/help/guides/academics-subjects#allocate-subjects-to-students", label: "Subject allocation guide" },
   academicsGrading: { href: "/help/guides/academics-grading", label: "Grading schemes guide" },

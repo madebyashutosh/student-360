@@ -1,3 +1,22 @@
+/// A degree or diploma a department offers (e.g. "B.Tech Computer Engineering"). Optional layer between
+/// Department and Batch: batches may be linked to a program but existing batches need not be.
+model Program {
+  id           String            @id @default(uuid()) @db.Uuid
+  departmentId String            @db.Uuid
+  department   Department        @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  code         String
+  name         String
+  description  String?
+  isActive     Boolean           @default(true)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  batches      Batch[]
+  offerings    SubjectOffering[]
+
+  @@unique([departmentId, code])
+  @@map("program")
+}
+
 enum BatchStatus {
   ACTIVE
   COMPLETED
@@ -25,9 +44,13 @@ model Batch {
   attendanceThresholds AttendanceThreshold[]
   facultyAssignments   FacultySubjectAssignment[]
   lecturePlans         SubjectLecturePlan[]
+  programId            String?                    @db.Uuid
+  program              Program?                   @relation(fields: [programId], references: [id], onDelete: Restrict)
+  offerings            SubjectOffering[]
 
   @@unique([departmentId, name])
   @@index([departmentId, isActive])
+  @@index([programId])
   @@map("batch")
 }
 
@@ -46,6 +69,7 @@ model Division {
   facultyAssignments FacultySubjectAssignment[]
   lecturePlans       SubjectLecturePlan[]
   lectureSessions    LectureSession[]
+  offerings          SubjectOffering[]
 
   @@unique([batchId, name])
   @@map("division")

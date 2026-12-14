@@ -4,6 +4,7 @@ import { ACADEMIC_OPERATIONS_GUIDES } from "./content/guides-academic-operations
 import { ACADEMICS_GUIDES } from "./content/guides-academics";
 import { ATTENDANCE_GUIDES } from "./content/guides-attendance";
 import { STRUCTURE_GUIDES } from "./content/guides-structure";
+import { SUBJECT_GUIDES } from "./content/guides-subjects";
 import { FAQS, GLOSSARY } from "./content/static";
 import type { CategoryMeta, GuideContent, HelpCategory, SearchEntry } from "./types";
 
@@ -93,7 +94,7 @@ const MODULE_ARTICLES: HelpArticle[] = MODULE_DEFINITIONS.map((m) => ({
   rule: { kind: "module", moduleKey: m.key },
 }));
 
-export const GUIDES: GuideContent[] = [...STRUCTURE_GUIDES, ...ACADEMICS_GUIDES, ...ATTENDANCE_GUIDES, ...ACADEMIC_OPERATIONS_GUIDES];
+export const GUIDES: GuideContent[] = [...STRUCTURE_GUIDES, ...ACADEMICS_GUIDES, ...ATTENDANCE_GUIDES, ...ACADEMIC_OPERATIONS_GUIDES, ...SUBJECT_GUIDES];
 export const guideId = (slug: string) => `guide:${slug}`;
 export const findGuide = (slug: string) => GUIDES.find((g) => g.slug === slug);
 
