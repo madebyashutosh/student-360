@@ -404,7 +404,7 @@ export const ACADEMICS_GUIDES: GuideContent[] = [
       { type: "list", items: [
         "Administrator: everything, including withdrawing results and managing grading schemes.",
         "Examination staff: view, create subjects and examinations, import marks, edit drafts, allocate subjects and publish, within their department scope. Not withdraw results or change grading schemes.",
-        "Faculty and Head of Department / Dean: read results within their department only.",
+        "Faculty and HoD: read results within their department only.",
         "Mentor: read results of assigned students only.",
         "Student: read their own published results only.",
       ] },

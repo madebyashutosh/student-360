@@ -35,7 +35,7 @@ function columns(departments: string[], batches: string[], divisions: string[]):
       header: "Department",
       required: false,
       width: 28,
-      description: "Required for the Head of Department / Dean role.",
+      description: "Required for the HoD role.",
       accepted: "A department name or code from the dropdown.",
       list: { values: departments, strict: true },
     },
@@ -76,8 +76,8 @@ export async function buildUserTemplate(actor: Actor): Promise<Buffer> {
   return buildTemplate({
     columns: columns(ref.departments.map((d) => d.name), ref.batches, ref.divisions),
     examples: [
-      { name: "Asha Verma (example)", email: "asha.verma@example.edu", roles: "Teacher / Faculty", institutionalId: "EMP-1001", department: dept, phone: "+91 98765 43210", status: "Invited" },
-      { name: "Rahul Nair (example)", email: "rahul.nair@example.edu", roles: "Teacher / Faculty, Mentor", institutionalId: "EMP-1002", department: dept, batch: batch?.name ?? "", division: division?.name ?? "", status: "Pending activation" },
+      { name: "Asha Verma (example)", email: "asha.verma@example.edu", roles: "Faculty", institutionalId: "EMP-1001", department: dept, phone: "+91 98765 43210", status: "Invited" },
+      { name: "Rahul Nair (example)", email: "rahul.nair@example.edu", roles: "Faculty, Mentor", institutionalId: "EMP-1002", department: dept, batch: batch?.name ?? "", division: division?.name ?? "", status: "Pending activation" },
       { name: "Meera Iyer (example)", email: "meera.iyer@example.edu", roles: "Examination Staff", status: "Invited" },
     ],
     notes: [
@@ -98,7 +98,9 @@ async function validate(actor: Actor, file: Buffer): Promise<Parsed[]> {
   const sheetRows = await readSheet(file, cols);
 
   const dept = lookup(ref.departments.flatMap((d) => [[d.name, d.id], [d.code, d.id]] as [string, string][]));
-  const roleOf = lookup(IMPORTABLE_ROLES.flatMap((r) => [[ROLE_META[r].label, r], [r, r]] as [string, Role][]));
+  // Earlier template versions used the longer labels; keep accepting them so existing sheets still import.
+  const legacyLabels: [string, Role][] = [["Teacher / Faculty", "FACULTY"], ["HoD / Dean", "HOD_DEAN"], ["Head of Department / Dean", "HOD_DEAN"]];
+  const roleOf = lookup([...IMPORTABLE_ROLES.flatMap((r) => [[ROLE_META[r].label, r], [r, r]] as [string, Role][]), ...legacyLabels]);
   const actorIsAdmin = actor.roles.includes("ADMINISTRATOR");
 
   const rows: Parsed[] = sheetRows.map(({ row, cells }) => {

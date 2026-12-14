@@ -53,7 +53,7 @@ function roleRules(value: RoleRules, ctx: z.RefinementCtx) {
     ctx.addIssue({ code: "custom", path: ["institutionalId"], message: "Required for students" });
   }
   if (value.roles?.includes("HOD_DEAN") && !value.departmentId) {
-    ctx.addIssue({ code: "custom", path: ["departmentId"], message: "Required for HoD / Dean" });
+    ctx.addIssue({ code: "custom", path: ["departmentId"], message: "Required for HoD" });
   }
 }
 

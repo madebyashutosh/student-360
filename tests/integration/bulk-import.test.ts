@@ -44,7 +44,7 @@ const student = (n: string | number, over: Record<string, string> = {}): Record<
 const user = (n: string | number, over: Record<string, string> = {}): Record<string, string> => ({
   "Full name *": `Staff ${n}`,
   "Email *": email(`u${n}`),
-  "Roles *": "Teacher / Faculty",
+  "Roles *": "Faculty",
   "Account status": "Pending activation",
   ...over,
 });
@@ -98,7 +98,7 @@ describe.skipIf(!configured)("bulk import (database)", () => {
     expect(created?.roles.map((r) => r.role)).toEqual(["STUDENT"]);
     expect(created?.profile?.departmentId).toBe(dept.id);
 
-    const userFile = await workbook(USER_HEADERS, [user(1, { "Roles *": "Teacher / Faculty, Mentor", "User ID": `${tag}-E1` })]);
+    const userFile = await workbook(USER_HEADERS, [user(1, { "Roles *": "Faculty, Mentor", "User ID": `${tag}-E1` })]);
     const userPreview = await previewUserImport(admin, userFile);
     expect(userPreview.valid).toBe(1);
     await commitUserImport(admin, userFile, [2]);

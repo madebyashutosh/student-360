@@ -7,7 +7,7 @@ const g = (permission: Grant["permission"], scope: Grant["scope"]): Grant => ({
 
 /**
  * Role → grants. Single source of truth for role-based access.
- * Conduct and audit are deliberately limited to Administrator and HoD/Dean.
+ * Conduct and audit are deliberately limited to Administrator and HoD.
  * Keep this a plain table; do not grow it into a policy engine.
  */
 export const ROLE_GRANTS: Record<Role, Grant[]> = {

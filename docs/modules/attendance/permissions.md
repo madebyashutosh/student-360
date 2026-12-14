@@ -8,7 +8,7 @@ Two checks must both pass (`scope.ts`): the **module permission** (Modules and p
 |---|---|---|
 | Administrator | all | all |
 | Faculty | department | department |
-| HoD / Dean | department | – |
+| HoD | department | – |
 | Examination staff | department | – |
 | Mentor | assigned students | – |
 | Student | self | – |
@@ -23,12 +23,12 @@ VIEW: dashboards, eligibility, reports, history. CREATE: sessions, drafts, submi
 |---|---|
 | Administrator | all |
 | Faculty | VIEW, CREATE, EDIT |
-| HoD / Dean | VIEW, EXPORT |
+| HoD | VIEW, EXPORT |
 | Examination staff, Mentor, Student | VIEW |
 
 ## Matrix (defaults)
 
-| Operation | Admin | Faculty | HoD/Dean | Exam staff | Mentor | Student |
+| Operation | Admin | Faculty | HoD | Exam staff | Mentor | Student |
 |---|---|---|---|---|---|---|
 | View | all | own department | own department | own department | assigned students | own only |
 | Create / submit | all | assigned subject + division | – | – | – | – |

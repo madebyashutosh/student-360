@@ -69,7 +69,7 @@ export const ROLE_META: Record<Role, RoleMeta> = {
     home: "/student/dashboard",
   },
   FACULTY: {
-    label: "Teacher / Faculty",
+    label: "Faculty",
     description: "Assigned students; academic records and attendance within assigned responsibilities.",
     home: "/faculty/dashboard",
   },
@@ -99,7 +99,7 @@ export const ROLE_META: Record<Role, RoleMeta> = {
     home: "/coordinator/dashboard",
   },
   HOD_DEAN: {
-    label: "HoD / Dean",
+    label: "HoD",
     description: "Department-level student records and reports within authorised scope.",
     home: "/institution/dashboard",
   },

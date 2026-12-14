@@ -7,7 +7,7 @@
 ## Enabling for existing databases
 
 1. Apply the migration `20261209091152_attendance_module` (`npm run db:deploy`).
-2. Module presets apply only to newly registered modules. For an existing install, review Modules and permissions: Faculty (View, Create, Edit), HoD / Dean (View, Export), Examination staff and Mentor (View), Student (View).
+2. Module presets apply only to newly registered modules. For an existing install, review Modules and permissions: Faculty (View, Create, Edit), HoD (View, Export), Examination staff and Mentor (View), Student (View).
 3. Configure a threshold at **Attendance → Thresholds & assignments**; until then everyone shows "Not yet evaluated".
 4. Assign faculty to subjects and divisions; faculty cannot mark attendance without an assignment.
 5. Allocate subjects to students under Academic Records; rosters are built from allocations.

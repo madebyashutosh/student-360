@@ -220,7 +220,7 @@ export const ATTENDANCE_GUIDES: GuideContent[] = [
       { type: "list", items: [
         "Administrators: everything, including thresholds, assignments, marking, corrections, import and export.",
         "Faculty: view within their department, and mark, import and correct only for assigned subjects and divisions (with the Create and Edit permissions).",
-        "HoD / Dean: view and export within their department.",
+        "HoD: view and export within their department.",
         "Examination staff and mentors: view only. Examination staff see their department; mentors see assigned students.",
         "Students: their own attendance, read-only.",
         "Administrators can change these module permissions under Modules and permissions; scope always applies as well.",
@@ -270,7 +270,7 @@ export const ATTENDANCE_GUIDES: GuideContent[] = [
         { q: "What happens when attendance is corrected?", a: "A correction row stores the original and new status, the reason, the user and the time. Percentages and eligibility update immediately." },
         { q: "Does changing the threshold affect historical records?", a: "Attendance records are never changed. Eligibility is always shown against the threshold in force now. Earlier threshold values are kept with their dates under Show history." },
         { q: "Why can't I see a particular subject?", a: "Students see subjects allocated to them. Faculty see subjects assigned to them for the academic year. Staff only see subjects of their own department." },
-        { q: "Who can access attendance reports?", a: "Anyone with View access sees reports within their data scope; HoD / Dean and administrators can export. An administrator can change module permissions." },
+        { q: "Who can access attendance reports?", a: "Anyone with View access sees reports within their data scope; HoD and administrators can export. An administrator can change module permissions." },
       ] },
     ],
   },

@@ -297,7 +297,7 @@ export async function updateUser(actor: Actor, id: string, input: UpdateUserInpu
       throw AppError.validation("Institutional ID is required for students");
     }
     if (nextRoles.includes("HOD_DEAN") && !input.departmentId) {
-      throw AppError.validation("Department is required for HoD / Dean");
+      throw AppError.validation("Department is required for HoD");
     }
 
     const removed = current.roles.filter((r) => !nextRoles.includes(r));
@@ -504,7 +504,7 @@ async function assignRole(actor: Actor, id: string, role: Role) {
     assertMayTouchAdministrators(actor, row.roles);
     if (row.roles.includes(role)) return;
     if (role === "STUDENT") throw AppError.validation("The Student role is managed from the Student directory");
-    if (role === "HOD_DEAN" && !row.department) throw AppError.validation("Department is required for HoD / Dean");
+    if (role === "HOD_DEAN" && !row.department) throw AppError.validation("Department is required for HoD");
     await tx.userRole.create({ data: { userId: id, role } });
     await recordAudit(tx, {
       actor: auditActor(actor),

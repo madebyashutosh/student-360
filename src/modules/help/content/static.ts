@@ -207,7 +207,7 @@ export const HOW_ACCESS_WORKS: Block[] = [
   { type: "h2", text: "4. Scope over student data" },
   {
     type: "p",
-    text: "Module access does not unlock every student record. Scope narrows it: students see only their own records, mentors only their assigned students, faculty and HoD / Dean their department, and some staff roles all records. Sensitive records such as conduct and audit are limited to administrators and HoD / Dean.",
+    text: "Module access does not unlock every student record. Scope narrows it: students see only their own records, mentors only their assigned students, faculty and HoD their department, and some staff roles all records. Sensitive records such as conduct and audit are limited to administrators and HoD.",
   },
   {
     type: "callout",

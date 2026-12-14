@@ -4,5 +4,5 @@
 
 - `AuditLog`: id (UUID), actorUserId, action, entityType, entityId, metadata/diff (JSON), createdAt. Append-only; no update/delete API.
 - Written by services inside the same transaction as the change.
-- Read access: `audit:read` (Administrator all; HoD/Dean department).
+- Read access: `audit:read` (Administrator all; HoD department).
 - Never log secrets or full sensitive content; log identifiers and changed fields.

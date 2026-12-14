@@ -92,12 +92,12 @@ export const MODULE_GUIDES: Record<string, ModuleGuideContent> = {
   },
   academics: {
     summary: "Subjects, examinations, marks, results, SGPA / CGPA and backlogs for every student.",
-    audience: "Administrators and examination staff manage it; faculty, mentors and HoD / Dean read within scope; students see their own published results.",
+    audience: "Administrators and examination staff manage it; faculty, mentors and HoD read within scope; students see their own published results.",
     rules: [
       "Imported and entered marks stay as drafts until someone with publish permission publishes them; only published results count towards SGPA, CGPA and backlogs.",
       "Published results are never edited in place. An administrator withdraws them (returning them to draft) so they can be corrected and republished.",
       "Students see only their own published results, read-only.",
-      "By default, faculty, mentors and HoD / Dean cannot publish, import or withdraw; examination staff cannot withdraw results or change grading schemes.",
+      "By default, faculty, mentors and HoD cannot publish, import or withdraw; examination staff cannot withdraw results or change grading schemes.",
       "Subjects, examinations and imports all depend on the structure configured under Institutional Structure.",
       "The Academic Records guides explain each task step by step.",
     ],
@@ -118,7 +118,7 @@ export const MODULE_GUIDES: Record<string, ModuleGuideContent> = {
   },
   attendance: {
     summary: "Session-wise attendance, percentages, configurable eligibility thresholds, imports and reports.",
-    audience: "Faculty who record it, administrators who set thresholds, HoD / Dean who review it, and students who follow it.",
+    audience: "Faculty who record it, administrators who set thresholds, HoD who review it, and students who follow it.",
     rules: [
       "Attendance is recorded against submitted class sessions; present and late count as attended, absent and excused do not.",
       "Faculty can mark, import and correct attendance only for subjects and divisions assigned to them. Administrators are not limited.",
@@ -131,7 +131,7 @@ export const MODULE_GUIDES: Record<string, ModuleGuideContent> = {
   },
   mentoring: {
     summary: "Mentor assignments, sessions, observations and follow-ups.",
-    audience: "Mentors for assigned students; administrators; HoD / Dean for oversight.",
+    audience: "Mentors for assigned students; administrators; HoD for oversight.",
     sensitive: true,
     rules: ["Mentors access only students assigned to them.", "Mentoring notes are confidential and not shared beyond authorised roles."],
     errors: [NOT_VISIBLE, FORBIDDEN],
@@ -146,17 +146,17 @@ export const MODULE_GUIDES: Record<string, ModuleGuideContent> = {
   },
   placements: {
     summary: "Basic placement and internship records.",
-    audience: "Placement staff; students for their own records; HoD / Dean for oversight.",
+    audience: "Placement staff; students for their own records; HoD for oversight.",
     rules: ["This stores records only: there are no recruiter accounts, job postings or applications."],
     errors: [NOT_VISIBLE, FORBIDDEN],
     related: ["role:PLACEMENT_STAFF", ...COMMON],
   },
   "recognition-conduct": {
     summary: "Recognition for achievement and restricted conduct records.",
-    audience: "HoD / Dean and administrators for conduct; staff who record recognition; students for their own recognition.",
+    audience: "HoD and administrators for conduct; staff who record recognition; students for their own recognition.",
     sensitive: true,
     rules: [
-      "Conduct records are limited to administrators and HoD / Dean.",
+      "Conduct records are limited to administrators and HoD.",
       "Access to conduct records is audit-logged.",
       "Students never see another student's recognition or conduct.",
     ],
@@ -165,7 +165,7 @@ export const MODULE_GUIDES: Record<string, ModuleGuideContent> = {
   },
   reports: {
     summary: "Permission-aware reports and basic exports.",
-    audience: "Faculty, HoD / Dean, examination and placement staff.",
+    audience: "Faculty, HoD, examination and placement staff.",
     rules: ["Reports only include data within your scope.", "Export is a separate permission from View."],
     errors: [NOT_VISIBLE, FORBIDDEN],
     related: COMMON,
@@ -218,8 +218,8 @@ export const MODULE_GUIDES: Record<string, ModuleGuideContent> = {
         title: "Fill in the user template",
         steps: [
           "Required: Full name, Email (unique, used to sign in) and Roles.",
-          "Roles: pick from the dropdown. Type several roles separated by commas, for example Teacher / Faculty, Mentor. Student is not accepted.",
-          "Optional: User ID (employee ID, unique when given), Department (name or code; required for Head of Department / Dean), Batch, Division, Phone and Account status.",
+          "Roles: pick from the dropdown. Type several roles separated by commas, for example Faculty, Mentor. Student is not accepted.",
+          "Optional: User ID (employee ID, unique when given), Department (name or code; required for HoD), Batch, Division, Phone and Account status.",
           "Account status: Invited (default) sends each user an email to set a password. Pending activation creates the account without sending anything.",
         ],
       },
@@ -228,7 +228,7 @@ export const MODULE_GUIDES: Record<string, ModuleGuideContent> = {
       { problem: "Creating a user says the email already exists", fix: "Accounts are unique by email. Search for the existing user instead." },
       { problem: "I cannot deactivate or demote an account", fix: "It is your own account or the last active administrator." },
       { problem: "Bulk add says Students are imported from Students → Bulk add", fix: "Remove the Student role from that row and import students with the Students template, which captures admission details." },
-      { problem: "Bulk add says Unknown role", fix: "Choose the role name exactly as in the dropdown (for example Teacher / Faculty). Separate several roles with commas." },
+      { problem: "Bulk add says Unknown role", fix: "Choose the role name exactly as in the dropdown (for example Faculty). Separate several roles with commas." },
       { problem: "Only administrators can create administrator accounts", fix: "Ask an administrator to import that row, or remove the Administrator role." },
       { problem: "Bulk add says the email or User ID already exists, or is a duplicate of another row", fix: "Each email and User ID must be unique, both within the file and across Student 360. Existing users are never updated by import." },
       { problem: "Bulk add says the file is too large or has too many rows", fix: "Keep files to 1,000 rows and 4 MB, and split larger lists into several files." },
@@ -239,7 +239,7 @@ export const MODULE_GUIDES: Record<string, ModuleGuideContent> = {
   },
   "subject-management": {
     summary: "The universal subject catalogue, where each subject is offered, and versioned lecture plans.",
-    audience: "Academic coordinators and examination staff who maintain subjects, faculty and HoD / Dean who read them, and administrators.",
+    audience: "Academic coordinators and examination staff who maintain subjects, faculty and HoD who read them, and administrators.",
     rules: [
       "A subject is one institution-wide record; where it is taught is a separate offering (department, semester, optionally program, batch, division and year).",
       "Subject codes are unique across the institution, ignoring case.",

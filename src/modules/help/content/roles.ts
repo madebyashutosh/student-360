@@ -141,7 +141,7 @@ export const ROLE_GUIDES: Record<Role, RoleGuideContent> = {
 
   FACULTY: {
     overview:
-      "Teachers and faculty work with the students within their responsibility: academic information, attendance and conduct observations inside their department.",
+      "Faculty work with the students within their responsibility: academic information, attendance and conduct observations inside their department.",
     responsibilities: [
       "Maintain attendance for your classes.",
       "Review academic information for students within your scope.",
@@ -252,7 +252,7 @@ export const ROLE_GUIDES: Record<Role, RoleGuideContent> = {
     responsibilities: ["Review department-level student records and reports.", "Approve or verify records that need senior sign-off.", "Review conduct matters for the department."],
     restrictions: [
       "Your data scope is your department, not the whole institution.",
-      "Conduct records are accessible only to administrators and HoD / Dean, and access is audit-logged.",
+      "Conduct records are accessible only to administrators and HoD, and access is audit-logged.",
     ],
     workflows: [
       { title: "Open your dashboard and modules", steps: ["Sign in; you land on your role's dashboard.", "Open the modules listed there or in the sidebar."] },
