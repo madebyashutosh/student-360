@@ -33,14 +33,14 @@ export interface OfferingScope {
   departmentId: string;
   programId?: string | null;
   semester: number;
-  batchId?: string | null;
-  divisionId?: string | null;
+  admissionYear?: number | null;
+  sectionId?: string | null;
   academicYear?: string | null;
 }
 
 /** Canonical key of an offering's context, unique per subject. The migration backfill uses the same format. */
 export function offeringScopeKey(s: OfferingScope): string {
-  return [s.departmentId, s.programId ?? "-", s.semester, s.batchId ?? "-", s.divisionId ?? "-", s.academicYear ?? "-"].join("|");
+  return [s.departmentId, s.programId ?? "-", s.semester, s.admissionYear ?? "-", s.sectionId ?? "-", s.academicYear ?? "-"].join("|");
 }
 
 /** Case- and punctuation-insensitive form of a subject code, for universal uniqueness checks. */
@@ -73,7 +73,7 @@ export interface SubjectUsage {
   attendanceSessions: number;
   facultyAssignments: number;
   attendanceThresholds: number;
-  divisionPlans: number;
+  sectionPlans: number;
   scheduledLectures: number;
   lectures: number;
   planVersions: number;
@@ -101,10 +101,9 @@ export interface OfferingRow {
   schoolName: string | null;
   programId: string | null;
   programName: string | null;
-  batchId: string | null;
-  batchName: string | null;
-  divisionId: string | null;
-  divisionName: string | null;
+  admissionYear: number | null;
+  sectionId: string | null;
+  sectionName: string | null;
   semester: number;
   academicYear: string | null;
   status: OfferingStatus;
@@ -130,7 +129,7 @@ export interface VersionRow {
   topicCount: number;
   theory: number;
   practical: number;
-  divisionPlans: number;
+  sectionPlans: number;
   createdAt: string;
   createdBy: string;
   updatedAt: string;

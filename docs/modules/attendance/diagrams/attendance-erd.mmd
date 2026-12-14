@@ -1,17 +1,16 @@
 erDiagram
   Subject ||--o{ AttendanceSession : has
-  Batch ||--o{ AttendanceSession : has
-  Division ||--o{ AttendanceSession : has
+  Section ||--o{ AttendanceSession : has
   AttendanceSession ||--o{ AttendanceRecord : contains
   AttendanceSession ||--o{ AttendanceCorrection : history
   StudentProfile ||--o{ AttendanceRecord : has
   StudentProfile ||--o{ AttendanceCorrection : has
   Department |o--o{ AttendanceThreshold : scopes
-  Batch |o--o{ AttendanceThreshold : scopes
+  Program |o--o{ AttendanceThreshold : scopes
   Subject |o--o{ AttendanceThreshold : scopes
   Subject ||--o{ FacultySubjectAssignment : assigned
-  Division ||--o{ FacultySubjectAssignment : assigned
-  Batch ||--o{ FacultySubjectAssignment : assigned
+  Section ||--o{ FacultySubjectAssignment : assigned
+  Program ||--o{ Section : contains
   AttendanceSession {
     uuid id PK
     date sessionDate

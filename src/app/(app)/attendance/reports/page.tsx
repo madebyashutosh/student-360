@@ -16,8 +16,8 @@ import { getAttendanceFilterOptions, getAttendanceReport, reportQuerySchema } fr
 export const metadata: Metadata = { title: "Attendance reports · Student 360" };
 
 const GROUPS = [
-  { id: "division", label: "Division-wise" },
-  { id: "batch", label: "Batch-wise" },
+  { id: "section", label: "Section-wise" },
+  { id: "program", label: "Program-wise" },
   { id: "semester", label: "Semester-wise" },
   { id: "subject", label: "Subject-wise" },
 ] as const;
@@ -39,7 +39,7 @@ export default async function AttendanceReportsPage({ searchParams }: { searchPa
     <>
       <PageHeader
         title="Attendance reports"
-        description="Attendance and eligibility grouped by division, batch, semester or subject."
+        description="Attendance and eligibility grouped by section, program, semester or subject."
         breadcrumbs={[{ label: "Attendance", href: "/attendance" }, { label: "Reports" }]}
         actions={
           <div className="flex items-center gap-3">
@@ -67,7 +67,7 @@ export default async function AttendanceReportsPage({ searchParams }: { searchPa
       </nav>
       {report.truncated && (
         <Alert variant="warning">
-          <AlertTitle>Showing part of this cohort</AlertTitle>
+          <AlertTitle>Showing part of these students</AlertTitle>
           <AlertDescription>The selection is very large. Narrow it with the filters to see exact figures.</AlertDescription>
         </Alert>
       )}

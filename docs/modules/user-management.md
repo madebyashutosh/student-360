@@ -2,7 +2,7 @@
 
 ## User Management (`/admin/users`, module `user-management`)
 
-Renamed from "Users"; all existing functionality (student directory, All Users table, create/edit, bulk actions, import/export, invitations and reset emails, user detail with sessions and activity) is unchanged. Tabs: Overview (counts, accounts by role), Students, All Users, Assignments (roles, department, batch/division per user, filter by role), References, History (account audit entries, `listUserHistory`). The invitation workflow was already supported and is not extended. User detail ends with a References section (roles, institutional assignments, related students).
+Renamed from "Users"; all existing functionality (student directory, All Users table, create/edit, bulk actions, import/export, invitations and reset emails, user detail with sessions and activity) is unchanged. Tabs: Overview (counts, accounts by role), Students, All Users, Assignments (roles, department, section per user, filter by role), References, History (account audit entries, `listUserHistory`). The invitation workflow was already supported and is not extended. User detail ends with a References section (roles, institutional assignments, related students).
 
 ## Access Control (`/admin/access`, module key `module-management`)
 

@@ -25,4 +25,4 @@ Status: accepted. Extends ADR-0002.
 
 ## 3. Attendance on offerings — implemented
 
-Attendance sessions, imports, faculty assignments and subject allocation resolve their academic context from an active Subject Offering (see `docs/modules/subjects.md`). No schema change was needed: sessions already store batch, semester and year, so history is preserved. Remaining limitation: attendance thresholds at SUBJECT level are still keyed by subject only (one threshold applies wherever the subject is offered); use department or batch thresholds to differ by context.
+Attendance sessions, imports, faculty assignments and subject allocation resolve their academic context from an active Subject Offering (see `docs/modules/subjects.md`). No schema change was needed: sessions already store section, semester and year (at the time: batch and division, replaced by `sectionId` in ADR-0005), so history is preserved. Remaining limitation: attendance thresholds at SUBJECT level are still keyed by subject only (one threshold applies wherever the subject is offered); use department or program thresholds to differ by context.

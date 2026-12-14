@@ -1,4 +1,4 @@
-// Attendance and eligibility. Students, subjects, batches, divisions and departments are owned elsewhere
+// Attendance and eligibility. Students, subjects, programs, sections and departments are owned elsewhere
 // and referenced by id. Actor columns (markedById, ...) are plain ids without foreign keys so history
 // survives user removal. Percentages and eligibility are derived from SUBMITTED sessions and never stored.
 
@@ -19,19 +19,17 @@ enum AttendanceSessionStatus {
 enum AttendanceThresholdLevel {
   INSTITUTION
   DEPARTMENT
-  BATCH
+  PROGRAM
   SUBJECT
 }
 
-/// One conducted (or about to be conducted) class of a subject for a division.
+/// One conducted (or about to be conducted) class of a subject for a section.
 model AttendanceSession {
   id            String                  @id @default(uuid()) @db.Uuid
   subjectId     String                  @db.Uuid
   subject       Subject                 @relation(fields: [subjectId], references: [id], onDelete: Restrict)
-  batchId       String                  @db.Uuid
-  batch         Batch                   @relation(fields: [batchId], references: [id], onDelete: Restrict)
-  divisionId    String                  @db.Uuid
-  division      Division                @relation(fields: [divisionId], references: [id], onDelete: Restrict)
+  sectionId     String                  @db.Uuid
+  section       Section                 @relation(fields: [sectionId], references: [id], onDelete: Restrict)
   semester      Int
   academicYear  String
   sessionDate   DateTime                @db.Date
@@ -46,8 +44,8 @@ model AttendanceSession {
   records       AttendanceRecord[]
   corrections   AttendanceCorrection[]
 
-  @@unique([subjectId, divisionId, sessionDate, slot])
-  @@index([batchId, divisionId, semester])
+  @@unique([subjectId, sectionId, sessionDate, slot])
+  @@index([sectionId, semester])
   @@index([subjectId, semester, status])
   @@index([sessionDate])
   @@map("attendance_session")
@@ -90,15 +88,17 @@ model AttendanceCorrection {
   @@map("attendance_correction")
 }
 
-/// Minimum attendance percentage. The most specific active row applies (subject, then batch, then
+/// Minimum attendance percentage. The most specific active row applies (subject, then program, then
 /// department, then institution). A change closes the current row and opens a new one.
 model AttendanceThreshold {
   id            String                   @id @default(uuid()) @db.Uuid
   level         AttendanceThresholdLevel
   departmentId  String?                  @db.Uuid
   department    Department?              @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  batchId       String?                  @db.Uuid
-  batch         Batch?                   @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  programId     String?                  @db.Uuid
+  program       Program?                 @relation(fields: [programId], references: [id], onDelete: Restrict)
+  /// Narrows a PROGRAM threshold to one admission year; null = every admission year.
+  admissionYear Int?
   subjectId     String?                  @db.Uuid
   subject       Subject?                 @relation(fields: [subjectId], references: [id], onDelete: Restrict)
   minPercent    Decimal                  @db.Decimal(5, 2)
@@ -111,26 +111,24 @@ model AttendanceThreshold {
 
   @@index([level, effectiveTo])
   @@index([departmentId])
-  @@index([batchId])
+  @@index([programId])
   @@index([subjectId])
   @@map("attendance_threshold")
 }
 
-/// Which faculty member teaches which subject to which division in an academic year.
+/// Which faculty member teaches which subject to which section in an academic year.
 model FacultySubjectAssignment {
   id           String   @id @default(uuid()) @db.Uuid
   facultyId    String
   subjectId    String   @db.Uuid
   subject      Subject  @relation(fields: [subjectId], references: [id], onDelete: Restrict)
-  batchId      String   @db.Uuid
-  batch        Batch    @relation(fields: [batchId], references: [id], onDelete: Restrict)
-  divisionId   String   @db.Uuid
-  division     Division @relation(fields: [divisionId], references: [id], onDelete: Restrict)
+  sectionId    String   @db.Uuid
+  section      Section  @relation(fields: [sectionId], references: [id], onDelete: Restrict)
   academicYear String
   createdAt    DateTime @default(now())
   createdById  String
 
-  @@unique([facultyId, subjectId, divisionId, academicYear])
+  @@unique([facultyId, subjectId, sectionId, academicYear])
   @@index([facultyId])
   @@index([subjectId])
   @@map("faculty_subject_assignment")

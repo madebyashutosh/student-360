@@ -18,7 +18,7 @@ import { ApiClientError, apiRequest } from "@/lib/api/client";
 import type { ExaminationReview } from "@/modules/academics";
 import type { ExaminationView, GradingSchemeView } from "@/modules/academics/shared";
 import type { StructureTree } from "@/modules/institution/shared";
-import { PlacementSelects } from "@/components/shared/placement-selects";
+import { PlacementSelects, emptyPlacement } from "@/components/shared/placement-selects";
 
 interface Props {
   examinations: ExaminationView[];
@@ -31,7 +31,7 @@ const errorMessage = (err: unknown, fallback: string) => (err instanceof ApiClie
 
 function CreateExaminationDialog({ open, onClose, structure, schemes }: { open: boolean; onClose: () => void; structure: Props["structure"]; schemes: Props["schemes"] }) {
   const router = useRouter();
-  const [form, setForm] = useState({ name: "", academicYear: "", semester: "", departmentId: "", batch: "", gradingSchemeId: "", defaultMaxMarks: "100" });
+  const [form, setForm] = useState({ name: "", academicYear: "", ...emptyPlacement(), gradingSchemeId: "", defaultMaxMarks: "100" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
@@ -69,7 +69,7 @@ function CreateExaminationDialog({ open, onClose, structure, schemes }: { open: 
       <DialogContent>
         <DialogHeader>
           <DialogTitle>New examination</DialogTitle>
-          <DialogDescription>An examination groups the marks of one batch for one semester. Marks are uploaded against it.</DialogDescription>
+          <DialogDescription>An examination groups the marks of one program (admission year) for one semester. Marks are uploaded against it.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
           {field("name", "Name", "End semester exam")}
@@ -77,8 +77,8 @@ function CreateExaminationDialog({ open, onClose, structure, schemes }: { open: 
           <PlacementSelects
             idPrefix="exam"
             tree={structure}
-            value={{ departmentId: form.departmentId, batch: form.batch, division: "", semester: form.semester }}
-            onChange={(p) => setForm((f) => ({ ...f, departmentId: p.departmentId, batch: p.batch, semester: p.semester }))}
+            value={form}
+            onChange={(p) => setForm((f) => ({ ...f, ...p }))}
             errors={errors}
           />
           {field("defaultMaxMarks", "Default maximum marks")}
@@ -155,7 +155,7 @@ function ReviewDialog({ exam, mode, onClose }: { exam: ExaminationView | null; m
         <DialogHeader>
           <DialogTitle>{mode === "publish" ? "Review and publish results" : "Withdraw published results"}</DialogTitle>
           <DialogDescription>
-            {exam?.name} · {exam?.departmentName} · {exam?.batch} · Semester {exam?.semester}.{" "}
+            {exam?.name} · {exam?.departmentName} · {exam?.programName} {exam?.admissionYear} · Semester {exam?.semester}.{" "}
             {mode === "publish" ? "Publishing makes the results visible to students. It is audited." : "Results go back to draft and disappear from student views. A reason is recorded in the audit log."}{" "}
             <HelpHint to={mode === "publish" ? "academicsPublish" : "academicsWithdraw"} />
           </DialogDescription>
@@ -214,14 +214,14 @@ export function ExaminationManager({ examinations, structure, schemes, can }: Pr
         <div className="overflow-x-auto rounded-lg border bg-card">
           <Table>
             <TableHeader>
-              <TableRow><TableHead>Examination</TableHead><TableHead>Department</TableHead><TableHead>Batch</TableHead><TableHead>Sem</TableHead><TableHead>Year</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Actions</TableHead></TableRow>
+              <TableRow><TableHead>Examination</TableHead><TableHead>Department</TableHead><TableHead>Program</TableHead><TableHead>Sem</TableHead><TableHead>Year</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Actions</TableHead></TableRow>
             </TableHeader>
             <TableBody>
               {examinations.map((e) => (
                 <TableRow key={e.id}>
                   <TableCell className="max-w-56 truncate font-medium">{e.name}</TableCell>
                   <TableCell>{e.departmentName}</TableCell>
-                  <TableCell>{e.batch}</TableCell>
+                  <TableCell>{e.programName ?? "—"}{e.admissionYear ? ` · ${e.admissionYear}` : ""}</TableCell>
                   <TableCell>{e.semester}</TableCell>
                   <TableCell>{e.academicYear}</TableCell>
                   <TableCell>

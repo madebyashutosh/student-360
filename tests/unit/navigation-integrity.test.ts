@@ -42,7 +42,7 @@ describe("subject helpers", () => {
   it("builds a distinct scope key per offering context", () => {
     const base = { departmentId: "d", semester: 3 };
     expect(offeringScopeKey(base)).toBe(offeringScopeKey({ ...base, programId: null }));
-    expect(offeringScopeKey(base)).not.toBe(offeringScopeKey({ ...base, batchId: "b" }));
+    expect(offeringScopeKey(base)).not.toBe(offeringScopeKey({ ...base, sectionId: "b" }));
     expect(offeringScopeKey(base)).not.toBe(offeringScopeKey({ ...base, academicYear: "2025-26" }));
   });
 

@@ -5,7 +5,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-import { PlacementSelects } from "@/components/shared/placement-selects";
+import { PlacementSelects, emptyPlacement, type Placement } from "@/components/shared/placement-selects";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
@@ -74,7 +74,7 @@ function SubjectDialog({ subject, open, onClose, structure }: { subject: Subject
           <PlacementSelects
             idPrefix="sub"
             tree={structure}
-            value={{ departmentId: form.departmentId, batch: "", division: "", semester: form.semester }}
+            value={{ ...emptyPlacement(), departmentId: form.departmentId, semester: form.semester }}
             onChange={(p) => setForm({ ...form, departmentId: p.departmentId, semester: p.semester })}
             show={{ semester: true }}
             lockDepartment={!!subject}
@@ -94,8 +94,8 @@ function SubjectDialog({ subject, open, onClose, structure }: { subject: Subject
   );
 }
 
-function CohortAllocationDialog({ open, onClose, subjects, structure }: { open: boolean; onClose: () => void; subjects: SubjectView[]; structure: StructureTree }) {
-  const [form, setForm] = useState({ departmentId: "", batch: "", division: "", semester: "", academicYear: "" });
+function SectionAllocationDialog({ open, onClose, subjects, structure }: { open: boolean; onClose: () => void; subjects: SubjectView[]; structure: StructureTree }) {
+  const [form, setForm] = useState<Placement & { academicYear: string }>({ ...emptyPlacement(), academicYear: "" });
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const { busy, error, run } = useSave(onClose);
   const available = subjects.filter((s) => s.isActive && s.departmentId === form.departmentId && s.semester === Number(form.semester));
@@ -103,16 +103,16 @@ function CohortAllocationDialog({ open, onClose, subjects, structure }: { open: 
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Allocate subjects to a batch</DialogTitle>
-          <DialogDescription>Allocates the chosen subjects to every student of the batch (and division). Students who already have a subject for the semester are skipped. <HelpHint to="academicsAllocation" /></DialogDescription>
+          <DialogTitle>Allocate subjects to students</DialogTitle>
+          <DialogDescription>Allocates the chosen subjects to every student of the chosen program and admission year (or one of its sections). Students who already have a subject for the semester are skipped. <HelpHint to="academicsAllocation" /></DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
           <PlacementSelects
             idPrefix="al"
             tree={structure}
-            value={{ departmentId: form.departmentId, batch: form.batch, division: form.division, semester: form.semester }}
+            value={form}
             onChange={(p) => { setForm({ ...form, ...p }); setPicked(new Set()); }}
-            show={{ batch: true, division: true, semester: true }}
+            show={{ program: true, year: true, section: true, semester: true }}
           />
           <div className="space-y-1.5"><Label htmlFor="al-year">Academic year</Label><Input id="al-year" placeholder="2025-26" value={form.academicYear} onChange={(e) => setForm({ ...form, academicYear: e.target.value })} /></div>
         </div>
@@ -128,7 +128,7 @@ function CohortAllocationDialog({ open, onClose, subjects, structure }: { open: 
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button disabled={busy || picked.size === 0} onClick={() => run(() => apiRequest("/api/v1/academics/allocations", "POST", { subjectIds: [...picked], semester: Number(form.semester), academicYear: form.academicYear.trim(), departmentId: form.departmentId, batch: form.batch.trim(), division: form.division.trim() || undefined }), "Subjects allocated")}>{busy ? "Allocating…" : "Allocate"}</Button>
+          <Button disabled={busy || picked.size === 0} onClick={() => run(() => apiRequest("/api/v1/academics/allocations", "POST", { subjectIds: [...picked], semester: Number(form.semester), academicYear: form.academicYear.trim(), departmentId: form.departmentId, programId: form.programId, admissionYear: Number(form.admissionYear), sectionId: form.sectionId || undefined }), "Subjects allocated")}>{busy ? "Allocating…" : "Allocate"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -224,7 +224,7 @@ export function StructureManager({ subjects, schemes, structure, can }: Props) {
 
       <TabsContent value="subjects" className="space-y-3">
         <div className="flex flex-wrap justify-end gap-2">
-          {can.allocate && <Button variant="outline" onClick={() => setAllocating(true)}>Allocate to batch</Button>}
+          {can.allocate && <Button variant="outline" onClick={() => setAllocating(true)}>Allocate to section</Button>}
           {can.subjects && <Button onClick={() => setSubjectDialog({ open: true, subject: null })}><Plus /> New subject</Button>}
         </div>
         {subjects.length === 0 ? (
@@ -281,7 +281,7 @@ export function StructureManager({ subjects, schemes, structure, can }: Props) {
       </TabsContent>
 
       <SubjectDialog open={subjectDialog.open} subject={subjectDialog.subject} onClose={() => setSubjectDialog({ open: false, subject: null })} structure={structure} />
-      <CohortAllocationDialog open={allocating} onClose={() => setAllocating(false)} subjects={subjects} structure={structure} />
+      <SectionAllocationDialog open={allocating} onClose={() => setAllocating(false)} subjects={subjects} structure={structure} />
       <SchemeDialog open={schemeDialog.open} scheme={schemeDialog.scheme} onClose={() => setSchemeDialog({ open: false, scheme: null })} />
     </Tabs>
   );

@@ -65,8 +65,6 @@ describe.skipIf(!configured)("access management (database)", () => {
       status: "PENDING_ACTIVATION" as const,
       institutionalId: null,
       departmentId: null,
-      batch: null,
-      division: null,
       phone: null,
     };
     const { id } = await createUser(admin.actor, input);
@@ -120,8 +118,6 @@ describe.skipIf(!configured)("access management (database)", () => {
         roles: ["FACULTY"],
         institutionalId: null,
         departmentId: null,
-        batch: null,
-        division: null,
         phone: null,
       }),
     ).rejects.toBeInstanceOf(AppError);

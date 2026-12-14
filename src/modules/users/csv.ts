@@ -9,7 +9,7 @@ export function csvCell(value: string | null | undefined): string {
 }
 
 export function usersToCsv(rows: UserRow[]): string {
-  const header = ["Name", "Email", "User ID", "Roles", "Department", "Batch", "Division", "Status", "Last login", "Created"];
+  const header = ["Name", "Email", "User ID", "Roles", "Department", "Section", "Status", "Last login", "Created"];
   const lines = rows.map((u) =>
     [
       u.name,
@@ -17,8 +17,7 @@ export function usersToCsv(rows: UserRow[]): string {
       u.institutionalId,
       u.roles.map((r) => ROLE_META[r].label).join("; "),
       u.department?.name,
-      u.batch,
-      u.division,
+      u.section,
       STATUS_LABELS[u.status],
       u.lastLoginAt?.toISOString(),
       u.createdAt.toISOString(),

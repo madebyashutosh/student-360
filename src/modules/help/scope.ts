@@ -20,12 +20,11 @@ const MODULE_PERMISSIONS: Record<string, Permission[]> = {
 export const SCOPE_LABELS: Record<Scope, string> = {
   all: "All records",
   department: "Own department",
-  batch: "Own batch",
   assigned: "Assigned students",
   self: "Own records only",
 };
 
-const SCOPE_BREADTH: Scope[] = ["all", "department", "batch", "assigned", "self"];
+const SCOPE_BREADTH: Scope[] = ["all", "department", "assigned", "self"];
 
 /** Distinct record scopes the roles' grants give within a module, widest first. Empty = not record-scoped. */
 export function scopesFor(roles: readonly Role[], moduleKey: string): Scope[] {

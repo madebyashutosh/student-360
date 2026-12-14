@@ -20,7 +20,7 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
   const filter = filterSchema.parse(await searchParams);
   const [overview, options] = await Promise.all([getOverview(actor, filter), getFilterOptions(actor)]);
   const { totals } = overview;
-  const filterKeys = caps.staff ? (["academicYear", "dept", "batch", "division", "semester", "subject", "faculty"] as const) : (["subject"] as const);
+  const filterKeys = caps.staff ? (["academicYear", "dept", "program", "section", "semester", "subject", "faculty"] as const) : (["subject"] as const);
 
   return (
     <>

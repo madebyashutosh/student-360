@@ -110,8 +110,8 @@ export default async function StudentProfilePage({
             <Field label="Institutional ID" mono>{student.institutionalId}</Field>
             <Field label="Admission number" mono>{student.admissionNumber}</Field>
             <Field label="Department">{student.department?.name}</Field>
-            <Field label="Batch">{student.batch}</Field>
-            <Field label="Division">{student.division}</Field>
+            <Field label="Program">{student.program?.name}</Field>
+            <Field label="Section">{student.section ? `Section ${student.section} · ${student.admissionYear}` : null}</Field>
             <Field label="Semester">{student.semester}</Field>
           </dl>
         </div>

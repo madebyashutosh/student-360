@@ -37,7 +37,7 @@ export const FAQS: FaqItem[] = [
     q: "Why was I signed out?",
     a: "Sessions last seven days and then expire. You are also signed out when an administrator revokes your sessions, or suspends or deactivates your account. Sign in again to continue; if sign-in is refused, contact an administrator.",
   },
-  { q: "Why can't I pick a batch, division or semester for a student?", a: "Those lists come from Institutional Structure and only show active entries that belong to the chosen department (and batch for divisions). Ask an administrator to add or reactivate the entry under Administration → Institutional Structure." },
+  { q: "Why can't I pick a program, section or semester for a student?", a: "Those lists come from Institutional Structure and only show active entries that belong to the chosen department ((and program for sections)). Ask an administrator to add or reactivate the entry under Administration → Institutional Structure." },
   { q: "Why are my academic figures missing a result?", a: "Only published results count. Marks still in draft, or results withdrawn for correction, are left out of SGPA, CGPA and backlogs until they are published again." },
 ];
 
@@ -79,7 +79,7 @@ export const GLOSSARY: GlossaryItem[] = [
   {
     term: "Scope",
     definition:
-      "How far a permission reaches over student data: all records, your own department, your own batch, only students assigned to you, or only your own records. A module permission never overrides scope.",
+      "How far a permission reaches over student data: all records, your own department, your own section, only students assigned to you, or only your own records. A module permission never overrides scope.",
   },
   {
     term: "Audit log",
@@ -93,15 +93,15 @@ export const GLOSSARY: GlossaryItem[] = [
   },
   {
     term: "Institutional structure",
-    definition: "The configured hierarchy of schools, departments, batches, divisions and semesters that students, subjects and examinations are placed in. Managed by administrators under Administration → Institutional Structure.",
+    definition: "The configured hierarchy of schools, departments, programs, sections and semesters that students, subjects and examinations are placed in. Managed by administrators under Administration → Institutional Structure.",
   },
   {
-    term: "Batch",
-    definition: "A cohort of students who joined a department in the same admission year, for example 2025. Batches belong to a department and contain divisions.",
+    term: "Program",
+    definition: "A degree or academic program within a department, such as B.Tech Computer Science. Programs contain sections.",
   },
   {
-    term: "Division",
-    definition: "A section of a batch, such as A or B.",
+    term: "Section",
+    definition: "A student group within a program and admission year, such as A, B or AA. The same label can exist in other programs and admission years.",
   },
   {
     term: "Deactivated (structure)",

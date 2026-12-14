@@ -30,7 +30,7 @@ prisma/
 
 ## Conventions
 
-UUID PKs for internal entities; institutional student ID is a separate unique column. FKs everywhere; indexes on FKs and filter/sort columns. Historical data is append-only (new rows for batch/division/semester changes). Related writes use transactions.
+UUID PKs for internal entities; institutional student ID is a separate unique column. FKs everywhere; indexes on FKs and filter/sort columns. Historical data is append-only (new rows for program/section/semester changes). Related writes use transactions.
 
 ## Better Auth models (implemented)
 
@@ -38,9 +38,9 @@ UUID PKs for internal entities; institutional student ID is a separate unique co
 
 ## Planned model (by domain)
 
-- **Institution:** School → Department → Program (optional) → Batch → Division; Semester per department. Academic years are derived strings, not a table.
-- **Subjects (implemented):** `Subject` (universal), `SubjectOffering` (subject × department/program/batch/division/semester/year, unique `scopeKey`), `SubjectPrerequisite`, `LecturePlanVersion` (+ `LecturePlanVersionTopic`; partial unique indexes allow one draft and one published per subject); `SubjectLecturePlan.versionId` optional FK. Migration `20261214070237_universal_subjects` is additive.
-- **Students:** Student (UUID, institutionalId, status), Guardian, Enrollment history (student, batch, division, semester, from/to).
+- **Institution:** School → Department → Program → Section; Semester per department. `Section` belongs directly to a Program and carries `admissionYear` and `expectedGraduationYear?`; unique `(programId, admissionYear, name)`; department is derived via the program. Batch/Division/Cohort no longer exist (ADR-0004, ADR-0005); see `docs/modules/institution.md`. Academic years are derived strings, not a table.
+- **Subjects (implemented):** `Subject` (universal), `SubjectOffering` (subject × department/program/admission year/section/semester/academic year, unique `scopeKey`), `SubjectPrerequisite`, `LecturePlanVersion` (+ `LecturePlanVersionTopic`; partial unique indexes allow one draft and one published per subject); `SubjectLecturePlan.versionId` optional FK. Migration `20261214070237_universal_subjects` is additive.
+- **Students:** Student (UUID, institutionalId, status), Guardian, Enrollment history (student, section (program derived), semester, from/to).
 - **Academics:** SubjectAllocation, Examination, Mark, SemesterResult (SGPA), cumulative CGPA, Backlog.
 - **Attendance:** AttendanceSession, AttendanceRecord; percentage and eligibility computed.
 - **Mentoring:** MentorAssignment, MentoringNote/Observation, Intervention.

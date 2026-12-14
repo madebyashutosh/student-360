@@ -41,23 +41,23 @@ export const hasUnrestrictedWrite = (actor: Actor): boolean =>
 export interface SessionScope {
   subjectId: string;
   departmentId: string;
-  divisionId: string;
+  sectionId: string;
   academicYear: string;
 }
 
 /**
- * Whether the actor may mark or correct attendance for this subject and division.
+ * Whether the actor may mark or correct attendance for this subject and section.
  * Needs the module action, a write grant covering the subject's department, and, unless unrestricted,
- * an assignment of the subject to the actor for this division and academic year.
+ * an assignment of the subject to the actor for this section and academic year.
  */
 export async function authorizeSessionWrite(actor: Actor, action: ModuleAction, scope: SessionScope): Promise<void> {
   await authorizeAttendance(actor, action, "attendance:write", { departmentId: scope.departmentId });
   if (hasUnrestrictedWrite(actor)) return;
   const assignment = await prisma.facultySubjectAssignment.findFirst({
-    where: { facultyId: actor.userId, subjectId: scope.subjectId, divisionId: scope.divisionId, academicYear: scope.academicYear },
+    where: { facultyId: actor.userId, subjectId: scope.subjectId, sectionId: scope.sectionId, academicYear: scope.academicYear },
     select: { id: true },
   });
-  if (!assignment) throw AppError.forbidden("You are not assigned to this subject and division");
+  if (!assignment) throw AppError.forbidden("You are not assigned to this subject and section");
 }
 
 export async function studentResource(studentId: string): Promise<Resource> {

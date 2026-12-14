@@ -131,8 +131,7 @@ export function UserDetailView({
                   {user.institutionalId && <span className="font-mono">{user.institutionalId}</span>}
                 </Field>
                 <Field label="Department / School">{user.department?.name}</Field>
-                <Field label="Batch">{user.batch}</Field>
-                <Field label="Division">{user.division}</Field>
+                <Field label="Section">{user.section}</Field>
                 <Field label="Phone">{user.phone}</Field>
                 <Field label="Last login">{user.lastLoginAt ? formatDateTime(user.lastLoginAt) : "Never"}</Field>
                 <Field label="Created">{formatDate(user.createdAt)}</Field>

@@ -26,7 +26,7 @@ const LIST_LIMIT = 2000;
 const userInclude = {
   roles: { select: { role: true } },
   profile: { include: { department: { select: { id: true, name: true, code: true } } } },
-  studentProfile: { select: { batch: true, division: true } },
+  studentProfile: { select: { section: { select: { name: true } } } },
 } satisfies Prisma.UserInclude;
 
 type UserWithProfile = Prisma.UserGetPayload<{ include: typeof userInclude }>;
@@ -40,8 +40,7 @@ function toRow(u: UserWithProfile): UserRow {
     institutionalId: u.profile?.institutionalId ?? null,
     roles: u.roles.map((r) => r.role),
     department: u.profile?.department ?? null,
-    batch: u.studentProfile?.batch ?? u.profile?.batch ?? null,
-    division: u.studentProfile?.division ?? u.profile?.division ?? null,
+    section: u.studentProfile?.section?.name ?? null,
     phone: u.profile?.phone ?? null,
     status: u.profile?.status ?? "PENDING_ACTIVATION",
     lastLoginAt: u.profile?.lastLoginAt ?? null,
@@ -231,8 +230,6 @@ export async function createUser(actor: Actor, input: CreateUserInput): Promise<
             status: input.status,
             institutionalId: input.institutionalId,
             departmentId: input.departmentId,
-            batch: input.batch,
-            division: input.division,
             phone: input.phone,
             invitedAt: input.status === "INVITED" ? new Date() : null,
           },
@@ -288,8 +285,6 @@ export async function updateUser(actor: Actor, id: string, input: UpdateUserInpu
         ...input,
         institutionalId: current.institutionalId,
         departmentId: current.department?.id ?? null,
-        batch: current.batch,
-        division: current.division,
       };
     }
     // Role rules must also hold against stored values when only part of the profile is edited.
@@ -314,15 +309,11 @@ export async function updateUser(actor: Actor, id: string, input: UpdateUserInpu
         userId: id,
         institutionalId: input.institutionalId,
         departmentId: input.departmentId,
-        batch: input.batch,
-        division: input.division,
         phone: input.phone,
       },
       update: {
         institutionalId: input.institutionalId,
         departmentId: input.departmentId,
-        batch: input.batch,
-        division: input.division,
         phone: input.phone,
       },
     });
@@ -331,16 +322,12 @@ export async function updateUser(actor: Actor, id: string, input: UpdateUserInpu
       name: current.name,
       institutionalId: current.institutionalId,
       departmentId: current.department?.id ?? null,
-      batch: current.batch,
-      division: current.division,
       phone: current.phone,
     };
     const after = {
       name: input.name,
       institutionalId: input.institutionalId,
       departmentId: input.departmentId,
-      batch: input.batch,
-      division: input.division,
       phone: input.phone,
     };
     const changed = (Object.keys(after) as (keyof typeof after)[]).filter((k) => before[k] !== after[k]);

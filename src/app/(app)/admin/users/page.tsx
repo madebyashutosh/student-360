@@ -147,14 +147,14 @@ async function Assignments({ actor, params }: { actor: Actor; params: SearchPara
       {users.length === 0 ? <EmptyState icon={Users} title="No users match" description="Try another role or search." /> : (
         <div className="overflow-x-auto rounded-lg border">
           <Table>
-            <TableHeader><TableRow><TableHead>User</TableHead><TableHead>Roles</TableHead><TableHead>Department</TableHead><TableHead>Batch / division</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>User</TableHead><TableHead>Roles</TableHead><TableHead>Department</TableHead><TableHead>Section</TableHead></TableRow></TableHeader>
             <TableBody>
               {users.map((u) => (
                 <TableRow key={u.id}>
                   <TableCell className="max-w-56 truncate"><Link href={`/admin/users/${u.id}`} className="font-medium hover:underline">{u.name}</Link></TableCell>
                   <TableCell className="text-xs">{u.roles.map((r) => ROLE_META[r].label).join(", ") || "—"}</TableCell>
                   <TableCell>{u.department?.name ?? "—"}</TableCell>
-                  <TableCell>{u.batch ? `${u.batch}${u.division ? ` · ${u.division}` : ""}` : "—"}</TableCell>
+                  <TableCell>{u.section ? `Section ${u.section}` : "—"}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

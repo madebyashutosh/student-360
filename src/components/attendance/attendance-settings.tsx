@@ -40,6 +40,7 @@ export function AttendanceSettings({ options, thresholds, assignments, faculty }
   const [level, setLevel] = useState<ThresholdLevel>("INSTITUTION");
   const [scopeId, setScopeId] = useState("");
   const [percent, setPercent] = useState("");
+  const [admissionYear, setAdmissionYear] = useState("");
   const [note, setNote] = useState("");
   const [history, setHistory] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -52,8 +53,8 @@ export function AttendanceSettings({ options, thresholds, assignments, faculty }
   const scopeItems =
     level === "DEPARTMENT"
       ? structure.departments.map((d) => ({ value: d.id, label: d.name }))
-      : level === "BATCH"
-        ? structure.batches.map((b) => ({ value: b.id, label: `${b.name} · ${structure.departments.find((d) => d.id === b.departmentId)?.code ?? ""}` }))
+      : level === "PROGRAM"
+        ? structure.programs.map((p) => ({ value: p.id, label: p.name }))
         : level === "SUBJECT"
           ? subjects.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))
           : [];
@@ -66,7 +67,7 @@ export function AttendanceSettings({ options, thresholds, assignments, faculty }
     try {
       await apiRequest("/api/v1/attendance/thresholds", "PUT", {
         level,
-        ...(level === "DEPARTMENT" ? { departmentId: scopeId } : level === "BATCH" ? { batchId: scopeId } : level === "SUBJECT" ? { subjectId: scopeId } : {}),
+        ...(level === "DEPARTMENT" ? { departmentId: scopeId } : level === "PROGRAM" ? { programId: scopeId, admissionYear: admissionYear.trim() || undefined } : level === "SUBJECT" ? { subjectId: scopeId } : {}),
         minPercent: percent,
         note: note.trim() || undefined,
       });
@@ -84,7 +85,7 @@ export function AttendanceSettings({ options, thresholds, assignments, faculty }
   async function saveAssignment() {
     setBusy(true);
     try {
-      await apiRequest("/api/v1/attendance/assignments", "POST", { facultyId, subjectId: ctx.subjectId, batchId: ctx.batchId, divisionId: ctx.divisionId, academicYear: ctx.academicYear });
+      await apiRequest("/api/v1/attendance/assignments", "POST", { facultyId, subjectId: ctx.subjectId, sectionId: ctx.sectionId, academicYear: ctx.academicYear });
       toast.success("Faculty assigned");
       router.refresh();
     } catch (err) {
@@ -115,7 +116,7 @@ export function AttendanceSettings({ options, thresholds, assignments, faculty }
         <h2 className="border-b px-4 py-2.5 text-sm font-semibold">Eligibility thresholds</h2>
         <div className="space-y-4 p-4">
           <p className="text-sm text-muted-foreground">
-            No threshold is built in. Until you set one, students show as not yet evaluated. When several apply, the most specific wins: subject, then batch, then department, then institution.
+            No threshold is built in. Until you set one, students show as not yet evaluated. When several apply, the most specific wins: subject, then program, then department, then institution.
           </p>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1.5">
@@ -132,6 +133,12 @@ export function AttendanceSettings({ options, thresholds, assignments, faculty }
                   <SelectTrigger id="th-scope" className="w-full"><SelectValue placeholder={`Select ${THRESHOLD_LEVEL_LABELS[level].toLowerCase()}`} /></SelectTrigger>
                   <SelectContent>{scopeItems.map((i) => <SelectItem key={i.value} value={i.value}>{i.label}</SelectItem>)}</SelectContent>
                 </Select>
+              </div>
+            )}
+            {level === "PROGRAM" && (
+              <div className="space-y-1.5">
+                <Label htmlFor="th-year">Admission year (optional)</Label>
+                <Input id="th-year" inputMode="numeric" placeholder="All admission years" value={admissionYear} onChange={(e) => setAdmissionYear(e.target.value)} />
               </div>
             )}
             <div className="space-y-1.5">
@@ -184,7 +191,7 @@ export function AttendanceSettings({ options, thresholds, assignments, faculty }
       <section className="rounded-lg border bg-card">
         <h2 className="border-b px-4 py-2.5 text-sm font-semibold">Faculty assignments</h2>
         <div className="space-y-4 p-4">
-          <p className="text-sm text-muted-foreground">Faculty can record attendance only for the subject and division assigned to them for an academic year.</p>
+          <p className="text-sm text-muted-foreground">Faculty can record attendance only for the subject and section assigned to them for an academic year.</p>
           <div className="space-y-1.5 sm:max-w-xs">
             <Label htmlFor="as-faculty">Faculty member</Label>
             <Select value={facultyId} onValueChange={setFacultyId}>
@@ -193,7 +200,7 @@ export function AttendanceSettings({ options, thresholds, assignments, faculty }
             </Select>
           </div>
           <ContextPicker options={options} value={ctx} onChange={setCtx} />
-          <Button onClick={saveAssignment} disabled={busy || !facultyId || !ctx.subjectId || !ctx.divisionId}>
+          <Button onClick={saveAssignment} disabled={busy || !facultyId || !ctx.subjectId || !ctx.sectionId}>
             {busy ? <Loader2 className="animate-spin" /> : <Plus />} Assign
           </Button>
         </div>
@@ -201,16 +208,16 @@ export function AttendanceSettings({ options, thresholds, assignments, faculty }
           <div className="p-4"><EmptyState icon={Plus} title="No assignments yet" description="Assign faculty so they can mark attendance for their subjects." /></div>
         ) : (
           <Table>
-            <TableHeader><TableRow><TableHead>Faculty</TableHead><TableHead>Subject</TableHead><TableHead>Batch / division</TableHead><TableHead>Year</TableHead><TableHead className="w-16" /></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>Faculty</TableHead><TableHead>Subject</TableHead><TableHead>Section</TableHead><TableHead>Year</TableHead><TableHead className="w-16" /></TableRow></TableHeader>
             <TableBody>
               {assignments.map((a) => (
                 <TableRow key={a.id}>
                   <TableCell>{a.facultyName}</TableCell>
                   <TableCell className="max-w-56 truncate"><span className="font-mono text-xs">{a.subjectCode}</span> {a.subjectName}</TableCell>
-                  <TableCell>{a.batchName} · {a.divisionName}</TableCell>
+                  <TableCell>Section {a.sectionName} · {a.programName} {a.admissionYear}</TableCell>
                   <TableCell>{a.academicYear}</TableCell>
                   <TableCell className="text-right">
-                    <Button variant="ghost" size="icon-sm" aria-label={`Remove ${a.facultyName} from ${a.subjectCode}`} onClick={() => setRemoving({ kind: "assignment", id: a.id, label: `${a.facultyName} · ${a.subjectCode} · ${a.divisionName}` })}>
+                    <Button variant="ghost" size="icon-sm" aria-label={`Remove ${a.facultyName} from ${a.subjectCode}`} onClick={() => setRemoving({ kind: "assignment", id: a.id, label: `${a.facultyName} · ${a.subjectCode} · ${a.sectionName}` })}>
                       <Trash2 />
                     </Button>
                   </TableCell>

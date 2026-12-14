@@ -55,8 +55,8 @@ export type SubjectListQuery = z.infer<typeof subjectListQuerySchema>;
 export const offeringSchema = z.object({
   departmentId: uuid,
   programId: z.preprocess(emptyToUndefined, uuid.optional()),
-  batchId: z.preprocess(emptyToUndefined, uuid.optional()),
-  divisionId: z.preprocess(emptyToUndefined, uuid.optional()),
+  admissionYear: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1990).max(2100).optional()),
+  sectionId: z.preprocess(emptyToUndefined, uuid.optional()),
   semester: semesterNumber,
   academicYear: z.preprocess(emptyToUndefined, academicYear.optional()),
 });
@@ -67,7 +67,8 @@ export const offeringListQuerySchema = paginationSchema.extend({
   subjectId: z.preprocess(emptyToUndefined, uuid.optional()),
   departmentId: z.preprocess(emptyToUndefined, uuid.optional()),
   programId: z.preprocess(emptyToUndefined, uuid.optional()),
-  batchId: z.preprocess(emptyToUndefined, uuid.optional()),
+  admissionYear: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1990).max(2100).optional()),
+  sectionId: z.preprocess(emptyToUndefined, uuid.optional()),
   semester: z.preprocess(emptyToUndefined, semesterNumber.optional()),
   academicYear: z.preprocess(emptyToUndefined, academicYear.optional()),
   status: z.enum(["active", "archived", "all"]).default("active"),

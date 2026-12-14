@@ -26,7 +26,7 @@ export const ACADEMIC_OPERATIONS_GUIDES: GuideContent[] = [
     related: others("ao-overview"),
     blocks: [
       { type: "h2", text: "Overview" },
-      { type: "p", text: "Academic Operations plans and tracks lectures: a lecture plan says what a subject needs, a semester calendar says when lectures can happen, a timetable places the lectures, and progress compares what was taught with where the schedule says it should be. Staff land on an Overview; students go straight to their division's timetable." },
+      { type: "p", text: "Academic Operations plans and tracks lectures: a lecture plan says what a subject needs, a semester calendar says when lectures can happen, a timetable places the lectures, and progress compares what was taught with where the schedule says it should be. Staff land on an Overview; students go straight to their section's timetable." },
       { type: "route", route: "/academic-operations", label: "Academic Operations" },
       { type: "h2", text: "Counting lectures" },
       { type: "list", items: [
@@ -53,7 +53,7 @@ export const ACADEMIC_OPERATIONS_GUIDES: GuideContent[] = [
         "Academic coordinators and administrators plan, generate and change schedules.",
         "Faculty record their own lectures and see the timetable and progress in their scope.",
         "Heads of department see what is in their department.",
-        "Students see only their own division's published timetable, progress and change history, read-only.",
+        "Students see only their own section's published timetable, progress and change history, read-only.",
       ] },
       { type: "callout", variant: "info", title: "Notifications", text: "Schedule events are raised inside the application only. Nothing is delivered by email, SMS or push, so check the Timetable and Change history for the current schedule." },
     ],
@@ -68,16 +68,16 @@ export const ACADEMIC_OPERATIONS_GUIDES: GuideContent[] = [
     related: others("ao-plans"),
     blocks: [
       { type: "h2", text: "Lecture Plans" },
-      { type: "p", text: "A lecture plan belongs to one subject, division and academic year. It lists the planned sessions in teaching order; each is Theory or Practical and has a topic. The number of planned sessions is the required lecture count for progress." },
+      { type: "p", text: "A lecture plan belongs to one subject, section and academic year. It lists the planned sessions in teaching order; each is Theory or Practical and has a topic. The number of planned sessions is the required lecture count for progress." },
       { type: "route", route: "/academic-operations/plans", label: "Lecture plans" },
       { type: "h2", text: "Create a plan" },
       { type: "steps", items: [
-        "Choose Create plan and select the subject, batch, division, academic year and semester.",
-        "Choose the faculty member. They must already be assigned to the subject and division for that year in Attendance.",
+        "Choose Create plan and select the subject, program, section, academic year and semester.",
+        "Choose the faculty member. They must already be assigned to the subject and section for that year in Attendance.",
         "Optionally choose a default Theory room and Practical room.",
         "Add the planned sessions with a type and topic each.",
       ] },
-      { type: "p", text: "Only one plan can exist for a subject, division and academic year. The subject must be active, belong to the batch's department and be taught in the chosen semester." },
+      { type: "p", text: "Only one plan can exist for a subject, section and academic year. The subject must be active, belong to the section's department and be taught in the chosen semester." },
       { type: "h2", text: "Edit a plan" },
       { type: "list", items: [
         "You can change the faculty and default rooms, edit a topic, add topics, remove a topic and reorder topics.",
@@ -86,7 +86,7 @@ export const ACADEMIC_OPERATIONS_GUIDES: GuideContent[] = [
       ] },
       { type: "callout", variant: "warning", title: "Editing a plan does not rewrite a published schedule", text: "Changing the faculty or rooms of a plan affects timetables generated afterwards. Lectures that are already published keep their faculty and room; use Reassign in Schedule management to change a published lecture. Added topics start unscheduled until you generate a timetable or use Add classes." },
       { type: "h2", text: "Plan detail" },
-      { type: "p", text: "A plan's page shows each planned session with its topic and, where one exists, its live lecture and status. Students can open plans of their own division, read-only." },
+      { type: "p", text: "A plan's page shows each planned session with its topic and, where one exists, its live lecture and status. Students can open plans of their own section, read-only." },
     ],
   },
   {
@@ -127,7 +127,7 @@ export const ACADEMIC_OPERATIONS_GUIDES: GuideContent[] = [
     related: others("ao-timetable"),
     blocks: [
       { type: "h2", text: "Timetable" },
-      { type: "p", text: "The timetable shows published lectures by semester, week or day. Staff filter by calendar, department, batch, division, subject, faculty, type and status; students see their own division's upcoming lectures." },
+      { type: "p", text: "The timetable shows published lectures by semester, week or day. Staff filter by calendar, department, program, section, subject, faculty, type and status; students see their own section's upcoming lectures." },
       { type: "route", route: "/academic-operations/timetable", label: "Timetable" },
       { type: "h2", text: "Preview, then publish" },
       { type: "steps", items: [
@@ -136,13 +136,13 @@ export const ACADEMIC_OPERATIONS_GUIDES: GuideContent[] = [
         "Publish the draft to turn it into lectures, or generate again. Regenerating replaces the previous draft; Discard removes it.",
       ] },
       { type: "callout", variant: "success", title: "Never automatic", text: "A timetable is never published automatically. Publishing re-checks the draft against the bookings that exist at that moment and fails, asking you to regenerate, if topics were scheduled since or a conflict appears." },
-      { type: "p", text: "Generation never overwrites published or completed lectures. It keeps each plan's topics in order, avoids faculty, division and room clashes, and spreads lectures across the semester unless a compact placement fits more of them." },
+      { type: "p", text: "Generation never overwrites published or completed lectures. It keeps each plan's topics in order, avoids faculty, section and room clashes, and spreads lectures across the semester unless a compact placement fits more of them." },
       { type: "h2", text: "Conflicts checked" },
       { type: "list", items: [
         "Holiday: the date is a holiday, vacation or non-working period.",
         "Calendar bounds: the date is outside the semester or not a working day.",
         "Slot pattern: the slot does not host that lecture type.",
-        "Faculty, division and room: the faculty member, the division or the room is already booked at an overlapping time, across calendars.",
+        "Faculty, section and room: the faculty member, the section or the room is already booked at an overlapping time, across calendars.",
       ] },
       { type: "callout", variant: "info", title: "Faculty availability", text: "Availability means existing bookings only. There is no separate availability, leave or preference model, so a faculty member is only treated as busy when they already have a lecture at that time." },
       { type: "p", text: "Sessions that cannot be placed are listed as unscheduled with a warning; add slots, extend the semester or reduce the plan." },
@@ -166,7 +166,7 @@ export const ACADEMIC_OPERATIONS_GUIDES: GuideContent[] = [
         "Cancel: cancel a scheduled lecture and choose what happens next: leave it unscheduled for manual action, propose a replacement slot, or shift pending sessions only as far as needed.",
         "Add classes: append topics to the plan and place them in free slots, moving later sessions only if you allow a shift.",
         "Shift: fill gaps left by cancelled sessions, moving later sessions only as far as order requires.",
-        "Reassign: give a scheduled lecture to another faculty member who is assigned to that subject and division and is not already teaching at that time.",
+        "Reassign: give a scheduled lecture to another faculty member who is assigned to that subject and section and is not already teaching at that time.",
       ] },
       { type: "p", text: "Cancel with propose or shift, Add classes and Shift show a preview of the proposed moves and any sessions that cannot be placed before you confirm. Completed and past lectures are never moved; only future scheduled lectures can shift." },
       { type: "h2", text: "Rules" },
@@ -192,11 +192,11 @@ export const ACADEMIC_OPERATIONS_GUIDES: GuideContent[] = [
       { type: "h2", text: "Separate until converted" },
       { type: "list", items: [
         "Extra classes are counted only in the extra columns of progress. They never reduce pending required lectures on their own.",
-        "To count an extra class towards the requirement, a coordinator converts it to a planned session of the same subject, division and type that does not already have a lecture. This never happens automatically.",
+        "To count an extra class towards the requirement, a coordinator converts it to a planned session of the same subject, section and type that does not already have a lecture. This never happens automatically.",
         "Only a scheduled or completed extra class can be converted.",
       ] },
       { type: "h2", text: "Creating one" },
-      { type: "p", text: "Choose the subject, division, faculty, type, date and slot, and give a topic and reason. The faculty member must be assigned to the subject and division, and the semester calendar for that subject must exist." },
+      { type: "p", text: "Choose the subject, section, faculty, type, date and slot, and give a topic and reason. The faculty member must be assigned to the subject and section, and the semester calendar for that subject must exist." },
     ],
   },
   {
@@ -209,7 +209,7 @@ export const ACADEMIC_OPERATIONS_GUIDES: GuideContent[] = [
     related: others("ao-progress"),
     blocks: [
       { type: "h2", text: "Progress" },
-      { type: "p", text: "Progress compares what has been taught with what the schedule says should have been taught by now, per subject and division, and week by week. Every figure is derived from saved lecture records." },
+      { type: "p", text: "Progress compares what has been taught with what the schedule says should have been taught by now, per subject and section, and week by week. Every figure is derived from saved lecture records." },
       { type: "route", route: "/academic-operations/progress", label: "Progress" },
       { type: "h2", text: "Expected versus actual" },
       { type: "list", items: [
@@ -272,7 +272,7 @@ export const ACADEMIC_OPERATIONS_GUIDES: GuideContent[] = [
         "The original date of a lecture is preserved across reschedules.",
       ] },
       { type: "h2", text: "Who can see it" },
-      { type: "p", text: "The change history is limited to your scope: staff see lectures in their department (administrators see all) and students see only their own division. The audit log is a separate module, visible only to people with access to it." },
+      { type: "p", text: "The change history is limited to your scope: staff see lectures in their department (administrators see all) and students see only their own section. The audit log is a separate module, visible only to people with access to it." },
     ],
   },
   {
@@ -289,7 +289,7 @@ export const ACADEMIC_OPERATIONS_GUIDES: GuideContent[] = [
       { type: "route", route: "/academic-operations/my-lectures", label: "My lectures" },
       { type: "h2", text: "What you can do" },
       { type: "list", items: [
-        "Mark completed: give the date it was conducted (not in the future), the topic actually taught and optional remarks. You can link the attendance session for the same subject and division.",
+        "Mark completed: give the date it was conducted (not in the future), the topic actually taught and optional remarks. You can link the attendance session for the same subject and section.",
         "Mark not conducted, or reopen a not-conducted lecture as scheduled if its slot is still free. Completed and cancelled lectures are not changed here.",
         "Report an issue: add a note for the coordinator.",
       ] },

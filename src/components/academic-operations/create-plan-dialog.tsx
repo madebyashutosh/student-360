@@ -22,13 +22,13 @@ export function CreatePlanDialog({ options }: { options: FilterOptions }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [form, setForm] = useState({ deptId: "", semester: "", batchId: "", divisionId: "", subjectId: "", academicYear: options.academicYears[0] ?? "", facultyId: "", theoryRoomId: NONE, practicalRoomId: NONE });
+  const [form, setForm] = useState({ deptId: "", semester: "", programId: "", sectionId: "", subjectId: "", academicYear: options.academicYears[0] ?? "", facultyId: "", theoryRoomId: NONE, practicalRoomId: NONE });
   const set = (patch: Partial<typeof form>) =>
-    setForm((f) => ({ ...f, ...patch, ...(("subjectId" in patch || "divisionId" in patch || "academicYear" in patch) && !("facultyId" in patch) ? { facultyId: "" } : {}) }));
-  const { faculty: eligibleFaculty } = useEligibleFaculty({ subjectId: form.subjectId, divisionId: form.divisionId, academicYear: form.academicYear.trim() });
+    setForm((f) => ({ ...f, ...patch, ...(("subjectId" in patch || "sectionId" in patch || "academicYear" in patch) && !("facultyId" in patch) ? { facultyId: "" } : {}) }));
+  const { faculty: eligibleFaculty } = useEligibleFaculty({ subjectId: form.subjectId, sectionId: form.sectionId, academicYear: form.academicYear.trim() });
 
-  const batches = options.batches.filter((b) => !form.deptId || b.departmentId === form.deptId);
-  const divisions = options.divisions.filter((d) => d.batchId === form.batchId);
+  const programs = options.programs.filter((p) => !form.deptId || p.departmentId === form.deptId);
+  const sections = options.sections.filter((s) => s.programId === form.programId);
   const subjects = options.subjects.filter((s) => (!form.deptId || s.departmentId === form.deptId) && (!form.semester || s.semester === Number(form.semester)));
   const classrooms = options.rooms.filter((r) => r.isActive && r.kind === "CLASSROOM");
   const labs = options.rooms.filter((r) => r.isActive && r.kind === "LAB");
@@ -39,8 +39,7 @@ export function CreatePlanDialog({ options }: { options: FilterOptions }) {
     try {
       const plan = await apiRequest<PlanDetail>("/api/v1/academic-operations/plans", "POST", {
         subjectId: form.subjectId,
-        batchId: form.batchId,
-        divisionId: form.divisionId,
+        sectionId: form.sectionId,
         academicYear: form.academicYear,
         semester: Number(form.semester),
         facultyId: form.facultyId,
@@ -75,13 +74,13 @@ export function CreatePlanDialog({ options }: { options: FilterOptions }) {
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Create lecture plan</DialogTitle>
-          <DialogDescription>One plan per subject and division. The faculty must already teach the subject to that division.</DialogDescription>
+          <DialogDescription>One plan per subject and section. The faculty must already teach the subject to that section.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
-          {select("cp-dept", "Department", form.deptId, (v) => set({ deptId: v, batchId: "", divisionId: "", subjectId: "" }), options.departments.map((d) => ({ value: d.id, label: d.name })))}
+          {select("cp-dept", "Department", form.deptId, (v) => set({ deptId: v, programId: "", sectionId: "", subjectId: "" }), options.departments.map((d) => ({ value: d.id, label: d.name })))}
           {select("cp-sem", "Semester", form.semester, (v) => set({ semester: v, subjectId: "" }), options.semesters.map((n) => ({ value: String(n), label: `Semester ${n}` })), errors.semester)}
-          {select("cp-batch", "Batch", form.batchId, (v) => set({ batchId: v, divisionId: "" }), batches.map((b) => ({ value: b.id, label: b.name })), errors.batchId)}
-          {select("cp-div", "Division", form.divisionId, (v) => set({ divisionId: v }), divisions.map((d) => ({ value: d.id, label: d.name })), errors.divisionId)}
+          {select("cp-program", "Program", form.programId, (v) => set({ programId: v, sectionId: "" }), programs.map((p) => ({ value: p.id, label: p.name })))}
+          {select("cp-section", "Section", form.sectionId, (v) => set({ sectionId: v }), sections.map((s) => ({ value: s.id, label: s.label })), errors.sectionId)}
           <div className="sm:col-span-2">
             {select("cp-subject", "Subject", form.subjectId, (v) => set({ subjectId: v }), subjects.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` })), errors.subjectId)}
           </div>
@@ -90,13 +89,13 @@ export function CreatePlanDialog({ options }: { options: FilterOptions }) {
             <Input id="cp-year" placeholder="2025-26" value={form.academicYear} onChange={(e) => set({ academicYear: e.target.value })} aria-invalid={!!errors.academicYear} />
             <FormMessage>{errors.academicYear}</FormMessage>
           </div>
-          {select("cp-faculty", "Faculty", form.facultyId, (v) => set({ facultyId: v }), eligibleFaculty.map((f) => ({ value: f.id, label: f.name })), errors.facultyId, form.subjectId && form.divisionId ? (eligibleFaculty.length ? "Select faculty" : "No faculty assigned") : "Select subject and division first")}
+          {select("cp-faculty", "Faculty", form.facultyId, (v) => set({ facultyId: v }), eligibleFaculty.map((f) => ({ value: f.id, label: f.name })), errors.facultyId, form.subjectId && form.sectionId ? (eligibleFaculty.length ? "Select faculty" : "No faculty assigned") : "Select subject and section first")}
           {select("cp-troom", "Theory room", form.theoryRoomId, (v) => set({ theoryRoomId: v }), [{ value: NONE, label: "No fixed room" }, ...classrooms.map((r) => ({ value: r.id, label: `${r.code} · ${r.name}` }))])}
           {select("cp-proom", "Practical lab", form.practicalRoomId, (v) => set({ practicalRoomId: v }), [{ value: NONE, label: "No fixed lab" }, ...labs.map((r) => ({ value: r.id, label: `${r.code} · ${r.name}` }))])}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)} disabled={busy}>Cancel</Button>
-          <Button onClick={create} disabled={busy || !form.subjectId || !form.divisionId || !form.facultyId || !form.semester}>
+          <Button onClick={create} disabled={busy || !form.subjectId || !form.sectionId || !form.facultyId || !form.semester}>
             {busy && <Loader2 className="animate-spin" />} Create plan
           </Button>
         </DialogFooter>

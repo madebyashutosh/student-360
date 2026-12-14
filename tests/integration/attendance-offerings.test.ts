@@ -5,7 +5,7 @@ import type { Actor } from "@/lib/permissions/types";
 import { ensureRegistry } from "@/modules/access";
 import { commitAttendanceImport, createSession, getAttendanceOptions, getStudentAttendance, previewAttendanceImport, submitSession } from "@/modules/attendance";
 import { allocateSubjects, createSubject, subjectSchema } from "@/modules/academics";
-import { createStudent, createStudentSchema, reassignDivision } from "@/modules/students";
+import { createStudent, createStudentSchema } from "@/modules/students";
 import { getAreaReferences } from "@/modules/references";
 import { archiveOffering, saveOffering } from "@/modules/subjects";
 
@@ -18,12 +18,12 @@ describe.skipIf(!configured)("attendance on subject offerings (database)", () =>
   let subjectId: string;
   let code: string;
   const dept: Record<"A" | "B" | "C", string> = { A: "", B: "", C: "" };
-  const batch: Record<"A" | "B" | "A2", string> = { A: "", B: "", A2: "" };
-  const division: Record<"A" | "B" | "A2", string> = { A: "", B: "", A2: "" };
+  const program: Record<"A" | "B", string> = { A: "", B: "" };
+  const section: Record<"A" | "B" | "A2", string> = { A: "", B: "", A2: "" };
   const student: Record<"A" | "B", Actor> = {} as never;
   let offeringB: string;
 
-  const ctx = (k: "A" | "B" | "A2", semester: number) => ({ academicYear: YEAR, semester, batchId: batch[k], divisionId: division[k] });
+  const ctx = (k: "A" | "B" | "A2", semester: number) => ({ academicYear: YEAR, semester, sectionId: section[k] });
   const csv = (id: string, date: string) => Buffer.from(["Student ID,Subject Code,Date,Status", `${id},${code},${date},Present`].join("\n"));
 
   beforeAll(async () => {
@@ -44,20 +44,23 @@ describe.skipIf(!configured)("attendance on subject offerings (database)", () =>
         { departmentId: dept.C, number: 1, name: "Semester 1" },
       ],
     });
-    batch.A = (await prisma.batch.create({ data: { departmentId: dept.A, name: "2024-28", admissionYear: 2024 } })).id;
-    batch.A2 = (await prisma.batch.create({ data: { departmentId: dept.A, name: "2025-29", admissionYear: 2025 } })).id;
-    batch.B = (await prisma.batch.create({ data: { departmentId: dept.B, name: "2023-27", admissionYear: 2023 } })).id;
-    division.A = (await prisma.division.create({ data: { batchId: batch.A, name: "A" } })).id;
-    division.A2 = (await prisma.division.create({ data: { batchId: batch.A2, name: "A" } })).id;
-    division.B = (await prisma.division.create({ data: { batchId: batch.B, name: "A" } })).id;
+    program.A = (await prisma.program.create({ data: { departmentId: dept.A, code: `${tag}-PA`, name: `${tag} Program A` } })).id;
+    program.B = (await prisma.program.create({ data: { departmentId: dept.B, code: `${tag}-PB`, name: `${tag} Program B` } })).id;
+    // Section A of 2024 and Section A of 2025 share a label and a program; only the admission year tells them apart.
+    section.A = (await prisma.section.create({ data: { programId: program.A, name: "A", admissionYear: 2024 } })).id;
+    section.A2 = (await prisma.section.create({ data: { programId: program.A, name: "A", admissionYear: 2025 } })).id;
+    section.B = (await prisma.section.create({ data: { programId: program.B, name: "A", admissionYear: 2023 } })).id;
 
     // The universal subject is catalogued under department A but offered elsewhere.
     code = `${tag}-UNI`;
     subjectId = (await createSubject(admin, subjectSchema.parse({ departmentId: dept.A, code, name: "Universal Maths", credits: 4, semester: 1 }))).id;
     await saveOffering(admin, subjectId, { departmentId: dept.B, semester: 3 });
     offeringB = (await prisma.subjectOffering.findFirstOrThrow({ where: { subjectId, departmentId: dept.B } })).id;
-    // Restricted to batch A only: the 2025 batch of the same department is not covered.
-    await prisma.subjectOffering.updateMany({ where: { subjectId, departmentId: dept.A }, data: { batchId: batch.A, scopeKey: `${dept.A}|-|1|${batch.A}|-|-` } });
+    // Restricted to Section A of 2024: Section A of 2025 in the same program is not covered.
+    await prisma.subjectOffering.updateMany({
+      where: { subjectId, departmentId: dept.A },
+      data: { programId: program.A, admissionYear: 2024, sectionId: section.A, scopeKey: `${dept.A}|${program.A}|1|2024|${section.A}|-` },
+    });
 
     for (const k of ["A", "B"] as const) {
       const created = await createStudent(
@@ -70,20 +73,19 @@ describe.skipIf(!configured)("attendance on subject offerings (database)", () =>
           admissionYear: k === "A" ? 2024 : 2023,
           accountStatus: "PENDING_ACTIVATION",
           departmentId: dept[k],
-          batch: k === "A" ? "2024-28" : "2023-27",
+          sectionId: section[k],
           semester: k === "A" ? 1 : 3,
         }),
       );
       student[k] = { userId: created.id, name: `Student ${k}`, roles: ["STUDENT"], studentId: created.id } as Actor;
-      await reassignDivision(admin, { studentIds: [created.id], divisionId: division[k] });
       await allocateSubjects(admin, { subjectIds: [subjectId], semester: k === "A" ? 1 : 3, academicYear: YEAR, studentIds: [created.id] });
     }
   });
 
   afterAll(async () => {
     const d = { department: { code: { startsWith: tag } } };
-    await prisma.attendanceRecord.deleteMany({ where: { session: { batch: d } } });
-    await prisma.attendanceSession.deleteMany({ where: { batch: d } });
+    await prisma.attendanceRecord.deleteMany({ where: { session: { section: { program: d } } } });
+    await prisma.attendanceSession.deleteMany({ where: { section: { program: d } } });
     await prisma.subjectAllocation.deleteMany({ where: { subject: d } });
     await prisma.subjectOffering.deleteMany({ where: { subject: d } });
     await prisma.lecturePlanVersion.deleteMany({ where: { subject: d } });
@@ -91,15 +93,15 @@ describe.skipIf(!configured)("attendance on subject offerings (database)", () =>
     await prisma.studentAcademicMapping.deleteMany({ where: { studentId: { in: Object.values(student).map((s) => s.userId) } } });
     await prisma.user.deleteMany({ where: { email: { startsWith: `${tag}.` } } });
     await prisma.auditLog.deleteMany({ where: { targetLabel: { contains: tag } } });
-    await prisma.division.deleteMany({ where: { batch: d } });
-    await prisma.batch.deleteMany({ where: d });
+    await prisma.section.deleteMany({ where: { program: d } });
+    await prisma.program.deleteMany({ where: d });
     await prisma.semester.deleteMany({ where: d });
     await prisma.department.deleteMany({ where: { code: { startsWith: tag } } });
   });
 
   it("records attendance for one subject offered in two departments and semesters", async () => {
-    const a = await createSession(admin, { subjectId, batchId: batch.A, divisionId: division.A, semester: 1, academicYear: YEAR, date: "2025-01-06", slot: 1 });
-    const b = await createSession(admin, { subjectId, batchId: batch.B, divisionId: division.B, semester: 3, academicYear: YEAR, date: "2025-01-06", slot: 1 });
+    const a = await createSession(admin, { subjectId, sectionId: section.A, semester: 1, academicYear: YEAR, date: "2025-01-06", slot: 1 });
+    const b = await createSession(admin, { subjectId, sectionId: section.B, semester: 3, academicYear: YEAR, date: "2025-01-06", slot: 1 });
     expect(a.id).not.toBe(b.id);
     await submitSession(admin, a.id, { marks: [{ studentId: student.A.userId, status: "PRESENT" }] });
     await submitSession(admin, b.id, { marks: [{ studentId: student.B.userId, status: "ABSENT" }] });
@@ -118,11 +120,11 @@ describe.skipIf(!configured)("attendance on subject offerings (database)", () =>
     }
   });
 
-  it("rejects a semester, batch or department the subject is not offered to", async () => {
+  it("rejects a semester, section or department the subject is not offered to", async () => {
     const base = { subjectId, academicYear: YEAR, date: "2025-03-03", slot: 1 };
-    await expect(createSession(admin, { ...base, batchId: batch.B, divisionId: division.B, semester: 1 })).rejects.toMatchObject({ status: 400 });
-    await expect(createSession(admin, { ...base, batchId: batch.A, divisionId: division.A, semester: 2 })).rejects.toMatchObject({ status: 400 });
-    await expect(createSession(admin, { ...base, batchId: batch.A2, divisionId: division.A2, semester: 1 })).rejects.toMatchObject({ status: 400 });
+    await expect(createSession(admin, { ...base, sectionId: section.B, semester: 1 })).rejects.toMatchObject({ status: 400 });
+    await expect(createSession(admin, { ...base, sectionId: section.A, semester: 2 })).rejects.toMatchObject({ status: 400 });
+    await expect(createSession(admin, { ...base, sectionId: section.A2, semester: 1 })).rejects.toMatchObject({ status: 400 });
     const bad = await previewAttendanceImport(admin, ctx("A2", 1), "x.csv", csv(`${tag}-IA`, "2025-03-03"));
     expect(bad.invalid).toBe(1);
   });
@@ -134,7 +136,7 @@ describe.skipIf(!configured)("attendance on subject offerings (database)", () =>
     expect(attendance.groups.find((g) => g.key === "departments")?.items.some((i) => i.id === dept.B)).toBe(true);
     const academics = await getAreaReferences(admin, "academics");
     expect(academics.groups.map((g) => g.key)).toEqual(["subjects", "departments", "modules"]);
-    // A student has no cohort scope, so nothing is listed.
+    // A student has no institutional scope, so nothing is listed.
     const own = await getAreaReferences(student.A, "attendance");
     expect(own.groups.filter((g) => g.key !== "modules").every((g) => g.count === 0)).toBe(true);
   });
@@ -146,7 +148,7 @@ describe.skipIf(!configured)("attendance on subject offerings (database)", () =>
     expect(choice?.offerings.some((o) => o.departmentId === dept.C)).toBe(false);
 
     await archiveOffering(admin, offeringB);
-    await expect(createSession(admin, { subjectId, batchId: batch.B, divisionId: division.B, semester: 3, academicYear: YEAR, date: "2025-04-01", slot: 1 })).rejects.toMatchObject({ status: 400 });
+    await expect(createSession(admin, { subjectId, sectionId: section.B, semester: 3, academicYear: YEAR, date: "2025-04-01", slot: 1 })).rejects.toMatchObject({ status: 400 });
     const historic = (await getStudentAttendance(admin, student.B.userId)).semesters.flatMap((s) => s.subjects);
     expect(historic[0].conducted).toBe(2);
   });

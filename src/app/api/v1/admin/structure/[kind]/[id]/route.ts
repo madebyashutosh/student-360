@@ -6,11 +6,9 @@ import {
   deleteStructure,
   departmentSchema,
   schoolSchema,
-  updateBatch,
-  updateBatchSchema,
   updateDepartment,
-  updateDivision,
-  updateDivisionSchema,
+  updateSection,
+  updateSectionSchema,
   updateProgram,
   updateProgramSchema,
   updateSchool,
@@ -34,11 +32,8 @@ export const PATCH = handle(async (request: Request, ctx: RouteContext<"/api/v1/
     case "programs":
       await updateProgram(actor, id, parse(updateProgramSchema, body));
       break;
-    case "batches":
-      await updateBatch(actor, id, parse(updateBatchSchema, body));
-      break;
-    case "divisions":
-      await updateDivision(actor, id, parse(updateDivisionSchema, body));
+    case "sections":
+      await updateSection(actor, id, parse(updateSectionSchema, body));
       break;
     case "semesters":
       await updateSemester(actor, id, parse(updateSemesterSchema, body));

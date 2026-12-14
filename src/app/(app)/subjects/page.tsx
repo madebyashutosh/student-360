@@ -17,6 +17,7 @@ import {
   CATEGORY_LABELS, SUBJECT_CATEGORIES, SUBJECT_TAB_LABELS, SUBJECT_TABS, findDuplicateCandidates, getSubjectOverview, listCatalogue, listOfferings,
   listPlanVersions, listSubjectHistory, listSubjectOptions, offeringListQuerySchema, planListQuerySchema, subjectListQuerySchema, type SubjectTab,
 } from "@/modules/subjects";
+import { structureOptions } from "@/modules/institution/shared";
 
 export const metadata: Metadata = { title: "Subject Management · Student 360" };
 
@@ -32,12 +33,7 @@ export default async function SubjectsPage({ searchParams }: { searchParams: Pro
   const tabs = SUBJECT_TABS.filter((t) => t !== "history" || edit);
   const tab: SubjectTab = tabs.find((t) => t === sp.tab) ?? "overview";
   const [tree, subjectOptions] = await Promise.all([getStructureTree(actor), listSubjectOptions(actor)]);
-  const structure = {
-    departments: tree.departments.map((d) => ({ id: d.id, name: d.name })),
-    programs: tree.programs.map((p) => ({ id: p.id, name: p.name, departmentId: p.departmentId })),
-    batches: tree.batches.map((b) => ({ id: b.id, name: b.name, departmentId: b.departmentId, programId: b.programId })),
-    divisions: tree.divisions.map((d) => ({ id: d.id, name: d.name, batchId: d.batchId })),
-  };
+  const structure = structureOptions(tree);
   const deptOptions = structure.departments.map((d) => ({ value: d.id, label: d.name }));
   const subjOptionsList = subjectOptions.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }));
 

@@ -35,12 +35,12 @@ export default async function AcademicOperationsOverview({ searchParams }: { sea
         breadcrumbs={[{ label: "Lecture Planning" }]}
         actions={<HelpHint to="aoOverview" />}
       />
-      <OpsFilters options={options} keys={["academicYear", "dept", "batch", "division", "semester", "subject", "faculty"]} />
+      <OpsFilters options={options} keys={["academicYear", "dept", "program", "section", "semester", "subject", "faculty"]} />
       {totals.plans === 0 ? (
         <EmptyState
           icon={ClipboardList}
           title="No lecture plans yet"
-          description="Create a lecture plan for a subject and division, then generate the timetable from the semester calendar."
+          description="Create a lecture plan for a subject and section, then generate the timetable from the semester calendar."
           action={caps.manage ? <Link href="/academic-operations/plans" className="text-sm font-medium text-informational hover:underline">Go to lecture plans</Link> : undefined}
         />
       ) : (
@@ -83,7 +83,7 @@ export default async function AcademicOperationsOverview({ searchParams }: { sea
                 {flagged.slice(0, 6).map((s) => (
                   <li key={s.planId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm">
                     <HealthBadge status={s.health.status} />
-                    <span className="font-medium"><span className="font-mono text-xs">{s.subjectCode}</span> {s.subjectName} · {s.divisionName}</span>
+                    <span className="font-medium"><span className="font-mono text-xs">{s.subjectCode}</span> {s.subjectName} · {s.sectionName}</span>
                     <span className="min-w-0 truncate text-muted-foreground">{s.health.reasons.join("; ")}</span>
                   </li>
                 ))}

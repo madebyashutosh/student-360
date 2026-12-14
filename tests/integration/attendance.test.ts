@@ -17,7 +17,7 @@ import {
   thresholdSchema,
 } from "@/modules/attendance";
 import { allocateSubjects, createSubject, subjectSchema } from "@/modules/academics";
-import { createStudent, createStudentSchema, reassignDivision } from "@/modules/students";
+import { createStudent, createStudentSchema } from "@/modules/students";
 
 const configured = !!process.env.DATABASE_URL && !!process.env.STORAGE_ENDPOINT;
 const tag = `at-${randomUUID().slice(0, 8)}`;
@@ -41,8 +41,7 @@ describe.skipIf(!configured)("attendance (database)", () => {
   let s2: Actor;
   let deptA: string;
   let deptB: string;
-  let batchId: string;
-  let divisionId: string;
+  let sectionId: string;
   let subjectId: string;
   const ids = [`${tag}-I1`, `${tag}-I2`];
 
@@ -52,14 +51,14 @@ describe.skipIf(!configured)("attendance (database)", () => {
       { studentId: s2.userId, status: b },
     ],
   });
-  const session = (date: string, slot = 1) => ({ subjectId, batchId, divisionId, semester: 1, academicYear: YEAR, date, slot });
+  const session = (date: string, slot = 1) => ({ subjectId, sectionId, semester: 1, academicYear: YEAR, date, slot });
 
   beforeAll(async () => {
     await ensureRegistry();
     deptA = (await prisma.department.create({ data: { name: `${tag} A`, code: `${tag}-A` } })).id;
     deptB = (await prisma.department.create({ data: { name: `${tag} B`, code: `${tag}-B` } })).id;
-    batchId = (await prisma.batch.create({ data: { departmentId: deptA, name: "2024-28", admissionYear: 2024 } })).id;
-    divisionId = (await prisma.division.create({ data: { batchId, name: "A" } })).id;
+    const programId = (await prisma.program.create({ data: { departmentId: deptA, code: `${tag}-P`, name: `${tag} Program` } })).id;
+    sectionId = (await prisma.section.create({ data: { programId, name: "A", admissionYear: 2024 } })).id;
     await prisma.semester.create({ data: { departmentId: deptA, number: 1, name: "Semester 1" } });
     admin = await makeActor("admin", "ADMINISTRATOR");
     faculty = await makeActor("faculty", "FACULTY", [deptA]);
@@ -77,7 +76,7 @@ describe.skipIf(!configured)("attendance (database)", () => {
           admissionYear: 2024,
           accountStatus: "PENDING_ACTIVATION",
           departmentId: deptA,
-          batch: "2024-28",
+          sectionId: sectionId,
           semester: 1,
         }),
       );
@@ -85,10 +84,9 @@ describe.skipIf(!configured)("attendance (database)", () => {
     };
     s1 = await mk(1);
     s2 = await mk(2);
-    await reassignDivision(admin, { studentIds: [s1.userId, s2.userId], divisionId });
     subjectId = (await createSubject(admin, subjectSchema.parse({ departmentId: deptA, code: `${tag}-CS1`, name: "Algorithms", credits: 4, semester: 1 }))).id;
     await allocateSubjects(admin, { subjectIds: [subjectId], semester: 1, academicYear: YEAR, studentIds: [s1.userId, s2.userId] });
-    await assignFaculty(admin, { facultyId: faculty.userId, subjectId, batchId, divisionId, academicYear: YEAR });
+    await assignFaculty(admin, { facultyId: faculty.userId, subjectId, sectionId, academicYear: YEAR });
   });
 
   afterAll(async () => {
@@ -105,20 +103,20 @@ describe.skipIf(!configured)("attendance (database)", () => {
     await prisma.studentAcademicMapping.deleteMany({ where: { studentId: { in: [s1.userId, s2.userId] } } });
     await prisma.user.deleteMany({ where: { email: { startsWith: `${tag}.` } } });
     await prisma.auditLog.deleteMany({ where: { OR: [{ actorLabel: { startsWith: `${tag}.` } }, { targetLabel: { contains: tag } }] } });
-    await prisma.division.deleteMany({ where: { batch: { department: { code: { startsWith: tag } } } } });
-    await prisma.batch.deleteMany({ where: { department: { code: { startsWith: tag } } } });
+    await prisma.section.deleteMany({ where: { program: { department: { code: { startsWith: tag } } } } });
+    await prisma.program.deleteMany({ where: { department: { code: { startsWith: tag } } } });
     await prisma.semester.deleteMany({ where: { department: { code: { startsWith: tag } } } });
     await prisma.department.deleteMany({ where: { code: { startsWith: tag } } });
   });
 
-  it("returns the same session for the same subject, division, date and number", async () => {
+  it("returns the same session for the same subject, section, date and number", async () => {
     const a = await createSession(faculty, session("2025-01-06"));
     const b = await createSession(faculty, session("2025-01-06"));
     expect(b.id).toBe(a.id);
     expect(await prisma.attendanceSession.count({ where: { subjectId, sessionDate: new Date("2025-01-06T00:00:00Z") } })).toBe(1);
   });
 
-  it("limits faculty to assigned subjects and divisions", async () => {
+  it("limits faculty to assigned subjects and sections", async () => {
     await expect(createSession(otherFaculty, session("2025-01-07"))).rejects.toMatchObject({ status: 403 });
   });
 
@@ -177,7 +175,7 @@ describe.skipIf(!configured)("attendance (database)", () => {
   });
 
   it("imports whole sessions once and reports a second import as duplicates", async () => {
-    const ctx = { academicYear: YEAR, semester: 1, batchId, divisionId };
+    const ctx = { academicYear: YEAR, semester: 1, sectionId };
     const file = (rows: string[]) => Buffer.from(["Student ID,Subject Code,Date,Status", ...rows].join("\n"));
     const good = file([`${ids[0]},${tag}-CS1,2025-02-03,Present`, `${ids[1]},${tag}-CS1,2025-02-03,absent`]);
     const preview = await previewAttendanceImport(faculty, ctx, "a.csv", good);

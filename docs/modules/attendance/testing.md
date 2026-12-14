@@ -22,4 +22,4 @@ Browser UI flows (Light/Dark, responsive layout), XLSX templates, CSV export con
 
 ## Edge cases to keep in mind
 
-Exactly-at-threshold, rounding at .005, threshold changed mid-semester, student moved division after marking (existing records are kept on the roster), inactive batch/division, future dates.
+Exactly-at-threshold, rounding at .005, threshold changed mid-semester, student moved section after marking (existing records are kept on the roster), inactive section, future dates.

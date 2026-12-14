@@ -37,7 +37,7 @@ function plan(id: string, types: ("THEORY" | "PRACTICAL")[], over: Partial<PlanI
     planId: id,
     subjectId: `sub-${id}`,
     subjectLabel: id.toUpperCase(),
-    divisionId: `div-${id}`,
+    sectionId: `div-${id}`,
     facultyId: `fac-${id}`,
     theoryRoomId: null,
     practicalRoomId: null,
@@ -119,12 +119,12 @@ describe("timetable engine", () => {
   it("never double-books a division across subjects or a room across divisions", () => {
     const sameDivision = generateTimetable({
       calendar: calendar(),
-      plans: [plan("a", Array(5).fill("THEORY"), { divisionId: "d" }), plan("b", Array(5).fill("THEORY"), { divisionId: "d" })],
+      plans: [plan("a", Array(5).fill("THEORY"), { sectionId: "d" }), plan("b", Array(5).fill("THEORY"), { sectionId: "d" })],
       busy: [],
     });
     const keys = sameDivision.placements.map((p) => `${p.date}|${p.startMinutes}`);
     expect(new Set(keys).size).toBe(keys.length);
-    expect(sameDivision.report.skipped.division).toBeGreaterThan(0);
+    expect(sameDivision.report.skipped.section).toBeGreaterThan(0);
 
     const sameRoom = generateTimetable({
       calendar: calendar(),
@@ -170,25 +170,25 @@ describe("timetable engine", () => {
 
 describe("conflict detection", () => {
   const cal = calendar({ holidays: [{ name: "Founders Day", startDate: "2025-01-08", endDate: "2025-01-08" }] });
-  const base = { type: "THEORY" as const, slotId: "s1", startMinutes: 540, endMinutes: 600, roomId: "r1", facultyId: "f1", divisionId: "d1" };
+  const base = { type: "THEORY" as const, slotId: "s1", startMinutes: 540, endMinutes: 600, roomId: "r1", facultyId: "f1", sectionId: "d1" };
 
   it("flags faculty, division and room clashes", () => {
     const placements = [
       { ...base, plannedSessionId: "x1", date: "2025-01-06" },
       { ...base, plannedSessionId: "x2", date: "2025-01-06", facultyId: "f2", roomId: "r2" },
-      { ...base, plannedSessionId: "x3", date: "2025-01-06", facultyId: "f3", divisionId: "d3" },
-      { ...base, plannedSessionId: "x4", date: "2025-01-06", roomId: "r9", divisionId: "d9" },
+      { ...base, plannedSessionId: "x3", date: "2025-01-06", facultyId: "f3", sectionId: "d3" },
+      { ...base, plannedSessionId: "x4", date: "2025-01-06", roomId: "r9", sectionId: "d9" },
     ];
     const kinds = findConflicts(cal, placements).map((c) => c.kind);
-    expect(kinds).toEqual(["DIVISION", "ROOM", "FACULTY"]);
+    expect(kinds).toEqual(["SECTION", "ROOM", "FACULTY"]);
   });
 
   it("flags holidays, off days, out-of-range dates and incompatible slots", () => {
     const conflicts = findConflicts(cal, [
       { ...base, plannedSessionId: "h", date: "2025-01-08" },
-      { ...base, plannedSessionId: "w", date: "2025-01-11", facultyId: "z1", divisionId: "z1", roomId: null },
-      { ...base, plannedSessionId: "o", date: "2025-03-03", facultyId: "z2", divisionId: "z2", roomId: null },
-      { ...base, plannedSessionId: "p", date: "2025-01-09", type: "PRACTICAL", facultyId: "z3", divisionId: "z3", roomId: null },
+      { ...base, plannedSessionId: "w", date: "2025-01-11", facultyId: "z1", sectionId: "z1", roomId: null },
+      { ...base, plannedSessionId: "o", date: "2025-03-03", facultyId: "z2", sectionId: "z2", roomId: null },
+      { ...base, plannedSessionId: "p", date: "2025-01-09", type: "PRACTICAL", facultyId: "z3", sectionId: "z3", roomId: null },
     ]);
     const kinds = conflicts.map((c) => `${c.plannedSessionId}:${c.kind}`);
     expect(kinds).toContain("h:HOLIDAY");
@@ -265,7 +265,7 @@ describe("re-planning after a change", () => {
 
   it("proposes the earliest free slot for a replacement", () => {
     const busy = [{ date: "2025-01-06", startMinutes: 540, endMinutes: 600, facultyId: "fac-a" }];
-    const slot = proposeSlot(cal, { type: "THEORY", facultyId: "fac-a", divisionId: "d", roomId: null }, busy, "2025-01-06");
+    const slot = proposeSlot(cal, { type: "THEORY", facultyId: "fac-a", sectionId: "d", roomId: null }, busy, "2025-01-06");
     expect(slot).toMatchObject({ date: "2025-01-07", slotId: "s1" });
   });
 });

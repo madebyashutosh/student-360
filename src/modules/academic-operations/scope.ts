@@ -40,10 +40,18 @@ export const holdsWide = (actor: Actor, permission: Permission): boolean =>
 
 export const isStudentOnly = (actor: Actor): boolean => !holdsWide(actor, "schedule:read");
 
-/** The division and semester a student currently belongs to. */
-export async function studentPlacement(userId: string): Promise<{ divisionId: string | null; batchId: string | null; semester: number | null }> {
-  const profile = await prisma.studentProfile.findUnique({ where: { userId }, select: { divisionId: true, batchId: true, semester: true } });
-  return { divisionId: profile?.divisionId ?? null, batchId: profile?.batchId ?? null, semester: profile?.semester ?? null };
+/** Where-fragment for the program / admission year / section filters of lecture plans and sessions. */
+export function sectionFilter(f: { program?: string; year?: number; section?: string }): { sectionId?: string; section?: { programId?: string; admissionYear?: number } } {
+  return {
+    ...(f.section ? { sectionId: f.section } : {}),
+    ...(f.program || f.year ? { section: { ...(f.program ? { programId: f.program } : {}), ...(f.year ? { admissionYear: f.year } : {}) } } : {}),
+  };
+}
+
+/** The section and semester a student currently belongs to. */
+export async function studentPlacement(userId: string): Promise<{ sectionId: string | null; semester: number | null }> {
+  const profile = await prisma.studentProfile.findUnique({ where: { userId }, select: { sectionId: true, semester: true } });
+  return { sectionId: profile?.sectionId ?? null, semester: profile?.semester ?? null };
 }
 
 /** Resource for a department-scoped write; rejects when the department is outside the actor's grant. */

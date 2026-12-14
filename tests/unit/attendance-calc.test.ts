@@ -6,7 +6,8 @@ const d = (s: string) => new Date(s);
 const th = (over: Partial<ThresholdCandidate>): ThresholdCandidate => ({
   level: "INSTITUTION",
   departmentId: null,
-  batchId: null,
+  programId: null,
+  admissionYear: null,
   subjectId: null,
   minPercent: 75,
   effectiveFrom: d("2026-01-01"),
@@ -59,10 +60,10 @@ describe("resolveThreshold", () => {
   const rows = [
     th({ level: "INSTITUTION", minPercent: 60 }),
     th({ level: "DEPARTMENT", departmentId: "dep", minPercent: 70 }),
-    th({ level: "BATCH", batchId: "bat", minPercent: 75 }),
+    th({ level: "PROGRAM", programId: "prog", admissionYear: 2025, minPercent: 75 }),
     th({ level: "SUBJECT", subjectId: "sub", minPercent: 80 }),
   ];
-  const ctx = { departmentId: "dep", batchId: "bat", subjectId: "sub" };
+  const ctx = { departmentId: "dep", programId: "prog", admissionYear: 2025, subjectId: "sub" };
 
   it("prefers the most specific scope", () => {
     expect(resolveThreshold(rows, ctx, d("2026-06-01"))?.minPercent).toBe(80);

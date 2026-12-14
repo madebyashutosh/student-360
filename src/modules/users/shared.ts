@@ -35,8 +35,8 @@ export interface UserRow {
   institutionalId: string | null;
   roles: Role[];
   department: { id: string; name: string; code: string } | null;
-  batch: string | null;
-  division: string | null;
+  /** Section of a student account (read-only here; edited in the student directory). */
+  section: string | null;
   phone: string | null;
   status: AccountStatus;
   lastLoginAt: Date | null;

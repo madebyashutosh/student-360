@@ -27,7 +27,7 @@ function LectureChip({ lecture, showFaculty }: { lecture: LectureView; showFacul
         {lecture.kind === "EXTRA" && <ExtraTag />}
       </div>
       <div className="truncate text-muted-foreground">
-        {lecture.divisionName}
+        {lecture.sectionName}
         {showFaculty && ` · ${lecture.facultyName}`}
         {lecture.roomLabel && ` · ${lecture.roomLabel}`}
       </div>
@@ -56,7 +56,7 @@ export function DayAgenda({ date, lectures, showFaculty }: { date: string; lectu
                   {l.kind === "EXTRA" && <ExtraTag />}
                 </div>
                 <p className="truncate text-xs text-muted-foreground">
-                  {l.batchName} · {l.divisionName}
+                  Section {l.sectionName} · {l.programLabel}
                   {showFaculty && ` · ${l.facultyName}`}
                   {l.roomLabel && ` · ${l.roomLabel}`}
                   {l.topic && ` · ${l.topic}`}

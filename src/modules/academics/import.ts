@@ -23,8 +23,8 @@ const examSelect = {
   id: true,
   name: true,
   semester: true,
-  batch: true,
-  batchId: true,
+  programId: true,
+  admissionYear: true,
   academicYear: true,
   departmentId: true,
   defaultMaxMarks: true,
@@ -33,7 +33,7 @@ const examSelect = {
 
 type ExamRow = Prisma.ExaminationGetPayload<{ select: typeof examSelect }>;
 
-const examLabel = (e: { name: string; semester: number; batch: string }) => `${e.name} · Sem ${e.semester} · ${e.batch}`;
+const examLabel = (e: { name: string; semester: number; admissionYear: number }) => `${e.name} · Sem ${e.semester} · ${e.admissionYear}`;
 
 async function loadExam(db: Db, id: string): Promise<ExamRow> {
   const exam = await db.examination.findUnique({ where: { id }, select: examSelect });
@@ -91,7 +91,7 @@ async function buildContext(db: Db, exam: ExamRow, headers: string[], staged: St
 
   const [students, subjects, existing] = await Promise.all([
     db.studentProfile.findMany({
-      where: { ...(exam.batchId ? { batchId: exam.batchId } : { batch: exam.batch }), user: { profile: { departmentId: exam.departmentId } } },
+      where: { section: { programId: exam.programId }, admissionYear: exam.admissionYear, user: { profile: { departmentId: exam.departmentId } } },
       select: { userId: true, admissionNumber: true, user: { select: { profile: { select: { institutionalId: true } } } } },
       take: 5000,
     }),
@@ -270,7 +270,7 @@ export async function listMarksImports(actor: Actor, examinationId?: string): Pr
     where: { ...(examinationId ? { examinationId } : {}), ...(scope ? { examination: { departmentId: { in: scope } } } : {}) },
     select: {
       id: true, fileName: true, examinationId: true, status: true, rowCount: true, importedCount: true, uploadedBy: true, uploadedAt: true, importedAt: true, summary: true,
-      examination: { select: { name: true, semester: true, batch: true } },
+      examination: { select: { name: true, semester: true, admissionYear: true } },
     },
     orderBy: { uploadedAt: "desc" },
     take: 100,
@@ -294,7 +294,7 @@ export async function listMarksImports(actor: Actor, examinationId?: string): Pr
 }
 
 const TEMPLATE_COLUMNS = [
-  { key: "studentId", header: "Student ID", required: true, width: 20, description: "Institutional student ID or admission number", accepted: "Must belong to the examination's department and batch" },
+  { key: "studentId", header: "Student ID", required: true, width: 20, description: "Institutional student ID or admission number", accepted: "Must belong to the examination's program (department, program and admission year)" },
   { key: "subjectCode", header: "Subject Code", required: true, width: 16, description: "Code of the subject", accepted: "Subject of the department, semester up to the examination's" },
   { key: "marksObtained", header: "Marks Obtained", required: true, width: 16, description: "Marks scored", accepted: "Number between 0 and the maximum marks" },
   { key: "maxMarks", header: "Maximum Marks", required: false, width: 16, description: "Maximum marks of the paper", accepted: "Positive number. Defaults to the examination's maximum marks" },
@@ -308,7 +308,7 @@ export async function buildMarksTemplate(actor: Actor, examinationId: string, fo
   await authorizeAcademics(actor, "CREATE", "academics:write", { departmentId: exam.departmentId });
   const [subjects, student] = await Promise.all([
     prisma.subject.findMany({ where: { departmentId: exam.departmentId, semester: { lte: exam.semester }, isActive: true }, select: { code: true }, orderBy: { code: "asc" }, take: 200 }),
-    prisma.studentProfile.findFirst({ where: { batch: exam.batch, user: { profile: { departmentId: exam.departmentId } } }, select: { admissionNumber: true, user: { select: { profile: { select: { institutionalId: true } } } } } }),
+    prisma.studentProfile.findFirst({ where: { section: { programId: exam.programId }, admissionYear: exam.admissionYear, user: { profile: { departmentId: exam.departmentId } } }, select: { admissionNumber: true, user: { select: { profile: { select: { institutionalId: true } } } } } }),
   ]);
   const sampleStudent = student?.user.profile?.institutionalId ?? student?.admissionNumber ?? "STU-0001";
   const codes = subjects.map((s) => s.code);

@@ -21,7 +21,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
     <>
       <PageHeader
         title={`${plan.subjectCode} · ${plan.subjectName}`}
-        description={`${plan.batchName} ${plan.divisionName} · ${plan.academicYear} · Semester ${plan.semester}`}
+        description={`${plan.programLabel} Section ${plan.sectionName} · ${plan.academicYear} · Semester ${plan.semester}`}
         breadcrumbs={[{ label: "Lecture Planning", href: "/academic-operations" }, { label: "Lecture plans", href: "/academic-operations/plans" }, { label: plan.subjectCode }]}
         actions={<HelpHint to="aoPlanEdits" />}
       />

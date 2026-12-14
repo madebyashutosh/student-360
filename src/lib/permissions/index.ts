@@ -18,8 +18,6 @@ function scopeAllows(grant: Grant, actor: Actor, resource: Resource): boolean {
         !!resource.departmentId &&
         !!actor.departmentIds?.includes(resource.departmentId)
       );
-    case "batch":
-      return !!resource.batchId && !!actor.batchIds?.includes(resource.batchId);
   }
 }
 

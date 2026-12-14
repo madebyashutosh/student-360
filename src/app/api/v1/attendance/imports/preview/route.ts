@@ -5,7 +5,7 @@ import { ATTENDANCE_IMPORT_LIMITS, importContextSchema, previewAttendanceImport 
 
 export const runtime = "nodejs";
 
-/** Multipart upload: academicYear, semester, batchId, divisionId and file. Nothing is saved. */
+/** Multipart upload: academicYear, semester, sectionId and file. Nothing is saved. */
 export const POST = handle(async (request: Request) => {
   const actor = await requireActor();
   let form: FormData;
@@ -14,7 +14,7 @@ export const POST = handle(async (request: Request) => {
   } catch {
     throw AppError.validation("Upload the attendance file as multipart form data");
   }
-  const ctx = parse(importContextSchema, Object.fromEntries(["academicYear", "semester", "batchId", "divisionId"].map((k) => [k, form.get(k)])));
+  const ctx = parse(importContextSchema, Object.fromEntries(["academicYear", "semester", "sectionId"].map((k) => [k, form.get(k)])));
   const file = form.get("file");
   if (!(file instanceof File)) throw AppError.validation("Choose an Excel (.xlsx) or CSV file to upload");
   if (file.size === 0) throw AppError.validation("The file is empty");

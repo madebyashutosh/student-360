@@ -26,7 +26,7 @@ import {
 
 const ROW_LIMIT = 3000;
 const HISTORY_LIMIT = 300;
-const NON_SUBJECT_LEVELS = ["BATCH", "DEPARTMENT", "INSTITUTION"] as const;
+const NON_SUBJECT_LEVELS = ["PROGRAM", "DEPARTMENT", "INSTITUTION"] as const;
 
 async function loadThresholds(asOf: Date): Promise<ThresholdCandidate[]> {
   const rows = await prisma.attendanceThreshold.findMany({
@@ -35,7 +35,8 @@ async function loadThresholds(asOf: Date): Promise<ThresholdCandidate[]> {
   return rows.map((t) => ({
     level: t.level,
     departmentId: t.departmentId,
-    batchId: t.batchId,
+    programId: t.programId,
+    admissionYear: t.admissionYear,
     subjectId: t.subjectId,
     minPercent: toNumber(t.minPercent),
     effectiveFrom: t.effectiveFrom,
@@ -50,7 +51,7 @@ export async function getAttendanceFilterOptions(actor: Actor): Promise<Attendan
     loadStructure({ includeInactive: true, departmentIds: scope }),
     prisma.subject.findMany({
       where: scope ? { offerings: { some: { departmentId: { in: scope } } } } : {},
-      select: { id: true, code: true, name: true, offerings: { where: scope ? { departmentId: { in: scope } } : {}, select: { departmentId: true, semester: true, batchId: true, divisionId: true, academicYear: true } } },
+      select: { id: true, code: true, name: true, offerings: { where: scope ? { departmentId: { in: scope } } : {}, select: { departmentId: true, semester: true, programId: true, admissionYear: true, sectionId: true, academicYear: true } } },
       orderBy: { code: "asc" },
       take: 2000,
     }),
@@ -81,14 +82,14 @@ export async function getStudentAttendance(actor: Actor, studentId: string, asOf
       select: {
         name: true,
         profile: { select: { institutionalId: true, departmentId: true, department: { select: { name: true } } } },
-        studentProfile: { select: { batchId: true, batch: true, division: true, semester: true } },
+        studentProfile: { select: { admissionYear: true, semester: true, section: { select: { name: true, programId: true, program: { select: { name: true } } } } } },
       },
     }),
     prisma.attendanceRecord.findMany({
       where: { studentId, session: { status: "SUBMITTED", sessionDate: { lte: asOf } } },
       select: {
         status: true,
-        session: { select: { id: true, sessionDate: true, slot: true, semester: true, academicYear: true, batchId: true, batch: { select: { departmentId: true } }, subject: { select: { id: true, code: true, name: true } } } },
+        session: { select: { id: true, sessionDate: true, slot: true, semester: true, academicYear: true, section: { select: { programId: true, admissionYear: true, program: { select: { departmentId: true } } } }, subject: { select: { id: true, code: true, name: true } } } },
       },
     }),
     prisma.subjectAllocation.findMany({ where: { studentId }, select: { semester: true, academicYear: true, subject: { select: { id: true, code: true, name: true } } } }),
@@ -102,9 +103,9 @@ export async function getStudentAttendance(actor: Actor, studentId: string, asOf
   ]);
   if (!user?.studentProfile) throw AppError.notFound("Student not found");
 
-  // Department comes from where the student sits (session batch / profile), never from the subject's home value.
+  // Department comes from where the student sits (session section / profile), never from the subject's home value.
   type Subject = { id: string; code: string; name: string; departmentId: string | undefined };
-  const semesters = new Map<number, { year: string | null; subjects: Map<string, { subject: Subject; batchId: string | null; tally: Tally }> }>();
+  const semesters = new Map<number, { year: string | null; subjects: Map<string, { subject: Subject; programId: string | null; admissionYear: number | null; tally: Tally }> }>();
   const bucket = (semester: number) => {
     let s = semesters.get(semester);
     if (!s) semesters.set(semester, (s = { year: null, subjects: new Map() }));
@@ -113,31 +114,33 @@ export async function getStudentAttendance(actor: Actor, studentId: string, asOf
   for (const a of allocations) {
     const s = bucket(a.semester);
     s.year = s.year ?? a.academicYear;
-    if (!s.subjects.has(a.subject.id)) s.subjects.set(a.subject.id, { subject: { ...a.subject, departmentId: user.profile?.departmentId ?? undefined }, batchId: null, tally: { attended: 0, conducted: 0 } });
+    if (!s.subjects.has(a.subject.id)) s.subjects.set(a.subject.id, { subject: { ...a.subject, departmentId: user.profile?.departmentId ?? undefined }, programId: null, admissionYear: null, tally: { attended: 0, conducted: 0 } });
   }
   for (const r of records) {
     const s = bucket(r.session.semester);
     s.year = r.session.academicYear;
-    const entry = s.subjects.get(r.session.subject.id) ?? { subject: { ...r.session.subject, departmentId: r.session.batch.departmentId }, batchId: r.session.batchId, tally: { attended: 0, conducted: 0 } };
-    entry.batchId = r.session.batchId;
+    const entry = s.subjects.get(r.session.subject.id) ?? { subject: { ...r.session.subject, departmentId: r.session.section.program.departmentId }, programId: r.session.section.programId, admissionYear: r.session.section.admissionYear, tally: { attended: 0, conducted: 0 } };
+    entry.programId = r.session.section.programId;
+    entry.admissionYear = r.session.section.admissionYear;
     entry.tally.conducted += 1;
     if (ATTENDED_STATUSES.includes(r.status)) entry.tally.attended += 1;
     s.subjects.set(r.session.subject.id, entry);
   }
 
-  const fallbackBatch = user.studentProfile.batchId;
+  const fallbackProgram = user.studentProfile.section?.programId ?? null;
+  const fallbackYear = user.studentProfile.admissionYear;
   const result: SemesterAttendance[] = [...semesters.entries()]
     .sort(([a], [b]) => b - a)
     .map(([semester, s]) => {
       const subjects = [...s.subjects.values()]
         .sort((a, b) => a.subject.code.localeCompare(b.subject.code))
         .map((e) => {
-          const t = resolveThreshold(thresholds, { departmentId: e.subject.departmentId, batchId: e.batchId ?? fallbackBatch, subjectId: e.subject.id }, asOf);
+          const t = resolveThreshold(thresholds, { departmentId: e.subject.departmentId, programId: e.programId ?? fallbackProgram, admissionYear: e.admissionYear ?? fallbackYear, subjectId: e.subject.id }, asOf);
           return subjectRow({ subjectId: e.subject.id, subjectCode: e.subject.code, subjectName: e.subject.name }, e.tally, t?.minPercent ?? null);
         });
       const total = subjects.reduce<Tally>((acc, x) => ({ attended: acc.attended + x.attended, conducted: acc.conducted + x.conducted }), { attended: 0, conducted: 0 });
       const first = [...s.subjects.values()][0];
-      const overall = resolveThreshold(thresholds, { departmentId: first?.subject.departmentId, batchId: first?.batchId ?? fallbackBatch }, asOf, [...NON_SUBJECT_LEVELS]);
+      const overall = resolveThreshold(thresholds, { departmentId: first?.subject.departmentId, programId: first?.programId ?? fallbackProgram, admissionYear: first?.admissionYear ?? fallbackYear }, asOf, [...NON_SUBJECT_LEVELS]);
       const ev = evaluateEligibility(total.attended, total.conducted, overall?.minPercent ?? null);
       return { semester, academicYear: s.year, ...total, percent: attendancePercent(total.attended, total.conducted), threshold: overall?.minPercent ?? null, status: ev.status, reason: ev.reason, subjects };
     });
@@ -153,8 +156,9 @@ export async function getStudentAttendance(actor: Actor, studentId: string, asOf
       name: user.name,
       institutionalId: user.profile?.institutionalId ?? null,
       department: user.profile?.department?.name ?? null,
-      batch: user.studentProfile.batch,
-      division: user.studentProfile.division,
+      program: user.studentProfile.section?.program.name ?? null,
+      admissionYear: user.studentProfile.admissionYear,
+      section: user.studentProfile.section?.name ?? null,
       currentSemester: user.studentProfile.semester,
     },
     semesters: result,
@@ -174,7 +178,7 @@ export async function getStudentAttendance(actor: Actor, studentId: string, asOf
   };
 }
 
-// ---------- cohort ----------
+// ---------- groups of students ----------
 
 interface TallyRow {
   studentId: string;
@@ -184,7 +188,7 @@ interface TallyRow {
   conducted: bigint;
 }
 
-/** One row per student and allocated subject, with eligibility. The base of every cohort view. */
+/** One row per student and allocated subject, with eligibility. The base of every group view. */
 async function loadSubjectRows(actor: Actor, filters: AttendanceFilters): Promise<{ rows: EligibilityRow[]; truncated: boolean; sessions: number; subjectIds: Set<string> }> {
   await authorizeAttendance(actor, "VIEW", "attendance:read", {});
   const scope = departmentScope(actor, "attendance:read");
@@ -196,8 +200,9 @@ async function loadSubjectRows(actor: Actor, filters: AttendanceFilters): Promis
       ...(filters.subject ? { subjectId: filters.subject } : {}),
       ...(filters.academicYear ? { academicYear: filters.academicYear } : {}),
       student: {
-        ...(filters.batch ? { batchId: filters.batch } : {}),
-        ...(filters.division ? { divisionId: filters.division } : {}),
+        ...(filters.program ? { section: { programId: filters.program } } : {}),
+        ...(filters.year ? { admissionYear: filters.year } : {}),
+        ...(filters.section ? { sectionId: filters.section } : {}),
         user: { AND: [...(filters.dept ? [{ profile: { departmentId: filters.dept } }] : []), ...(scope ? [{ profile: { departmentId: { in: scope } } }] : []), ...(userFilter ? [userFilter] : [])] },
         academicStatus: "ACTIVE",
       },
@@ -206,7 +211,7 @@ async function loadSubjectRows(actor: Actor, filters: AttendanceFilters): Promis
       studentId: true,
       semester: true,
       subject: { select: { id: true, code: true } },
-      student: { select: { batchId: true, batch: true, division: true, user: { select: { name: true, profile: { select: { institutionalId: true, departmentId: true } } } } } },
+      student: { select: { admissionYear: true, section: { select: { programId: true, name: true, program: { select: { name: true } } } }, user: { select: { name: true, profile: { select: { institutionalId: true, departmentId: true } } } } } },
     },
     orderBy: [{ studentId: "asc" }, { subjectId: "asc" }],
     take: ROW_LIMIT + 1,
@@ -230,14 +235,15 @@ async function loadSubjectRows(actor: Actor, filters: AttendanceFilters): Promis
   const thresholds = await loadThresholds(new Date());
   const rows: EligibilityRow[] = page.map((a) => {
     const t = tallyBy.get(`${a.studentId}:${a.subject.id}:${a.semester}`) ?? { attended: 0, conducted: 0 };
-    const threshold = resolveThreshold(thresholds, { departmentId: a.student.user.profile?.departmentId ?? undefined, batchId: a.student.batchId, subjectId: a.subject.id })?.minPercent ?? null;
+    const threshold = resolveThreshold(thresholds, { departmentId: a.student.user.profile?.departmentId ?? undefined, programId: a.student.section?.programId, admissionYear: a.student.admissionYear, subjectId: a.subject.id })?.minPercent ?? null;
     const ev = evaluateEligibility(t.attended, t.conducted, threshold);
     return {
       studentId: a.studentId,
       name: a.student.user.name,
       institutionalId: a.student.user.profile?.institutionalId ?? null,
-      batch: a.student.batch,
-      division: a.student.division,
+      program: a.student.section?.program.name ?? null,
+      admissionYear: a.student.admissionYear,
+      section: a.student.section?.name ?? null,
       semester: a.semester,
       subjectId: a.subject.id,
       subjectCode: a.subject.code,
@@ -252,13 +258,15 @@ async function loadSubjectRows(actor: Actor, filters: AttendanceFilters): Promis
   const sessions = await prisma.attendanceSession.count({
     where: {
       status: "SUBMITTED",
-      ...(scope ? { batch: { departmentId: { in: scope } } } : {}),
-      ...(filters.batch ? { batchId: filters.batch } : {}),
-      ...(filters.division ? { divisionId: filters.division } : {}),
+      ...(filters.section ? { sectionId: filters.section } : {}),
       ...(filters.semester ? { semester: filters.semester } : {}),
       ...(filters.subject ? { subjectId: filters.subject } : {}),
       ...(filters.academicYear ? { academicYear: filters.academicYear } : {}),
-      ...(filters.dept ? { batch: { departmentId: filters.dept } } : {}),
+      section: {
+        ...(filters.program ? { programId: filters.program } : {}),
+        ...(filters.year ? { admissionYear: filters.year } : {}),
+        program: { ...(scope ? { departmentId: { in: scope } } : {}), ...(filters.dept ? { departmentId: filters.dept } : {}) },
+      },
     },
   });
   return { rows, truncated, sessions, subjectIds: new Set(page.map((a) => a.subject.id)) };
@@ -266,14 +274,14 @@ async function loadSubjectRows(actor: Actor, filters: AttendanceFilters): Promis
 
 const emptyCounts = (): Record<EligibilityStatus, number> => ({ ELIGIBLE: 0, BELOW_THRESHOLD: 0, NOT_EVALUATED: 0 });
 
-/** Semester-level status per student: overall percentage against the batch / department / institution threshold. */
+/** Semester-level status per student: overall percentage against the program / department / institution threshold. */
 async function rollupSemesters(rows: EligibilityRow[]): Promise<EligibilityRow[]> {
   const thresholds = await loadThresholds(new Date());
   const meta = await prisma.studentProfile.findMany({
     where: { userId: { in: [...new Set(rows.map((r) => r.studentId))] } },
-    select: { userId: true, batchId: true, user: { select: { profile: { select: { departmentId: true } } } } },
+    select: { userId: true, admissionYear: true, section: { select: { programId: true } }, user: { select: { profile: { select: { departmentId: true } } } } },
   });
-  const ctx = new Map(meta.map((m) => [m.userId, { batchId: m.batchId, departmentId: m.user.profile?.departmentId ?? null }]));
+  const ctx = new Map(meta.map((m) => [m.userId, { programId: m.section?.programId ?? null, admissionYear: m.admissionYear, departmentId: m.user.profile?.departmentId ?? null }]));
   const groups = new Map<string, EligibilityRow>();
   for (const r of rows) {
     const key = `${r.studentId}:${r.semester}`;
@@ -284,7 +292,7 @@ async function rollupSemesters(rows: EligibilityRow[]): Promise<EligibilityRow[]
   }
   return [...groups.values()].map((g) => {
     const c = ctx.get(g.studentId);
-    const threshold = resolveThreshold(thresholds, { departmentId: c?.departmentId, batchId: c?.batchId }, new Date(), [...NON_SUBJECT_LEVELS])?.minPercent ?? null;
+    const threshold = resolveThreshold(thresholds, { departmentId: c?.departmentId, programId: c?.programId, admissionYear: c?.admissionYear }, new Date(), [...NON_SUBJECT_LEVELS])?.minPercent ?? null;
     const ev = evaluateEligibility(g.attended, g.conducted, threshold);
     return { ...g, percent: attendancePercent(g.attended, g.conducted), threshold, status: ev.status, reason: ev.reason };
   });
@@ -336,7 +344,7 @@ export async function getAttendanceDashboard(actor: Actor, filters: AttendanceFi
     .sort((a, b) => a.code.localeCompare(b.code));
 
   const scope = departmentScope(actor, "attendance:read");
-  const openSessions = await prisma.attendanceSession.count({ where: { status: "OPEN", ...(scope ? { batch: { departmentId: { in: scope } } } : {}) } });
+  const openSessions = await prisma.attendanceSession.count({ where: { status: "OPEN", ...(scope ? { section: { program: { departmentId: { in: scope } } } } : {}) } });
 
   return {
     studentsTracked: new Set(base.rows.map((r) => r.studentId)).size,
@@ -350,13 +358,13 @@ export async function getAttendanceDashboard(actor: Actor, filters: AttendanceFi
   };
 }
 
-export type ReportGroup = "batch" | "division" | "semester" | "subject";
+export type ReportGroup = "program" | "section" | "semester" | "subject";
 
-/** Batch-, division-, semester- or subject-wise report with eligibility counts. */
+/** Program-, section-, semester- or subject-wise report with eligibility counts. */
 export async function getAttendanceReport(actor: Actor, filters: AttendanceFilters, groupBy: ReportGroup): Promise<{ rows: ReportRow[]; truncated: boolean }> {
   const base = await loadSubjectRows(actor, filters);
   const rows = groupBy === "subject" ? base.rows : await rollupSemesters(base.rows);
-  const keyOf = (r: EligibilityRow) => ({ batch: r.batch ?? "No batch", division: `${r.batch ?? "No batch"} · ${r.division ?? "No division"}`, semester: `Semester ${r.semester}`, subject: r.subjectCode ?? "—" })[groupBy];
+  const keyOf = (r: EligibilityRow) => ({ program: r.program ?? "No program", section: `${r.program ?? "No program"} · ${r.admissionYear} · ${r.section ?? "No section"}`, semester: `Semester ${r.semester}`, subject: r.subjectCode ?? "—" })[groupBy];
   const groups = new Map<string, EligibilityRow[]>();
   for (const r of rows) groups.set(keyOf(r), [...(groups.get(keyOf(r)) ?? []), r]);
   const out = [...groups.entries()]

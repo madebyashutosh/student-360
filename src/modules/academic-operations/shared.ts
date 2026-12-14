@@ -119,10 +119,9 @@ export interface PlanSummary {
   subjectCode: string;
   subjectName: string;
   departmentId: string;
-  batchId: string;
-  batchName: string;
-  divisionId: string;
-  divisionName: string;
+  programLabel: string;
+  sectionId: string;
+  sectionName: string;
   academicYear: string;
   semester: number;
   facultyId: string;
@@ -148,10 +147,9 @@ export interface LectureView {
   subjectCode: string;
   subjectName: string;
   departmentId: string;
-  batchId: string;
-  batchName: string;
-  divisionId: string;
-  divisionName: string;
+  programLabel: string;
+  sectionId: string;
+  sectionName: string;
   semester: number;
   academicYear: string;
   facultyId: string;
@@ -180,8 +178,9 @@ export interface LectureView {
 export interface LectureFilter {
   calendarId?: string;
   dept?: string;
-  batch?: string;
-  division?: string;
+  program?: string;
+  year?: number;
+  section?: string;
   semester?: number;
   academicYear?: string;
   subject?: string;
@@ -199,7 +198,7 @@ export interface ChangeView {
   action: ChangeActionValue;
   subjectCode: string;
   subjectName: string;
-  divisionName: string;
+  sectionName: string;
   type: LectureTypeValue;
   fromDate: string | null;
   fromStart: number | null;
@@ -224,10 +223,9 @@ export interface SubjectProgress {
   subjectCode: string;
   subjectName: string;
   departmentId: string;
-  batchId: string;
-  batchName: string;
-  divisionId: string;
-  divisionName: string;
+  programLabel: string;
+  sectionId: string;
+  sectionName: string;
   semester: number;
   academicYear: string;
   facultyId: string;
@@ -267,8 +265,8 @@ export interface OverviewData {
 
 export interface FilterOptions {
   departments: { id: string; name: string }[];
-  batches: { id: string; departmentId: string; name: string }[];
-  divisions: { id: string; batchId: string; name: string }[];
+  programs: { id: string; departmentId: string; name: string }[];
+  sections: { id: string; programId: string; departmentId: string; name: string; admissionYear: number; label: string }[];
   semesters: number[];
   subjects: { id: string; code: string; name: string; departmentId: string; semester: number }[];
   faculty: { id: string; name: string }[];
@@ -296,8 +294,8 @@ export interface PreviewEntry {
   planId: string;
   subjectCode: string;
   subjectName: string;
-  divisionId: string;
-  divisionName: string;
+  sectionId: string;
+  sectionName: string;
   facultyId: string;
   facultyName: string;
   sequence: number;

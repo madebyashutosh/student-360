@@ -43,8 +43,10 @@ export interface StudentRow {
   admissionYear: number;
   department: { id: string; name: string; code: string } | null;
   school: { id: string; name: string } | null;
-  batch: string | null;
-  division: string | null;
+  program: { id: string; name: string; code: string } | null;
+  sectionId: string | null;
+  /** Section label only (e.g. "A"); with `admissionYear` it identifies the section. */
+  section: string | null;
   semester: number | null;
   academicStatus: AcademicStatus;
   accountStatus: AccountStatus;
@@ -57,15 +59,13 @@ export interface StudentSummary {
   graduated: number;
   /** On leave or discontinued. */
   inactive: number;
-  /** Missing any of: date of birth, phone, department, batch, division, semester, guardian, emergency contact. */
+  /** Missing any of: date of birth, phone, department, program/section, semester, guardian, emergency contact. */
   incomplete: number;
 }
 
 export interface StudentFilterOptions {
   schools: { id: string; name: string }[];
   departments: { id: string; name: string; code: string; schoolId: string | null }[];
-  batches: string[];
-  divisions: string[];
   semesters: number[];
   admissionYears: number[];
   structure: StructureTree;

@@ -83,7 +83,7 @@ export function MyLecturesManager({ lectures, today }: { lectures: LectureView[]
                 <TableHead>Date</TableHead>
                 <TableHead>Time</TableHead>
                 <TableHead>Subject</TableHead>
-                <TableHead>Division</TableHead>
+                <TableHead>Section</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Issue</TableHead>
                 <TableHead className="w-12 text-right"><span className="sr-only">Actions</span></TableHead>
@@ -95,7 +95,7 @@ export function MyLecturesManager({ lectures, today }: { lectures: LectureView[]
                   <TableCell className="whitespace-nowrap text-xs">{formatDay(l.date)}</TableCell>
                   <TableCell className="font-mono text-xs">{timeRange(l.startMinutes, l.endMinutes)}</TableCell>
                   <TableCell className="max-w-56 truncate"><span className="font-mono text-xs">{l.subjectCode}</span> <TypeTag type={l.type} /> {l.kind === "EXTRA" && <ExtraTag />} {l.topic}</TableCell>
-                  <TableCell className="whitespace-nowrap">{l.batchName} {l.divisionName}</TableCell>
+                  <TableCell className="whitespace-nowrap">Section {l.sectionName} · {l.programLabel}</TableCell>
                   <TableCell><LectureStatusBadge status={l.status} /></TableCell>
                   <TableCell className="max-w-48 truncate text-muted-foreground" title={l.issueReport ?? undefined}>{l.issueReport ?? "—"}</TableCell>
                   <TableCell className="text-right">
@@ -122,7 +122,7 @@ export function MyLecturesManager({ lectures, today }: { lectures: LectureView[]
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{action ? titles[action.kind] : ""}</DialogTitle>
-            <DialogDescription>{action ? `${action.lecture.subjectCode} · ${action.lecture.divisionName} · ${formatDay(action.lecture.date)} ${timeRange(action.lecture.startMinutes, action.lecture.endMinutes)}` : ""}</DialogDescription>
+            <DialogDescription>{action ? `${action.lecture.subjectCode} · ${action.lecture.sectionName} · ${formatDay(action.lecture.date)} ${timeRange(action.lecture.startMinutes, action.lecture.endMinutes)}` : ""}</DialogDescription>
           </DialogHeader>
           {action?.kind === "complete" ? (
             <div className="space-y-3">

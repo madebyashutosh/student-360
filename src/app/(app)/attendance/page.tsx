@@ -30,7 +30,7 @@ const BAR: Record<(typeof ELIGIBILITY_STATUSES)[number], string> = {
 
 export default async function AttendancePage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const actor = await requireModulePage("attendance", "VIEW");
-  // A student has no cohort dashboard; send them to their own attendance.
+  // A student has no dashboard; send them to their own attendance.
   if (actor.roles.every((r) => r === "STUDENT")) redirect(`/attendance/students/${actor.userId}`);
 
   const filters = attendanceFilterSchema.parse(await searchParams);
@@ -38,7 +38,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   const evaluated = ELIGIBILITY_STATUSES.reduce((sum, s) => sum + dashboard.counts[s], 0);
 
   const stats = [
-    { label: "Students tracked", value: dashboard.studentsTracked.toLocaleString(), hint: "In the selected cohort" },
+    { label: "Students tracked", value: dashboard.studentsTracked.toLocaleString(), hint: "In the current selection" },
     { label: "Subjects", value: dashboard.subjects.toLocaleString(), hint: "With allocated students" },
     { label: "Sessions conducted", value: dashboard.sessionsConducted.toLocaleString(), hint: "Submitted sessions" },
     { label: "Overall attendance", value: formatPercent(dashboard.overallPercent), hint: "Attended ÷ conducted" },
@@ -58,7 +58,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
       <AttendanceFilters options={options} />
       {dashboard.truncated && (
         <Alert variant="warning">
-          <AlertTitle>Showing part of this cohort</AlertTitle>
+          <AlertTitle>Showing part of these students</AlertTitle>
           <AlertDescription>The selection is very large. Narrow it with the filters above to see exact figures.</AlertDescription>
         </Alert>
       )}

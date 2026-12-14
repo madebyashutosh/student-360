@@ -50,6 +50,8 @@ describe.skipIf(!configured)("student directory (database)", () => {
   let faculty: Awaited<ReturnType<typeof makeActor>>;
   let otherFaculty: Awaited<ReturnType<typeof makeActor>>;
   let deptA: string;
+  let programA: string;
+  let sectionA: string;
   let deptB: string;
   const ids: Record<string, string> = {};
 
@@ -59,7 +61,8 @@ describe.skipIf(!configured)("student directory (database)", () => {
     const b = await prisma.department.create({ data: { name: `${tag} B`, code: `${tag}-B` } });
     deptA = a.id;
     deptB = b.id;
-    await prisma.batch.create({ data: { departmentId: a.id, name: "2024-28", admissionYear: 2024 } });
+    programA = (await prisma.program.create({ data: { departmentId: a.id, code: `${tag}-P`, name: `${tag} Program` } })).id;
+    sectionA = (await prisma.section.create({ data: { programId: programA, name: "A", admissionYear: 2024 } })).id;
     await prisma.semester.createMany({
       data: [a.id, b.id].flatMap((departmentId) => [1, 2, 3].map((number) => ({ departmentId, number, name: `Semester ${number}` }))),
     });
@@ -72,8 +75,8 @@ describe.skipIf(!configured)("student directory (database)", () => {
     await prisma.user.deleteMany({ where: { email: { startsWith: `${tag}.` } } });
     await prisma.auditLog.deleteMany({ where: { OR: [{ actorLabel: { startsWith: `${tag}.` } }, { targetLabel: { startsWith: `${tag}.` } }] } });
     await prisma.studentAcademicMapping.deleteMany({ where: { department: { code: { startsWith: tag } } } });
-    await prisma.division.deleteMany({ where: { batch: { department: { code: { startsWith: tag } } } } });
-    await prisma.batch.deleteMany({ where: { department: { code: { startsWith: tag } } } });
+    await prisma.section.deleteMany({ where: { program: { department: { code: { startsWith: tag } } } } });
+    await prisma.program.deleteMany({ where: { department: { code: { startsWith: tag } } } });
     await prisma.semester.deleteMany({ where: { department: { code: { startsWith: tag } } } });
     await prisma.department.deleteMany({ where: { code: { startsWith: tag } } });
   });
@@ -83,7 +86,8 @@ describe.skipIf(!configured)("student directory (database)", () => {
       admin.actor,
       studentInput("one", {
         departmentId: deptA,
-        batch: "2024-28",
+        programId: programA,
+        sectionId: sectionA,
         guardian: { name: "G One", relationship: "Father", phone: "+911234567890" },
       }),
     );
@@ -115,13 +119,13 @@ describe.skipIf(!configured)("student directory (database)", () => {
   it("allows staff accounts without a student profile and refuses the student role there", async () => {
     const { id } = await createUser(admin.actor, {
       name: "Staff", email: email("staff"), roles: ["FACULTY"], status: "PENDING_ACTIVATION",
-      institutionalId: null, departmentId: null, batch: null, division: null, phone: null,
+      institutionalId: null, departmentId: null, phone: null,
     });
     expect(await prisma.studentProfile.count({ where: { userId: id } })).toBe(0);
     await expect(
       createUser(admin.actor, {
         name: "X", email: email("fake"), roles: ["STUDENT"], status: "PENDING_ACTIVATION",
-        institutionalId: null, departmentId: null, batch: null, division: null, phone: null,
+        institutionalId: null, departmentId: null, phone: null,
       }),
     ).rejects.toBeInstanceOf(AppError);
   });

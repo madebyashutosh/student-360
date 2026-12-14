@@ -159,7 +159,7 @@ export const MODULE_DEFINITIONS: ModuleDefinition[] = [
   {
     key: "institution-structure",
     name: "Institutional Structure",
-    description: "Schools, departments, batches, divisions and semesters.",
+    description: "Schools, departments, programs, sections and semesters.",
     icon: "Network",
     route: "/admin/structure",
     category: "ADMINISTRATION",

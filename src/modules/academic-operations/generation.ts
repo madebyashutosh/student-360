@@ -24,10 +24,10 @@ async function loadPlanInputs(db: Db, calendar: { departmentId: string; academic
     },
     include: {
       subject: { select: { code: true } },
-      division: { select: { name: true } },
+      section: { select: { name: true } },
       sessions: { orderBy: { sequence: "asc" }, include: { lectures: { where: { status: { in: [...LIVE_STATUSES] }, kind: "BASELINE" }, select: { date: true, startMinutes: true, endMinutes: true } } } },
     },
-    orderBy: [{ subject: { code: "asc" } }, { division: { name: "asc" } }],
+    orderBy: [{ subject: { code: "asc" } }, { section: { name: "asc" } }],
   });
 
   const inputs: PlanInput[] = [];
@@ -42,8 +42,8 @@ async function loadPlanInputs(db: Db, calendar: { departmentId: string; academic
     inputs.push({
       planId: plan.id,
       subjectId: plan.subjectId,
-      subjectLabel: `${plan.subject.code} · ${plan.division.name}`,
-      divisionId: plan.divisionId,
+      subjectLabel: `${plan.subject.code} · ${plan.section.name}`,
+      sectionId: plan.sectionId,
       facultyId: plan.facultyId,
       theoryRoomId: plan.theoryRoomId,
       practicalRoomId: plan.practicalRoomId,
@@ -60,7 +60,7 @@ async function previewOf(db: Db, generationId: string): Promise<GenerationPrevie
     include: {
       entries: {
         include: {
-          plannedSession: { select: { sequence: true, topic: true, type: true, plan: { select: { id: true, facultyId: true, divisionId: true, subject: { select: { code: true, name: true } }, division: { select: { name: true } } } } } },
+          plannedSession: { select: { sequence: true, topic: true, type: true, plan: { select: { id: true, facultyId: true, sectionId: true, subject: { select: { code: true, name: true } }, section: { select: { name: true } } } } } },
           slot: { select: { startMinutes: true, endMinutes: true } },
         },
       },
@@ -74,8 +74,8 @@ async function previewOf(db: Db, generationId: string): Promise<GenerationPrevie
       planId: e.plannedSession.plan.id,
       subjectCode: e.plannedSession.plan.subject.code,
       subjectName: e.plannedSession.plan.subject.name,
-      divisionId: e.plannedSession.plan.divisionId,
-      divisionName: e.plannedSession.plan.division.name,
+      sectionId: e.plannedSession.plan.sectionId,
+      sectionName: e.plannedSession.plan.section.name,
       facultyId: e.plannedSession.plan.facultyId,
       facultyName: names.get(e.plannedSession.plan.facultyId) ?? "Unknown faculty",
       sequence: e.plannedSession.sequence,
@@ -180,7 +180,7 @@ export async function publishDraft(actor: Actor, generationId: string): Promise<
         entries: {
           include: {
             slot: { select: { startMinutes: true, endMinutes: true } },
-            plannedSession: { select: { id: true, type: true, plan: { select: { id: true, subjectId: true, batchId: true, divisionId: true, semester: true, academicYear: true, facultyId: true } } } },
+            plannedSession: { select: { id: true, type: true, plan: { select: { id: true, subjectId: true, sectionId: true, semester: true, academicYear: true, facultyId: true } } } },
           },
         },
       },
@@ -204,7 +204,7 @@ export async function publishDraft(actor: Actor, generationId: string): Promise<
       endMinutes: e.slot.endMinutes,
       roomId: e.roomId,
       facultyId: e.plannedSession.plan.facultyId,
-      divisionId: e.plannedSession.plan.divisionId,
+      sectionId: e.plannedSession.plan.sectionId,
     }));
     const today = todayIso();
     if (placements.some((p) => p.date < today)) throw AppError.conflict("Some lectures in this draft are now in the past. Regenerate the timetable.");
@@ -222,8 +222,7 @@ export async function publishDraft(actor: Actor, generationId: string): Promise<
         calendarId: generation.calendarId,
         generationId: generation.id,
         subjectId: e.plannedSession.plan.subjectId,
-        batchId: e.plannedSession.plan.batchId,
-        divisionId: e.plannedSession.plan.divisionId,
+        sectionId: e.plannedSession.plan.sectionId,
         semester: e.plannedSession.plan.semester,
         academicYear: e.plannedSession.plan.academicYear,
         facultyId: e.plannedSession.plan.facultyId,
@@ -249,9 +248,9 @@ export async function publishDraft(actor: Actor, generationId: string): Promise<
     return {
       published: generation.entries.length,
       facultyIds: [...new Set(generation.entries.map((e) => e.plannedSession.plan.facultyId))],
-      divisionIds: [...new Set(generation.entries.map((e) => e.plannedSession.plan.divisionId))],
+      sectionIds: [...new Set(generation.entries.map((e) => e.plannedSession.plan.sectionId))],
     };
   });
-  emitScheduleEvent({ type: "TIMETABLE_PUBLISHED", lectureIds: [], facultyIds: result.facultyIds, divisionIds: result.divisionIds, summary: `${result.published} lectures were published` });
+  emitScheduleEvent({ type: "TIMETABLE_PUBLISHED", lectureIds: [], facultyIds: result.facultyIds, sectionIds: result.sectionIds, summary: `${result.published} lectures were published` });
   return { published: result.published };
 }

@@ -5,8 +5,8 @@
 export const HELP_LINKS = {
   structureOverview: { href: "/help/guides/structure-overview", label: "Structure guide" },
   structureSchools: { href: "/help/guides/structure-schools-departments", label: "Schools and departments guide" },
-  structureBatches: { href: "/help/guides/structure-batches", label: "Batch management guide" },
-  structureDivisions: { href: "/help/guides/structure-divisions", label: "Division management guide" },
+  structurePrograms: { href: "/help/guides/structure-programs", label: "Programs and sections guide" },
+  structureSections: { href: "/help/guides/structure-sections", label: "Section management guide" },
   structureSemesters: { href: "/help/guides/structure-semesters", label: "Semester management guide" },
   structureSafeguards: { href: "/help/guides/structure-safeguards#deactivate-instead-of-delete", label: "Why entries are deactivated" },
   structureAssignment: { href: "/help/guides/structure-integration#adding-and-editing-students", label: "Structure and assignment guidance" },

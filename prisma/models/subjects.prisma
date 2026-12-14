@@ -1,5 +1,5 @@
 // Universal subject catalogue: offerings (where a subject is taught), prerequisites and lecture plan versions.
-// Subject itself lives in academics.prisma; Department, Program, Batch and Division are owned by the
+// Subject itself lives in academics.prisma; Department, Program and Section are owned by the
 // institution models and referenced, never copied. Actor columns are plain ids without foreign keys so
 // history survives user removal; names live in the audit log.
 
@@ -24,36 +24,35 @@ enum LecturePlanStatus {
 }
 
 /// A subject taught in an academic context: a department and semester, optionally narrowed to a program,
-/// batch, division and academic year. A null narrowing column means "all". `scopeKey` encodes the whole
+/// admission year, section and academic year. A null narrowing column means "all". `scopeKey` encodes the whole
 /// context so the same applicability can exist once per subject.
 model SubjectOffering {
-  id           String         @id @default(uuid()) @db.Uuid
-  subjectId    String         @db.Uuid
-  subject      Subject        @relation(fields: [subjectId], references: [id], onDelete: Restrict)
-  departmentId String         @db.Uuid
-  department   Department     @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  programId    String?        @db.Uuid
-  program      Program?       @relation(fields: [programId], references: [id], onDelete: Restrict)
-  batchId      String?        @db.Uuid
-  batch        Batch?         @relation(fields: [batchId], references: [id], onDelete: Restrict)
-  divisionId   String?        @db.Uuid
-  division     Division?      @relation(fields: [divisionId], references: [id], onDelete: Restrict)
-  semester     Int
+  id            String         @id @default(uuid()) @db.Uuid
+  subjectId     String         @db.Uuid
+  subject       Subject        @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  departmentId  String         @db.Uuid
+  department    Department     @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  programId     String?        @db.Uuid
+  program       Program?       @relation(fields: [programId], references: [id], onDelete: Restrict)
+  /// Narrows the offering to one admission year of the program; null = every admission year.
+  admissionYear Int?
+  sectionId     String?        @db.Uuid
+  section       Section?       @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  semester      Int
   /// Null = applies to every academic year.
-  academicYear String?
-  status       OfferingStatus @default(ACTIVE)
-  scopeKey     String
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
-  createdById  String?
-  updatedById  String?
-  archivedAt   DateTime?
+  academicYear  String?
+  status        OfferingStatus @default(ACTIVE)
+  scopeKey      String
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  createdById   String?
+  updatedById   String?
+  archivedAt    DateTime?
 
   @@unique([subjectId, scopeKey])
   @@index([departmentId, semester, status])
-  @@index([batchId])
-  @@index([programId])
-  @@index([divisionId])
+  @@index([programId, admissionYear])
+  @@index([sectionId])
   @@map("subject_offering")
 }
 
@@ -71,7 +70,7 @@ model SubjectPrerequisite {
 
 /// One version of the lecture plan content of a subject. Only DRAFT versions can change; PUBLISHED versions
 /// are immutable and a later publication archives them. At most one PUBLISHED and one DRAFT version exist per
-/// subject (partial unique indexes in the migration). Division plans (SubjectLecturePlan) record which
+/// subject (partial unique indexes in the migration). Section plans (SubjectLecturePlan) record which
 /// version they started from.
 model LecturePlanVersion {
   id                    String                    @id @default(uuid()) @db.Uuid

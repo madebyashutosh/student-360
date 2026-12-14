@@ -93,14 +93,14 @@ export function CatalogueTable({ page, params, can, departments, subjectOptions 
 }
 
 export function OfferingsTable({ page, params, pathname, canWrite, showSubject = true }: { page: Page<OfferingRow>; params: Params; pathname: string; canWrite: boolean; showSubject?: boolean }) {
-  if (page.items.length === 0) return <EmptyState icon={Layers} title="No offerings" description="An offering links a subject to a department, semester and, optionally, a program, batch or division." />;
+  if (page.items.length === 0) return <EmptyState icon={Layers} title="No offerings" description="An offering links a subject to a department, semester and, optionally, a program, or section." />;
   return (
     <div className="rounded-lg border">
       <Table>
         <TableHeader>
           <TableRow>
             {showSubject && <TableHead>Subject</TableHead>}
-            <TableHead>Department</TableHead><TableHead>Program</TableHead><TableHead>Batch / division</TableHead><TableHead className="text-right">Semester</TableHead><TableHead>Academic year</TableHead><TableHead>Status</TableHead>
+            <TableHead>Department</TableHead><TableHead>Program</TableHead><TableHead>Admission year / section</TableHead><TableHead className="text-right">Semester</TableHead><TableHead>Academic year</TableHead><TableHead>Status</TableHead>
             {canWrite && <TableHead className="w-12"><span className="sr-only">Actions</span></TableHead>}
           </TableRow>
         </TableHeader>
@@ -110,7 +110,7 @@ export function OfferingsTable({ page, params, pathname, canWrite, showSubject =
               {showSubject && <TableCell className="max-w-64 truncate"><Link href={`/subjects/${o.subjectId}?tab=offerings`} className="hover:underline"><span className="font-mono text-xs">{o.subjectCode}</span> {o.subjectName}</Link></TableCell>}
               <TableCell className="max-w-48 truncate">{o.departmentName}</TableCell>
               <TableCell>{o.programName ?? "All programs"}</TableCell>
-              <TableCell>{o.batchName ? `${o.batchName}${o.divisionName ? ` / ${o.divisionName}` : ""}` : "All batches"}</TableCell>
+              <TableCell>{[o.admissionYear ? `Admission ${o.admissionYear}` : null, o.sectionName ? `Section ${o.sectionName}` : null].filter(Boolean).join(" · ") || "All sections"}</TableCell>
               <TableCell className="text-right tabular-nums">{o.semester}</TableCell>
               <TableCell>{o.academicYear ?? "Any"}</TableCell>
               <TableCell>{o.status === "ACTIVE" ? <StatusBadge status="success">{OFFERING_STATUS_LABELS.ACTIVE}</StatusBadge> : <StatusBadge status="neutral">{OFFERING_STATUS_LABELS.ARCHIVED}</StatusBadge>}</TableCell>
@@ -129,7 +129,7 @@ export function PlansTable({ page, params }: { page: Page<PlanListRow>; params: 
   return (
     <div className="rounded-lg border">
       <Table>
-        <TableHeader><TableRow><TableHead>Subject</TableHead><TableHead>Version</TableHead><TableHead>Title</TableHead><TableHead>Effective</TableHead><TableHead className="text-right">Topics</TableHead><TableHead className="text-right">Division plans</TableHead><TableHead>Status</TableHead><TableHead>Updated</TableHead></TableRow></TableHeader>
+        <TableHeader><TableRow><TableHead>Subject</TableHead><TableHead>Version</TableHead><TableHead>Title</TableHead><TableHead>Effective</TableHead><TableHead className="text-right">Topics</TableHead><TableHead className="text-right">Section plans</TableHead><TableHead>Status</TableHead><TableHead>Updated</TableHead></TableRow></TableHeader>
         <TableBody>
           {page.items.map((v) => (
             <TableRow key={v.id}>
@@ -138,7 +138,7 @@ export function PlansTable({ page, params }: { page: Page<PlanListRow>; params: 
               <TableCell className="max-w-56 truncate">{v.title}</TableCell>
               <TableCell>{v.effectiveAcademicYear ?? "—"}</TableCell>
               <TableCell className="text-right tabular-nums">{v.topicCount}</TableCell>
-              <TableCell className="text-right tabular-nums">{v.divisionPlans}</TableCell>
+              <TableCell className="text-right tabular-nums">{v.sectionPlans}</TableCell>
               <TableCell><PlanBadge status={v.status} /></TableCell>
               <TableCell>{formatDate(v.updatedAt)}</TableCell>
             </TableRow>

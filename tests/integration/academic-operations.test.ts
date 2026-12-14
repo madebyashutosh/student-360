@@ -31,7 +31,7 @@ import {
 } from "@/modules/academic-operations";
 import { addDays, weekStart } from "@/modules/academic-operations/engine";
 import { todayIso } from "@/modules/academic-operations/shared";
-import { createStudent, createStudentSchema, reassignDivision } from "@/modules/students";
+import { createStudent, createStudentSchema } from "@/modules/students";
 
 const configured = !!process.env.DATABASE_URL && !!process.env.STORAGE_ENDPOINT;
 const tag = `ao-${randomUUID().slice(0, 8)}`;
@@ -55,8 +55,7 @@ describe.skipIf(!configured)("academic operations (database)", () => {
   let student: Actor;
   let deptA: string;
   let deptB: string;
-  let batchId: string;
-  let divisionId: string;
+  let sectionId: string;
   let subjectId: string;
   let calendarId: string;
   let planId: string;
@@ -72,8 +71,8 @@ describe.skipIf(!configured)("academic operations (database)", () => {
     await ensureRegistry();
     deptA = (await prisma.department.create({ data: { name: `${tag} A`, code: `${tag}-A` } })).id;
     deptB = (await prisma.department.create({ data: { name: `${tag} B`, code: `${tag}-B` } })).id;
-    batchId = (await prisma.batch.create({ data: { departmentId: deptA, name: "2030-34", admissionYear: 2030 } })).id;
-    divisionId = (await prisma.division.create({ data: { batchId, name: "A" } })).id;
+    const programId = (await prisma.program.create({ data: { departmentId: deptA, code: `${tag}-P`, name: `${tag} Program` } })).id;
+    sectionId = (await prisma.section.create({ data: { programId, name: "A", admissionYear: 2024 } })).id;
     await prisma.semester.create({ data: { departmentId: deptA, number: 1, name: "Semester 1" } });
     admin = await makeActor("admin", "ADMINISTRATOR");
     coordinator = await makeActor("coord", "ACADEMIC_COORDINATOR", [deptA]);
@@ -83,14 +82,13 @@ describe.skipIf(!configured)("academic operations (database)", () => {
 
     const created = await createStudent(
       admin,
-      createStudentSchema.parse({ name: "Student 1", email: email("s1"), admissionNumber: `${tag}-A1`, institutionalId: `${tag}-I1`, admissionYear: 2024, accountStatus: "PENDING_ACTIVATION", departmentId: deptA, batch: "2030-34", semester: 1 }),
+      createStudentSchema.parse({ name: "Student 1", email: email("s1"), admissionNumber: `${tag}-A1`, institutionalId: `${tag}-I1`, admissionYear: 2024, accountStatus: "PENDING_ACTIVATION", departmentId: deptA, sectionId: sectionId, semester: 1 }),
     );
     student = { userId: created.id, name: "Student 1", roles: ["STUDENT"], studentId: created.id };
-    await reassignDivision(admin, { studentIds: [student.userId], divisionId });
     subjectId = (await createSubject(admin, subjectSchema.parse({ departmentId: deptA, code: `${tag}-CS1`, name: "Algorithms", credits: 4, semester: 1 }))).id;
     await allocateSubjects(admin, { subjectIds: [subjectId], semester: 1, academicYear: YEAR, studentIds: [student.userId] });
-    await assignFaculty(admin, { facultyId: faculty.userId, subjectId, batchId, divisionId, academicYear: YEAR });
-    await assignFaculty(admin, { facultyId: otherFaculty.userId, subjectId, batchId, divisionId, academicYear: YEAR });
+    await assignFaculty(admin, { facultyId: faculty.userId, subjectId, sectionId, academicYear: YEAR });
+    await assignFaculty(admin, { facultyId: otherFaculty.userId, subjectId, sectionId, academicYear: YEAR });
   });
 
   afterAll(async () => {
@@ -107,8 +105,8 @@ describe.skipIf(!configured)("academic operations (database)", () => {
     await prisma.studentAcademicMapping.deleteMany({ where: { studentId: student?.userId ?? "" } });
     await prisma.user.deleteMany({ where: { email: { startsWith: `${tag}.` } } });
     await prisma.auditLog.deleteMany({ where: { OR: [{ actorLabel: { startsWith: `${tag}.` } }, { targetLabel: { contains: tag } }] } });
-    await prisma.division.deleteMany({ where: { batch: dept } });
-    await prisma.batch.deleteMany({ where: dept });
+    await prisma.section.deleteMany({ where: { program: dept } });
+    await prisma.program.deleteMany({ where: dept });
     await prisma.semester.deleteMany({ where: dept });
     await prisma.department.deleteMany({ where: { code: { startsWith: tag } } });
   });
@@ -139,8 +137,7 @@ describe.skipIf(!configured)("academic operations (database)", () => {
 
     const plan = planSchema.parse({
       subjectId,
-      batchId,
-      divisionId,
+      sectionId,
       academicYear: YEAR,
       semester: 1,
       facultyId: faculty.userId,
@@ -231,17 +228,17 @@ describe.skipIf(!configured)("academic operations (database)", () => {
 
   it("keeps extra classes apart from the requirement until converted", async () => {
     const day = addDays(start, 15);
-    const extra = await createExtraClass(coordinator, { subjectId, divisionId, academicYear: YEAR, type: "THEORY", topic: "Doubt clearing", facultyId: faculty.userId, date: day, slotId: slot1, reason: "Revision before exam" }).catch(() => null);
+    const extra = await createExtraClass(coordinator, { subjectId, sectionId, academicYear: YEAR, type: "THEORY", topic: "Doubt clearing", facultyId: faculty.userId, date: day, slotId: slot1, reason: "Revision before exam" }).catch(() => null);
     const placed =
       extra ??
-      (await createExtraClass(coordinator, { subjectId, divisionId, academicYear: YEAR, type: "THEORY", topic: "Doubt clearing", facultyId: faculty.userId, date: addDays(day, 1), slotId: slot1, reason: "Revision before exam" }));
+      (await createExtraClass(coordinator, { subjectId, sectionId, academicYear: YEAR, type: "THEORY", topic: "Doubt clearing", facultyId: faculty.userId, date: addDays(day, 1), slotId: slot1, reason: "Revision before exam" }));
     expect(placed.kind).toBe("EXTRA");
     let progress = (await getOverview(coordinator, { subject: subjectId })).subjects[0];
     expect(progress.progress.total.required).toBe(6);
     expect(progress.progress.total.extraScheduled).toBe(1);
 
     await expect(convertExtraClass(coordinator, placed.id, { plannedSessionId: (await lectures())[5].plannedSessionId!, reason: "Counts" })).rejects.toMatchObject({ status: 409 });
-    await expect(createExtraClass(coordinator, { subjectId, divisionId, academicYear: YEAR, type: "THEORY", topic: "Clash", facultyId: faculty.userId, date: placed.date, slotId: placed.slotId, reason: "Overlap check" })).rejects.toMatchObject({ status: 409 });
+    await expect(createExtraClass(coordinator, { subjectId, sectionId, academicYear: YEAR, type: "THEORY", topic: "Clash", facultyId: faculty.userId, date: placed.date, slotId: placed.slotId, reason: "Overlap check" })).rejects.toMatchObject({ status: 409 });
     progress = (await getOverview(coordinator, { subject: subjectId })).subjects[0];
     expect(progress.progress.total.required).toBe(6);
   });
@@ -257,7 +254,7 @@ describe.skipIf(!configured)("academic operations (database)", () => {
   it("shows students only their own division's timetable", async () => {
     const own = await listLectures(student, {});
     expect(own.length).toBeGreaterThan(0);
-    expect(own.every((l) => l.divisionId === divisionId)).toBe(true);
+    expect(own.every((l) => l.sectionId === sectionId)).toBe(true);
     await expect(rescheduleLecture(student, own[0].id, { date: addDays(start, 5), slotId: slot1, reason: "Not allowed" })).rejects.toMatchObject({ status: 403 });
     expect(await listLectures(otherCoordinator, {})).toHaveLength(0);
   });
@@ -271,21 +268,21 @@ describe.skipIf(!configured)("academic operations (database)", () => {
     await expect(suggestSlot(otherCoordinator, lecture.id)).rejects.toMatchObject({ status: 403 });
     await expect(generateDraft(otherCoordinator, { calendarId })).rejects.toMatchObject({ status: 403 });
     await expect(addClasses(otherCoordinator, planId, [{ type: "THEORY", topic: "Nope" }], false)).rejects.toMatchObject({ status: 403 });
-    await expect(listEligibleFaculty(otherCoordinator, { subjectId, divisionId, academicYear: YEAR })).rejects.toMatchObject({ status: 403 });
-    await expect(listEligibleFaculty(student, { subjectId, divisionId, academicYear: YEAR })).rejects.toMatchObject({ status: 403 });
+    await expect(listEligibleFaculty(otherCoordinator, { subjectId, sectionId, academicYear: YEAR })).rejects.toMatchObject({ status: 403 });
+    await expect(listEligibleFaculty(student, { subjectId, sectionId, academicYear: YEAR })).rejects.toMatchObject({ status: 403 });
     expect((await getOverview(otherCoordinator, {})).subjects).toHaveLength(0);
     const options = await getFilterOptions(otherCoordinator);
     expect(options.calendars).toHaveLength(0);
     expect(options.academicYears).not.toContain(YEAR);
-    expect(await listLectures(otherCoordinator, { dept: deptA, division: divisionId })).toHaveLength(0);
+    expect(await listLectures(otherCoordinator, { dept: deptA, section: sectionId })).toHaveLength(0);
     expect(await listChanges(student, {})).toHaveLength(0);
     expect((await getOverview(student, {})).recentChanges).toHaveLength(0);
   });
 
   it("offers only faculty assigned to the subject and division, and never completes a cancelled lecture", async () => {
-    const eligible = await listEligibleFaculty(coordinator, { subjectId, divisionId, academicYear: YEAR });
+    const eligible = await listEligibleFaculty(coordinator, { subjectId, sectionId, academicYear: YEAR });
     expect(eligible.map((f) => f.id).sort()).toEqual([faculty.userId, otherFaculty.userId].sort());
-    expect(await listEligibleFaculty(coordinator, { subjectId, divisionId, academicYear: "2031-32" })).toHaveLength(0);
+    expect(await listEligibleFaculty(coordinator, { subjectId, sectionId, academicYear: "2031-32" })).toHaveLength(0);
 
     const cancelled = (await listLectures(admin, { calendarId, status: "CANCELLED" }))[0];
     await expect(completeLecture(faculty, cancelled.id, { actualDate: todayIso(), actualTopic: "Topic" })).rejects.toMatchObject({ status: 409 });

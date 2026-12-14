@@ -26,7 +26,7 @@ export default async function TimetablePage({ searchParams }: { searchParams: Pr
   const date = filterSchema.shape.from.parse(raw.date) ?? todayIso();
 
   const options = await getFilterOptions(actor);
-  // Staff browse one semester calendar at a time; students see their division across calendars.
+  // Staff browse one semester calendar at a time; students see their section across calendars.
   const calendarId = filter.calendarId ?? (caps.staff ? options.calendars[0]?.id : undefined);
   const calendar = options.calendars.find((c) => c.id === calendarId);
 
@@ -47,17 +47,17 @@ export default async function TimetablePage({ searchParams }: { searchParams: Pr
     <>
       <PageHeader
         title="Timetable"
-        description={caps.staff ? "Published lectures by semester, week or day. Filter by division, subject or faculty." : "Your division’s upcoming Theory and Practical lectures."}
+        description={caps.staff ? "Published lectures by semester, week or day. Filter by section, subject or faculty." : "Your section’s upcoming Theory and Practical lectures."}
         breadcrumbs={[{ label: "Lecture Planning", href: "/academic-operations" }, { label: "Timetable" }]}
         actions={<HelpHint to="aoTimetable" />}
       />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <TimetableToolbar view={view} date={date} />
       </div>
-      <OpsFilters options={options} keep={["view", "date"]} keys={caps.staff ? ["calendarId", "dept", "batch", "division", "subject", "faculty", "type", "status"] : ["subject", "type"]} />
+      <OpsFilters options={options} keep={["view", "date"]} keys={caps.staff ? ["calendarId", "dept", "program", "section", "subject", "faculty", "type", "status"] : ["subject", "type"]} />
       {caps.manage && calendar && <TimetableGenerator key={calendar.id + (draft?.id ?? "")} calendarId={calendar.id} calendarLabel={`${calendar.departmentName} · ${calendar.academicYear} · Sem ${calendar.semester}`} initial={draft} />}
       {lectures.length === 0 && view !== "week" && view !== "day" ? (
-        <EmptyState icon={CalendarDays} title="No lectures scheduled" description={caps.staff ? "Generate and publish a draft timetable to schedule lectures." : "No lectures have been scheduled for your division yet."} />
+        <EmptyState icon={CalendarDays} title="No lectures scheduled" description={caps.staff ? "Generate and publish a draft timetable to schedule lectures." : "No lectures have been scheduled for your section yet."} />
       ) : view === "semester" && semesterRange ? (
         <SemesterView lectures={lectures} range={semesterRange} dayHref={(d) => query({ view: "day", date: d })} />
       ) : view === "day" ? (

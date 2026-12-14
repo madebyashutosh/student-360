@@ -29,14 +29,16 @@ export const allocateSubjectsSchema = z
     subjectIds: z.array(uuid).min(1, "Select at least one subject").max(50),
     semester,
     academicYear,
-    /** Either explicit students or a cohort filter. */
+    /** Either explicit students or a student filter. */
     studentIds: z.array(z.string().min(1)).max(500).optional(),
     departmentId: uuid.optional(),
-    batch: z.string().trim().min(1).optional(),
-    division: z.string().trim().min(1).optional(),
+    /** Student filter: a program and its admission year, optionally narrowed to one section of that program and admission year. */
+    programId: uuid.optional(),
+    admissionYear: z.coerce.number().int().min(1950).max(2200).optional(),
+    sectionId: uuid.optional(),
   })
-  .refine((v) => (v.studentIds?.length ?? 0) > 0 || (v.departmentId && v.batch), {
-    message: "Choose students, or a department and batch",
+  .refine((v) => (v.studentIds?.length ?? 0) > 0 || (v.departmentId && v.programId && v.admissionYear), {
+    message: "Choose students, or a department, program and admission year",
   });
 
 export const deallocateSchema = z.object({ allocationId: uuid });
@@ -46,7 +48,8 @@ export const examinationSchema = z.object({
   academicYear,
   semester,
   departmentId: uuid,
-  batch: z.string().trim().min(1, "Batch is required").max(40),
+  programId: uuid,
+  admissionYear: z.coerce.number().int().min(1950, "Enter a valid year").max(2200, "Enter a valid year"),
   gradingSchemeId: uuid.optional(),
   defaultMaxMarks: z.coerce.number().positive().max(10000).default(100),
 });
@@ -96,8 +99,9 @@ export const importCommitSchema = z.object({
 export const academicFilterSchema = z.object({
   school: z.string().optional(),
   dept: z.string().optional(),
-  batch: z.string().optional(),
-  division: z.string().optional(),
+  program: z.string().optional(),
+  year: z.coerce.number().int().optional().catch(undefined),
+  section: z.string().optional(),
   semester: semesterNumber.optional().catch(undefined),
 });
 

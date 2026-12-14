@@ -23,12 +23,18 @@ The sidebar group is *Academic Operations*; the former "Academic Operations" mod
 | Module | Tabs |
 |---|---|
 | Subject Management | Overview, Subject Catalogue, Subject Offerings, Lecture Plans, References, History (History needs Edit). Subject detail: Overview, Offerings, Lecture Plans (versions), References, History. |
-| Institutional Structure | Overview, Hierarchy (schools, departments, programs, batches, divisions), Academic Periods (semesters, academic years), Relationships, References, History |
+| Institutional Structure | Overview, Hierarchy (schools, departments, programs, sections), Academic Periods (semesters, academic years), Relationships, References, History |
 | User Management | Overview, Students, All Users, Assignments, References, History. User detail adds a References section. |
 | Access Control | Overview, Roles, Permissions, Modules, Role Assignments, References, History |
-| Lecture Planning | Overview, Division plans, Timetable, My lectures, Schedule management, Extra classes, Progress, Alerts, Plan versions (links to Subject Management › Lecture Plans), Alerts, Change history (role-dependent). Reusable lecture plan versions live in Subject Management; "Division plans" are the per-division copies. |
+| Lecture Planning | Overview, Section plans, Timetable, My lectures, Schedule management, Extra classes, Progress, Alerts, Plan versions (links to Subject Management › Lecture Plans), Alerts, Change history (role-dependent). Reusable lecture plan versions live in Subject Management; "Section plans" are the per-section copies. |
 | Academic Records | Overview, Marks, Examinations & results, Grading & allocations (subject create/edit moved to Subject Management) |
 
 ## Not implemented (deferred)
 
 No Results, SGPA/CGPA, Backlogs, Reports or Draft/Published Plans pages were created. SGPA, CGPA, backlogs and pass rates already exist as derived content on the Academic Records dashboard (`/academics`) and the Examinations & results tab; attendance reports and eligibility already exist under `/attendance`; draft/published plans are filters of Subject Management › Lecture Plans. Duplicating them would only add duplicate destinations. Mentoring, events and placements have no data models, so student References do not include them. See ADR-0003 for the custom-role and academic-year decisions.
+
+## Structure terminology
+
+- **Program** = the degree (what is studied).
+- **Section** = a student group within a program, shown as "Section A"; it carries its admission year and an optional expected graduation year.
+- **Admission year** is an attribute of a Section and of a student, not a separate entity. There is no Batch, Division or Cohort entity, and users never see those words. Where a label is ambiguous the UI adds context: "Section A · CSE 2025". List filters are Department, Program, Year, Section (`dept`, `program`, `year`, `section`). See `docs/modules/institution.md` and ADR-0005.

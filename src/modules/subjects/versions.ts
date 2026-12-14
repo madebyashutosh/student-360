@@ -48,7 +48,7 @@ function toRow(v: Row, names: Map<string, string>): VersionRow {
     topicCount: v.topics.length,
     theory: v.topics.filter((t) => t.type === "THEORY").length,
     practical: v.topics.filter((t) => t.type === "PRACTICAL").length,
-    divisionPlans: v._count.plans,
+    sectionPlans: v._count.plans,
     createdAt: v.createdAt.toISOString(),
     createdBy: names.get(v.createdById) ?? "Unknown user",
     updatedAt: v.updatedAt.toISOString(),
@@ -249,13 +249,13 @@ export async function discardDraft(actor: Actor, versionId: string): Promise<voi
   await prisma.$transaction(async (tx) => {
     const draft = await tx.lecturePlanVersion.findFirst({ where: { id: versionId, status: "DRAFT" }, select: { _count: { select: { plans: true } } } });
     if (!draft) throw AppError.conflict("Only a draft can be discarded; published and archived versions are kept as history");
-    if (draft._count.plans > 0) throw AppError.conflict("Division plans already use this draft");
+    if (draft._count.plans > 0) throw AppError.conflict("Section plans already use this draft");
     await tx.lecturePlanVersion.delete({ where: { id: versionId } });
     await recordAudit(tx, { actor: auditActor(actor), action: "LECTURE_PLAN_VERSION_DISCARDED", targetType: "SUBJECT", targetId: v.subjectId, targetLabel: v.subject.code, summary: `Discarded draft version ${v.version} of the ${v.subject.code} lecture plan`, changes: { versionId } });
   });
 }
 
-/** The topics a division plan starts from: the published version only. */
+/** The topics a section plan starts from: the published version only. */
 export async function getPublishedTopics(db: Prisma.TransactionClient | typeof prisma, versionId: string, subjectId: string) {
   const v = await db.lecturePlanVersion.findFirst({ where: { id: versionId, subjectId, status: "PUBLISHED" }, include: { topics: { orderBy: { sequence: "asc" } } } });
   if (!v) throw AppError.validation("Only a published lecture plan version of this subject can be used");

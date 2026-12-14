@@ -3,24 +3,21 @@ import { requireActor } from "@/lib/auth/session";
 import { handle, ok, parse, readJson } from "@/lib/errors/http";
 import {
   STRUCTURE_KINDS,
-  batchSchema,
-  createBatch,
   createDepartment,
-  createDivision,
+  createSection,
   createProgram,
   createSchool,
   createSemesters,
   departmentSchema,
-  divisionSchema,
-  listBatches,
   listDepartments,
-  listDivisions,
+  listSections,
   listQuerySchema,
   listPrograms,
   listSchools,
   listSemesters,
   programSchema,
   schoolSchema,
+  sectionSchema,
   semesterSchema,
 } from "@/modules/institution";
 
@@ -35,10 +32,8 @@ export const GET = handle(async (request: Request, ctx: RouteContext<"/api/v1/ad
       return ok(await listDepartments(actor, query));
     case "programs":
       return ok(await listPrograms(actor, query));
-    case "batches":
-      return ok(await listBatches(actor, query));
-    case "divisions":
-      return ok(await listDivisions(actor, query));
+    case "sections":
+      return ok(await listSections(actor, query));
     case "semesters":
       return ok(await listSemesters(actor, query));
   }
@@ -55,10 +50,8 @@ export const POST = handle(async (request: Request, ctx: RouteContext<"/api/v1/a
       return ok(await createDepartment(actor, parse(departmentSchema, body)), { status: 201 });
     case "programs":
       return ok(await createProgram(actor, parse(programSchema, body)), { status: 201 });
-    case "batches":
-      return ok(await createBatch(actor, parse(batchSchema, body)), { status: 201 });
-    case "divisions":
-      return ok(await createDivision(actor, parse(divisionSchema, body)), { status: 201 });
+    case "sections":
+      return ok(await createSection(actor, parse(sectionSchema, body)), { status: 201 });
     case "semesters":
       return ok(await createSemesters(actor, parse(semesterSchema, body)), { status: 201 });
   }

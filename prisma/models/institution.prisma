@@ -1,78 +1,56 @@
-/// A degree or diploma a department offers (e.g. "B.Tech Computer Engineering"). Optional layer between
-/// Department and Batch: batches may be linked to a program but existing batches need not be.
+/// A degree or diploma a department offers (e.g. "B.Tech Computer Engineering"). Sections sit directly
+/// under a program: School -> Department -> Program -> Section.
 model Program {
-  id           String            @id @default(uuid()) @db.Uuid
-  departmentId String            @db.Uuid
-  department   Department        @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  id           String                @id @default(uuid()) @db.Uuid
+  departmentId String                @db.Uuid
+  department   Department            @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   code         String
   name         String
   description  String?
-  isActive     Boolean           @default(true)
-  createdAt    DateTime          @default(now())
-  updatedAt    DateTime          @updatedAt
-  batches      Batch[]
+  isActive     Boolean               @default(true)
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+  sections     Section[]
   offerings    SubjectOffering[]
+  examinations Examination[]
+  thresholds   AttendanceThreshold[]
 
   @@unique([departmentId, code])
   @@map("program")
 }
 
-enum BatchStatus {
+enum SectionStatus {
   ACTIVE
   COMPLETED
 }
 
-/// An intake of students in one department (e.g. "2024-28"). Names are unique within the department.
-model Batch {
-  id                   String                     @id @default(uuid()) @db.Uuid
-  departmentId         String                     @db.Uuid
-  department           Department                 @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  name                 String
-  admissionYear        Int
-  startYear            Int?
-  expectedEndYear      Int?
-  status               BatchStatus                @default(ACTIVE)
-  /// Inactive batches stay visible in history but cannot be chosen for new assignments.
-  isActive             Boolean                    @default(true)
-  createdAt            DateTime                   @default(now())
-  updatedAt            DateTime                   @updatedAt
-  divisions            Division[]
-  students             StudentProfile[]
-  mappings             StudentAcademicMapping[]
-  examinations         Examination[]
-  attendanceSessions   AttendanceSession[]
-  attendanceThresholds AttendanceThreshold[]
-  facultyAssignments   FacultySubjectAssignment[]
-  lecturePlans         SubjectLecturePlan[]
-  programId            String?                    @db.Uuid
-  program              Program?                   @relation(fields: [programId], references: [id], onDelete: Restrict)
-  offerings            SubjectOffering[]
+/// A SECTION: the student grouping directly under a program (e.g. "A", "AA"). Where an institution runs
+/// separate groups per intake, `admissionYear` is part of its identity: Section A of the 2025 admission year
+/// and Section A of the 2026 admission year are different rows. The same label may repeat across programs and
+/// admission years. Its department is `program.departmentId`.
+model Section {
+  id                     String                     @id @default(uuid()) @db.Uuid
+  programId              String                     @db.Uuid
+  program                Program                    @relation(fields: [programId], references: [id], onDelete: Restrict)
+  name                   String
+  admissionYear          Int
+  expectedGraduationYear Int?
+  status                 SectionStatus              @default(ACTIVE)
+  /// Inactive sections stay visible in history but cannot be chosen for new assignments.
+  isActive               Boolean                    @default(true)
+  createdAt              DateTime                   @default(now())
+  updatedAt              DateTime                   @updatedAt
+  students               StudentProfile[]
+  mappings               StudentAcademicMapping[]
+  attendanceSessions     AttendanceSession[]
+  facultyAssignments     FacultySubjectAssignment[]
+  lecturePlans           SubjectLecturePlan[]
+  lectureSessions        LectureSession[]
+  offerings              SubjectOffering[]
 
-  @@unique([departmentId, name])
-  @@index([departmentId, isActive])
-  @@index([programId])
-  @@map("batch")
-}
-
-/// A section of a batch (e.g. "A"). Names are unique within the batch.
-model Division {
-  id                 String                     @id @default(uuid()) @db.Uuid
-  batchId            String                     @db.Uuid
-  batch              Batch                      @relation(fields: [batchId], references: [id], onDelete: Restrict)
-  name               String
-  isActive           Boolean                    @default(true)
-  createdAt          DateTime                   @default(now())
-  updatedAt          DateTime                   @updatedAt
-  students           StudentProfile[]
-  mappings           StudentAcademicMapping[]
-  attendanceSessions AttendanceSession[]
-  facultyAssignments FacultySubjectAssignment[]
-  lecturePlans       SubjectLecturePlan[]
-  lectureSessions    LectureSession[]
-  offerings          SubjectOffering[]
-
-  @@unique([batchId, name])
-  @@map("division")
+  @@unique([programId, admissionYear, name])
+  @@index([programId, isActive])
+  @@map("section")
 }
 
 /// A semester a department's programme has. The set of rows defines which semester numbers are valid

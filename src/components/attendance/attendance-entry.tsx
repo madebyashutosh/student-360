@@ -57,21 +57,21 @@ export function AttendanceEntry({ options }: { options: AttendanceOptions }) {
   const [correcting, setCorrecting] = useState<{ studentId: string; name: string; current: AttendanceStatusValue } | null>(null);
   const [correction, setCorrection] = useState<{ status: AttendanceStatusValue; reason: string }>({ status: "PRESENT", reason: "" });
 
-  const ready = ctx.academicYear && ctx.batchId && ctx.divisionId && ctx.semester && ctx.subjectId;
+  const ready = ctx.academicYear && ctx.programId && ctx.sectionId && ctx.semester && ctx.subjectId;
 
   const loadSessions = useCallback(async () => {
-    if (!ctx.subjectId || !ctx.divisionId || !ctx.academicYear) return;
+    if (!ctx.subjectId || !ctx.sectionId || !ctx.academicYear) return;
     try {
-      const qs = new URLSearchParams({ subjectId: ctx.subjectId, divisionId: ctx.divisionId, academicYear: ctx.academicYear });
+      const qs = new URLSearchParams({ subjectId: ctx.subjectId, sectionId: ctx.sectionId, academicYear: ctx.academicYear });
       setSessions((await apiRequest<{ items: SessionView[] }>(`/api/v1/attendance/sessions?${qs}`, "GET")).items);
     } catch {
       setSessions([]);
     }
-  }, [ctx.subjectId, ctx.divisionId, ctx.academicYear]);
+  }, [ctx.subjectId, ctx.sectionId, ctx.academicYear]);
 
   useEffect(() => {
-    if (!ctx.subjectId || !ctx.divisionId || !ctx.academicYear) return;
-    const qs = new URLSearchParams({ subjectId: ctx.subjectId, divisionId: ctx.divisionId, academicYear: ctx.academicYear });
+    if (!ctx.subjectId || !ctx.sectionId || !ctx.academicYear) return;
+    const qs = new URLSearchParams({ subjectId: ctx.subjectId, sectionId: ctx.sectionId, academicYear: ctx.academicYear });
     let current = true;
     apiRequest<{ items: SessionView[] }>(`/api/v1/attendance/sessions?${qs}`, "GET")
       .then((res) => current && setSessions(res.items))
@@ -79,7 +79,7 @@ export function AttendanceEntry({ options }: { options: AttendanceOptions }) {
     return () => {
       current = false;
     };
-  }, [ctx.subjectId, ctx.divisionId, ctx.academicYear]);
+  }, [ctx.subjectId, ctx.sectionId, ctx.academicYear]);
 
   function show(next: SessionDetail) {
     setDetail(next);
@@ -95,8 +95,7 @@ export function AttendanceEntry({ options }: { options: AttendanceOptions }) {
         if (!date) throw new ApiClientError("Pick the date of the class", 400);
         const created = await apiRequest<SessionView>("/api/v1/attendance/sessions", "POST", {
           subjectId: ctx.subjectId,
-          batchId: ctx.batchId,
-          divisionId: ctx.divisionId,
+          sectionId: ctx.sectionId,
           semester: Number(ctx.semester),
           academicYear: ctx.academicYear,
           date: toIso(date),
@@ -173,7 +172,7 @@ export function AttendanceEntry({ options }: { options: AttendanceOptions }) {
       {!options.unrestricted && options.assignments.length === 0 && (
         <Alert variant="info">
           <AlertTitle>No subjects are assigned to you</AlertTitle>
-          <AlertDescription>Attendance can only be recorded for subjects assigned to you. Ask your administrator or head of department to assign you a subject and division.</AlertDescription>
+          <AlertDescription>Attendance can only be recorded for subjects assigned to you. Ask your administrator or head of department to assign you a subject and section.</AlertDescription>
         </Alert>
       )}
 
@@ -227,7 +226,7 @@ export function AttendanceEntry({ options }: { options: AttendanceOptions }) {
           {!detail.canMark && open_ && <p className="px-4 pt-3 text-sm text-muted-foreground">You can view this session but not mark it.</p>}
           {detail.roster.length === 0 ? (
             <div className="p-4">
-              <EmptyState icon={ClipboardList} title="No students on the roster" description="Students appear here when they are active in this division and allocated this subject for the semester. Allocate subjects under Academic Records." />
+              <EmptyState icon={ClipboardList} title="No students on the roster" description="Students appear here when they are active in this section and allocated this subject for the semester. Allocate subjects under Academic Records." />
             </div>
           ) : (
             <>
@@ -325,7 +324,7 @@ export function AttendanceEntry({ options }: { options: AttendanceOptions }) {
 
       {ready && sessions && (
         <section className="rounded-lg border bg-card">
-          <h2 className="border-b px-4 py-2.5 text-sm font-semibold">Sessions for this subject and division</h2>
+          <h2 className="border-b px-4 py-2.5 text-sm font-semibold">Sessions for this subject and section</h2>
           <Table>
             <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Session</TableHead><TableHead>Topic</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Present / recorded</TableHead><TableHead className="w-20" /></TableRow></TableHeader>
             <TableBody>

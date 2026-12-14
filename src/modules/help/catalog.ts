@@ -34,7 +34,7 @@ export interface Viewer {
 export const CATEGORIES: CategoryMeta[] = [
   { id: "getting-started", title: "Getting Started", description: "Sign in, find your way around and learn what is available.", icon: "Rocket", href: "/help/getting-started" },
   { id: "role-guides", title: "Role-Based Guides", description: "Responsibilities and workflows for each role.", icon: "UserCog", href: "/help/roles" },
-  { id: "institutional-structure", title: "Institutional Structure", description: "Schools, departments, batches, divisions and semesters.", icon: "Network", href: "/help/guides/structure-overview" },
+  { id: "institutional-structure", title: "Institutional Structure", description: "Schools, departments, programs, sections and semesters.", icon: "Network", href: "/help/guides/structure-overview" },
   { id: "academic-records", title: "Academic Records", description: "Subjects, examinations, marks, results, SGPA and CGPA.", icon: "BookOpenCheck", href: "/help/guides/academics-overview" },
   { id: "attendance", title: "Attendance & Eligibility", description: "Marking, importing, thresholds, eligibility and reports.", icon: "CalendarCheck", href: "/help/guides/attendance-overview" },
   { id: "academic-operations", title: "Academic Operations", description: "Lecture plans, calendars, timetables, schedule changes and pace alerts.", icon: "CalendarClock", href: "/help/guides/ao-overview" },

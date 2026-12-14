@@ -16,7 +16,7 @@ const STATUSES = { invited: "INVITED", "pending activation": "PENDING_ACTIVATION
 
 const roleLabels = IMPORTABLE_ROLES.map((r) => ROLE_META[r].label);
 
-function columns(departments: string[], batches: string[], divisions: string[]): TemplateColumn[] {
+function columns(departments: string[]): TemplateColumn[] {
   return [
     { key: "name", header: "Full name", required: true, width: 26, description: "The person's full name.", accepted: "2–120 characters." },
     { key: "email", header: "Email", required: true, width: 32, description: "Sign-in email. Must be unique across all accounts.", accepted: "A valid email address, e.g. name@college.edu." },
@@ -39,8 +39,6 @@ function columns(departments: string[], batches: string[], divisions: string[]):
       accepted: "A department name or code from the dropdown.",
       list: { values: departments, strict: true },
     },
-    { key: "batch", header: "Batch", required: false, width: 14, description: "Batch the person is attached to (e.g. a mentor's batch).", accepted: "Free text (max 40). Dropdown lists the configured batches.", list: { values: batches, strict: false } },
-    { key: "division", header: "Division", required: false, width: 12, description: "Division the person is attached to.", accepted: "Free text (max 40). Dropdown lists the configured divisions.", list: { values: divisions, strict: false } },
     { key: "phone", header: "Phone", required: false, width: 18, description: "Contact number.", accepted: "7–20 digits; may start with + and include spaces, brackets or hyphens." },
     {
       key: "status",
@@ -56,12 +54,9 @@ function columns(departments: string[], batches: string[], divisions: string[]):
 
 async function references() {
   const tree = await loadStructure({ includeInactive: false });
-  const unique = (values: string[]) => [...new Set(values)];
   return {
     tree,
     departments: tree.departments,
-    batches: unique(tree.batches.map((b) => b.name)),
-    divisions: unique(tree.divisions.map((d) => d.name)),
   };
 }
 
@@ -69,15 +64,13 @@ export async function buildUserTemplate(actor: Actor): Promise<Buffer> {
   await authorizeModule(actor, MODULE, "CREATE");
   const ref = await references();
   // Sample rows use whatever this institution has configured.
-  const deptRow = ref.departments.find((d) => ref.tree.batches.some((b) => b.departmentId === d.id)) ?? ref.departments[0];
+  const deptRow = ref.departments.find((d) => ref.tree.sections.some((s) => s.departmentId === d.id)) ?? ref.departments[0];
   const dept = deptRow?.name ?? "";
-  const batch = ref.tree.batches.find((b) => b.departmentId === deptRow?.id);
-  const division = ref.tree.divisions.find((d) => d.batchId === batch?.id);
   return buildTemplate({
-    columns: columns(ref.departments.map((d) => d.name), ref.batches, ref.divisions),
+    columns: columns(ref.departments.map((d) => d.name)),
     examples: [
       { name: "Asha Verma (example)", email: "asha.verma@example.edu", roles: "Faculty", institutionalId: "EMP-1001", department: dept, phone: "+91 98765 43210", status: "Invited" },
-      { name: "Rahul Nair (example)", email: "rahul.nair@example.edu", roles: "Faculty, Mentor", institutionalId: "EMP-1002", department: dept, batch: batch?.name ?? "", division: division?.name ?? "", status: "Pending activation" },
+      { name: "Rahul Nair (example)", email: "rahul.nair@example.edu", roles: "Faculty, Mentor", institutionalId: "EMP-1002", department: dept, status: "Pending activation" },
       { name: "Meera Iyer (example)", email: "meera.iyer@example.edu", roles: "Examination Staff", status: "Invited" },
     ],
     notes: [
@@ -94,7 +87,7 @@ type Parsed = ValidatedRow<CreateUserInput>;
 
 async function validate(actor: Actor, file: Buffer): Promise<Parsed[]> {
   const ref = await references();
-  const cols = columns([], [], []);
+  const cols = columns([]);
   const sheetRows = await readSheet(file, cols);
 
   const dept = lookup(ref.departments.flatMap((d) => [[d.name, d.id], [d.code, d.id]] as [string, string][]));
@@ -143,8 +136,6 @@ async function validate(actor: Actor, file: Buffer): Promise<Parsed[]> {
         status,
         institutionalId: cells.institutionalId,
         departmentId,
-        batch: cells.batch,
-        division: cells.division,
         phone: cells.phone,
       });
       if (parsed.success) input = parsed.data;
@@ -179,7 +170,7 @@ const headerOf = (cols: TemplateColumn[], key: string) => cols.find((c) => c.key
 
 export async function previewUserImport(actor: Actor, file: Buffer): Promise<ImportPreview> {
   await authorizeModule(actor, MODULE, "CREATE");
-  return toPreview(columns([], [], []), await validate(actor, file));
+  return toPreview(columns([]), await validate(actor, file));
 }
 
 export async function commitUserImport(actor: Actor, file: Buffer, rowNumbers: number[]): Promise<ImportCommitResult> {

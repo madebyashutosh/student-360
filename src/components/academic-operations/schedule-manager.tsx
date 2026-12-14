@@ -58,7 +58,7 @@ export function ScheduleManager({ lectures, slots, rooms, plans }: Props) {
   const [resolution, setResolution] = useState<CancelResolution>("LEAVE");
   const [loaded, setLoaded] = useState<{ key: string; data: ChangePreview } | null>(null);
   const reassigning = action?.kind === "reassign" ? action.lecture : null;
-  const { faculty: eligible } = useEligibleFaculty(reassigning ? { subjectId: reassigning.subjectId, divisionId: reassigning.divisionId, academicYear: reassigning.academicYear } : null);
+  const { faculty: eligible } = useEligibleFaculty(reassigning ? { subjectId: reassigning.subjectId, sectionId: reassigning.sectionId, academicYear: reassigning.academicYear } : null);
   const faculty = eligible.filter((f) => f.id !== reassigning?.facultyId);
 
   function open(next: Action) {
@@ -130,7 +130,7 @@ export function ScheduleManager({ lectures, slots, rooms, plans }: Props) {
   }
 
   const titles = { reschedule: "Reschedule lecture", cancel: "Cancel lecture", reassign: "Change faculty", status: action?.lecture.status === "NOT_CONDUCTED" ? "Restore to scheduled" : "Mark as not conducted" } as const;
-  const lectureLabel = action ? `${action.lecture.subjectCode} ${action.lecture.type === "THEORY" ? "T" : "P"} · ${action.lecture.divisionName} · ${formatDay(action.lecture.date)} ${timeRange(action.lecture.startMinutes, action.lecture.endMinutes)}` : "";
+  const lectureLabel = action ? `${action.lecture.subjectCode} ${action.lecture.type === "THEORY" ? "T" : "P"} · ${action.lecture.sectionName} · ${formatDay(action.lecture.date)} ${timeRange(action.lecture.startMinutes, action.lecture.endMinutes)}` : "";
   const reasonOk = reason.trim().length >= 3;
   const canSubmit = reasonOk && (action?.kind !== "reschedule" || (!!date && !!slotId)) && (action?.kind !== "reassign" || (!!facultyId && facultyId !== action.lecture.facultyId));
 
@@ -147,7 +147,7 @@ export function ScheduleManager({ lectures, slots, rooms, plans }: Props) {
                   <TableHead>Date</TableHead>
                   <TableHead>Time</TableHead>
                   <TableHead>Subject</TableHead>
-                  <TableHead>Division</TableHead>
+                  <TableHead>Section</TableHead>
                   <TableHead>Faculty</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="w-12 text-right"><span className="sr-only">Actions</span></TableHead>
@@ -159,7 +159,7 @@ export function ScheduleManager({ lectures, slots, rooms, plans }: Props) {
                     <TableCell className="whitespace-nowrap text-xs">{formatDay(l.date)}{l.rescheduleCount > 0 && <span className="text-muted-foreground"> · moved {l.rescheduleCount}×</span>}</TableCell>
                     <TableCell className="font-mono text-xs">{timeRange(l.startMinutes, l.endMinutes)}</TableCell>
                     <TableCell className="max-w-56 truncate"><span className="font-mono text-xs">{l.subjectCode}</span> <TypeTag type={l.type} /> {l.kind === "EXTRA" && <ExtraTag />} {l.topic}</TableCell>
-                    <TableCell className="whitespace-nowrap">{l.divisionName}</TableCell>
+                    <TableCell className="whitespace-nowrap">{l.sectionName}</TableCell>
                     <TableCell className="max-w-40 truncate">{l.facultyName}</TableCell>
                     <TableCell><LectureStatusBadge status={l.status} /></TableCell>
                     <TableCell className="text-right">
@@ -301,7 +301,7 @@ function PlanChanges({ plans }: { plans: PlanSummary[] }) {
             <Label htmlFor="pc-plan">Plan</Label>
             <Select value={planId} onValueChange={(v) => { setPlanId(v); setPreview(null); }}>
               <SelectTrigger id="pc-plan" className="w-full"><SelectValue placeholder="Select a plan" /></SelectTrigger>
-              <SelectContent>{plans.map((p) => <SelectItem key={p.id} value={p.id}>{p.subjectCode} · {p.batchName} {p.divisionName} · Sem {p.semester}</SelectItem>)}</SelectContent>
+              <SelectContent>{plans.map((p) => <SelectItem key={p.id} value={p.id}>{p.subjectCode} · Section {p.sectionName} · {p.programLabel} · Sem {p.semester}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           <div className="flex items-end gap-2">

@@ -118,12 +118,12 @@ describe("structure and academics guides", () => {
     const academicsOnly: Viewer = { roles: ["FACULTY"], viewableModules: new Set(["academics"]) };
     const visible = visibleArticles(academicsOnly).map((a) => a.id);
     expect(visible).toContain("guide:academics-marks-import");
-    expect(visible).not.toContain("guide:structure-batches");
+    expect(visible).not.toContain("guide:structure-programs");
     expect(visible).toContain("guide:structure-integration");
 
     const index = buildSearchIndex(admin);
     expect(index.some((e) => e.href === "/help/guides/academics-marks-import")).toBe(true);
-    expect(index.some((e) => e.href.startsWith("/help/guides/structure-batches#"))).toBe(true);
+    expect(index.some((e) => e.href.startsWith("/help/guides/structure-programs#"))).toBe(true);
   });
 
   it("shows Academic Operations guides only to viewers of that module", () => {

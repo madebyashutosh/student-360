@@ -1,7 +1,7 @@
-export type BatchStatus = "ACTIVE" | "COMPLETED";
-export const BATCH_STATUS_LABELS: Record<BatchStatus, string> = { ACTIVE: "Active", COMPLETED: "Completed" };
+export type SectionStatus = "ACTIVE" | "COMPLETED";
+export const SECTION_STATUS_LABELS: Record<SectionStatus, string> = { ACTIVE: "Active", COMPLETED: "Completed" };
 
-export const STRUCTURE_KINDS = ["schools", "departments", "programs", "batches", "divisions", "semesters"] as const;
+export const STRUCTURE_KINDS = ["schools", "departments", "programs", "sections", "semesters"] as const;
 export type StructureKind = (typeof STRUCTURE_KINDS)[number];
 
 export interface SchoolRow {
@@ -21,7 +21,8 @@ export interface DepartmentRow {
   isActive: boolean;
   schoolId: string | null;
   schoolName: string | null;
-  batches: number;
+  programs: number;
+  sections: number;
   semesters: number;
   students: number;
 }
@@ -34,34 +35,28 @@ export interface ProgramRow {
   isActive: boolean;
   departmentId: string;
   departmentName: string;
-  batches: number;
+  schoolId: string | null;
+  schoolName: string | null;
+  sections: number;
+  students: number;
   offerings: number;
 }
 
-export interface BatchRow {
+/** A Section as the application shows it: "Section A" under a program, for an admission year. */
+export interface SectionRow {
   id: string;
+  name: string;
+  isActive: boolean;
+  status: SectionStatus;
+  programId: string;
+  programCode: string;
+  programName: string;
   departmentId: string;
   departmentName: string;
-  programId: string | null;
-  programName: string | null;
-  name: string;
+  schoolId: string | null;
+  schoolName: string | null;
   admissionYear: number;
-  startYear: number | null;
-  expectedEndYear: number | null;
-  status: BatchStatus;
-  isActive: boolean;
-  divisions: number;
-  students: number;
-}
-
-export interface DivisionRow {
-  id: string;
-  batchId: string;
-  batchName: string;
-  departmentId: string;
-  departmentName: string;
-  name: string;
-  isActive: boolean;
+  expectedGraduationYear: number | null;
   students: number;
 }
 
@@ -87,39 +82,67 @@ export interface StructureTree {
   schools: { id: string; code: string; name: string; isActive: boolean }[];
   departments: { id: string; code: string; name: string; schoolId: string | null; isActive: boolean }[];
   programs: { id: string; departmentId: string; code: string; name: string; isActive: boolean }[];
-  batches: { id: string; departmentId: string; programId: string | null; name: string; admissionYear: number; status: BatchStatus; isActive: boolean }[];
-  divisions: { id: string; batchId: string; name: string; isActive: boolean }[];
+  sections: { id: string; programId: string; departmentId: string; name: string; admissionYear: number; expectedGraduationYear: number | null; status: SectionStatus; isActive: boolean }[];
   semesters: { id: string; departmentId: string; number: number; name: string; isActive: boolean }[];
 }
 
-export const emptyTree = (): StructureTree => ({ schools: [], departments: [], programs: [], batches: [], divisions: [], semesters: [] });
+export const emptyTree = (): StructureTree => ({ schools: [], departments: [], programs: [], sections: [], semesters: [] });
+
+export const sectionLabel = (name: string | null | undefined) => (name ? `Section ${name}` : "No section");
+export const admissionYearLabel = (admissionYear: number) => `Admission year ${admissionYear}`;
+/** "2025–2029", or just "2025" while the graduation year is unknown. */
+export const yearRange = (admissionYear: number, graduationYear: number | null) => (graduationYear ? `${admissionYear}–${graduationYear}` : `${admissionYear}`);
+
+/** Unambiguous dropdown text for a section: "Section A · CSE 2025" (the label alone is not unique). */
+export function sectionOptionLabel(tree: StructureTree, section: StructureTree["sections"][number]): string {
+  const program = tree.programs.find((p) => p.id === section.programId);
+  return `${sectionLabel(section.name)} · ${program ? `${program.code} ` : ""}${section.admissionYear}`;
+}
+
+/** Active departments, programs and sections in the shape the offering and filter dialogs expect. */
+export function structureOptions(tree: StructureTree) {
+  return {
+    departments: tree.departments.filter((d) => d.isActive).map((d) => ({ id: d.id, name: d.name })),
+    programs: tree.programs.filter((p) => p.isActive).map((p) => ({ id: p.id, name: p.name, departmentId: p.departmentId })),
+    sections: tree.sections.filter((s) => s.isActive).map((s) => ({ id: s.id, name: s.name, programId: s.programId, admissionYear: s.admissionYear })),
+  };
+}
 
 export interface FilterSelection {
   school?: string | null;
   dept?: string | null;
-  batch?: string | null;
+  program?: string | null;
+  year?: string | number | null;
 }
 
-/** Filter-bar choices narrowed by the upstream selections (school → department → batch → division). */
+/** Filter-bar choices narrowed by the upstream selections (school → department → program → admission year → section). */
 export function narrowStructure(tree: StructureTree, sel: FilterSelection) {
   const departments = tree.departments.filter((d) => !sel.school || d.schoolId === sel.school);
   const deptIds = new Set(sel.dept ? [sel.dept] : departments.map((d) => d.id));
-  const batches = tree.batches.filter((b) => deptIds.has(b.departmentId));
-  const batchIds = new Set(batches.filter((b) => !sel.batch || b.name === sel.batch).map((b) => b.id));
-  const divisions = tree.divisions.filter((d) => batchIds.has(d.batchId));
+  const programs = tree.programs.filter((p) => deptIds.has(p.departmentId));
+  const programIds = new Set(sel.program ? [sel.program] : programs.map((p) => p.id));
+  const year = sel.year ? Number(sel.year) : null;
+  const sections = tree.sections.filter((s) => programIds.has(s.programId) && (year === null || s.admissionYear === year));
+  const years = [...new Set(tree.sections.filter((s) => programIds.has(s.programId)).map((s) => s.admissionYear))].sort((a, b) => b - a);
   const semesters = tree.semesters.filter((m) => deptIds.has(m.departmentId));
-  const uniq = <T,>(values: T[]) => [...new Set(values)];
   return {
     departments,
-    batches: uniq(batches.map((b) => b.name)),
-    divisions: uniq(divisions.map((d) => d.name)).sort(),
-    semesters: uniq(semesters.map((m) => m.number)).sort((a, b) => a - b),
+    programs,
+    years,
+    sections: sections.map((s) => ({ value: s.id, label: sectionOptionLabel(tree, s) })),
+    semesters: [...new Set(semesters.map((m) => m.number))].sort((a, b) => a - b),
   };
 }
 
 /** Downstream filter keys that must be cleared when an upstream one changes. */
 export const FILTER_DOWNSTREAM: Record<string, string[]> = {
-  school: ["dept", "batch", "division", "semester"],
-  dept: ["batch", "division", "semester"],
-  batch: ["division"],
+  school: ["dept", "program", "year", "section", "semester"],
+  dept: ["program", "year", "section", "semester"],
+  program: ["year", "section"],
+  year: ["section"],
 };
+
+/** "CSE 2025": a program and the admission year of one of its groups. */
+export const programYear = (programCode: string, admissionYear: number) => `${programCode} ${admissionYear}`;
+/** "Section A · CSE 2025" for a section loaded with its program. */
+export const sectionTitle = (s: { name: string; admissionYear: number; program: { code: string } }) => `${sectionLabel(s.name)} · ${programYear(s.program.code, s.admissionYear)}`;

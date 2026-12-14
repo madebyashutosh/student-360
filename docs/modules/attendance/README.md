@@ -1,5 +1,7 @@
 # Attendance and Eligibility (`src/modules/attendance`)
 
+> **Terminology (ADR-0004, ADR-0005):** the structure is School → Department → Program → Section. In this module `sectionId` identifies the **Section**, which belongs to one Program and carries its admission year, so Section A of 2025 and Section A of 2026 never share rosters, sessions or assignments. Admission year is an attribute, not an entity; there is no Batch, Division or Cohort. Thresholds use level `PROGRAM` with optional `programId` and `admissionYear` (null year = all years).
+
 Session-wise attendance, calculated percentages, configurable eligibility thresholds, bulk import, corrections and reports (proposal §4.3). MVP scope: no GPS or biometric capture, no timetable, no parent notifications, no condonation workflow.
 
 | Document | Contents |

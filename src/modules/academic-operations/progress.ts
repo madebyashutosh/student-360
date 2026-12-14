@@ -19,7 +19,7 @@ import {
 import { BusyIndex, enumerateInstances } from "./engine";
 import { loadBusy, loadCalendarRow, loadLectureViews, toCalendarInput, userNames } from "./data";
 import type { AlertConfigInput } from "./schemas";
-import { auditActor, authorizeDepartmentWrite, authorizeSchedule, departmentScope, holdsWide, isStudentOnly, studentPlacement } from "./scope";
+import { auditActor, authorizeDepartmentWrite, authorizeSchedule, departmentScope, holdsWide, isStudentOnly, studentPlacement, sectionFilter } from "./scope";
 import {
   isoDate,
   todayIso,
@@ -32,24 +32,24 @@ import {
   type OverviewData,
   type SubjectProgress,
 } from "./shared";
+import { programYear } from "@/modules/institution/shared";
 
 const ATTENDANCE_LOOKUP_LIMIT = 25;
 
-/** Rows the actor may see: students their own division, everyone else their department scope. */
+/** Rows the actor may see: students their own section, everyone else their department scope. */
 async function scopedPlanWhere(actor: Actor, filter: LectureFilter): Promise<Prisma.SubjectLecturePlanWhereInput | null> {
   const and: Prisma.SubjectLecturePlanWhereInput[] = [];
   if (isStudentOnly(actor)) {
     const placement = await studentPlacement(actor.userId);
-    if (!placement.divisionId) return null;
-    and.push({ divisionId: placement.divisionId });
+    if (!placement.sectionId) return null;
+    and.push({ sectionId: placement.sectionId });
   } else {
     const scope = departmentScope(actor, "schedule:read");
     if (scope) and.push({ subject: { departmentId: { in: scope } } });
   }
   if (filter.dept) and.push({ subject: { departmentId: filter.dept } });
   return {
-    ...(filter.batch ? { batchId: filter.batch } : {}),
-    ...(filter.division ? { divisionId: filter.division } : {}),
+    ...sectionFilter(filter),
     ...(filter.semester ? { semester: filter.semester } : {}),
     ...(filter.academicYear ? { academicYear: filter.academicYear } : {}),
     ...(filter.subject ? { subjectId: filter.subject } : {}),
@@ -127,8 +127,8 @@ export async function listLectures(actor: Actor, filter: LectureFilter): Promise
   const and: Prisma.LectureSessionWhereInput[] = [];
   if (isStudentOnly(actor)) {
     const placement = await studentPlacement(actor.userId);
-    if (!placement.divisionId) return [];
-    and.push({ divisionId: placement.divisionId });
+    if (!placement.sectionId) return [];
+    and.push({ sectionId: placement.sectionId });
   } else {
     const scope = departmentScope(actor, "schedule:read");
     if (scope) and.push({ subject: { departmentId: { in: scope } } });
@@ -136,8 +136,7 @@ export async function listLectures(actor: Actor, filter: LectureFilter): Promise
   if (filter.dept) and.push({ subject: { departmentId: filter.dept } });
   const where: Prisma.LectureSessionWhereInput = {
     ...(filter.calendarId ? { calendarId: filter.calendarId } : {}),
-    ...(filter.batch ? { batchId: filter.batch } : {}),
-    ...(filter.division ? { divisionId: filter.division } : {}),
+    ...sectionFilter(filter),
     ...(filter.semester ? { semester: filter.semester } : {}),
     ...(filter.academicYear ? { academicYear: filter.academicYear } : {}),
     ...(filter.subject ? { subjectId: filter.subject } : {}),
@@ -155,9 +154,9 @@ export async function listLectures(actor: Actor, filter: LectureFilter): Promise
 
 // Progress --------------------------------------------------------------------------------------
 
-async function attendanceRisk(actor: Actor, plan: { subjectId: string; divisionId: string; semester: number; academicYear: string }, margin: number): Promise<AttendanceRisk | null> {
+async function attendanceRisk(actor: Actor, plan: { subjectId: string; sectionId: string; semester: number; academicYear: string }, margin: number): Promise<AttendanceRisk | null> {
   try {
-    const report = await getEligibilityReport(actor, { subject: plan.subjectId, division: plan.divisionId, semester: plan.semester, academicYear: plan.academicYear }, "subject");
+    const report = await getEligibilityReport(actor, { subject: plan.subjectId, section: plan.sectionId, semester: plan.semester, academicYear: plan.academicYear }, "subject");
     const evaluated = report.rows.filter((r) => r.status !== "NOT_EVALUATED");
     return {
       evaluated: evaluated.length,
@@ -187,12 +186,11 @@ export async function getOverview(actor: Actor, filter: LectureFilter): Promise<
     where,
     include: {
       subject: { select: { code: true, name: true, departmentId: true } },
-      batch: { select: { name: true } },
-      division: { select: { name: true } },
+      section: { select: { name: true, admissionYear: true, program: { select: { code: true } } } },
       sessions: { select: { id: true, type: true } },
       lectures: { select: { kind: true, type: true, status: true, plannedSessionId: true, date: true, originalDate: true, actualDate: true, id: true, startMinutes: true, endMinutes: true, facultyId: true } },
     },
-    orderBy: [{ subject: { code: "asc" } }, { division: { name: "asc" } }],
+    orderBy: [{ subject: { code: "asc" } }, { section: { name: "asc" } }],
     take: 300,
   });
   if (!plans.length) return empty;
@@ -235,7 +233,7 @@ export async function getOverview(actor: Actor, filter: LectureFilter): Promise<
     if (cal && progress.total.unscheduled > 0) {
       const free = { theoryOnly: 0, practicalOnly: 0, any: 0 };
       for (const inst of cal.instances) {
-        if (cal.busy.clash({ date: inst.date, startMinutes: inst.startMinutes, endMinutes: inst.endMinutes, facultyId: plan.facultyId, divisionId: plan.divisionId }) !== null) continue;
+        if (cal.busy.clash({ date: inst.date, startMinutes: inst.startMinutes, endMinutes: inst.endMinutes, facultyId: plan.facultyId, sectionId: plan.sectionId }) !== null) continue;
         if (inst.pattern === "THEORY") free.theoryOnly++;
         else if (inst.pattern === "PRACTICAL") free.practicalOnly++;
         else free.any++;
@@ -260,10 +258,9 @@ export async function getOverview(actor: Actor, filter: LectureFilter): Promise<
       subjectCode: plan.subject.code,
       subjectName: plan.subject.name,
       departmentId: plan.subject.departmentId,
-      batchId: plan.batchId,
-      batchName: plan.batch.name,
-      divisionId: plan.divisionId,
-      divisionName: plan.division.name,
+      programLabel: programYear(plan.section.program.code, plan.section.admissionYear),
+      sectionId: plan.sectionId,
+      sectionName: plan.section.name,
       semester: plan.semester,
       academicYear: plan.academicYear,
       facultyId: plan.facultyId,
@@ -316,7 +313,7 @@ export async function listChanges(actor: Actor, filter: { planIds?: string[]; le
   if (filter.lectureId) and.push({ sessionId: filter.lectureId });
   const rows = await prisma.lectureChange.findMany({
     where: { AND: and },
-    include: { session: { select: { type: true, subject: { select: { code: true, name: true } }, division: { select: { name: true } } } } },
+    include: { session: { select: { type: true, subject: { select: { code: true, name: true } }, section: { select: { name: true } } } } },
     orderBy: { createdAt: "desc" },
     take,
   });
@@ -328,7 +325,7 @@ export async function listChanges(actor: Actor, filter: { planIds?: string[]; le
     action: r.action,
     subjectCode: r.session.subject.code,
     subjectName: r.session.subject.name,
-    divisionName: r.session.division.name,
+    sectionName: r.session.section.name,
     type: r.session.type,
     fromDate: iso(r.fromDate),
     fromStart: r.fromStart,
@@ -354,10 +351,14 @@ export async function getFilterOptions(actor: Actor): Promise<FilterOptions> {
   await authorizeSchedule(actor, "VIEW", "schedule:read");
   const scope = departmentScope(actor, "schedule:read");
   const deptWhere = scope ? { id: { in: scope } } : {};
-  const [departments, batches, divisions, subjects, faculty, years, rooms, calendars] = await Promise.all([
+  const [departments, programs, sections, subjects, faculty, years, rooms, calendars] = await Promise.all([
     prisma.department.findMany({ where: { isActive: true, ...deptWhere }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
-    prisma.batch.findMany({ where: { isActive: true, ...(scope ? { departmentId: { in: scope } } : {}) }, select: { id: true, departmentId: true, name: true }, orderBy: { name: "asc" } }),
-    prisma.division.findMany({ where: { isActive: true, batch: scope ? { departmentId: { in: scope } } : {} }, select: { id: true, batchId: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.program.findMany({ where: { isActive: true, ...(scope ? { departmentId: { in: scope } } : {}) }, select: { id: true, departmentId: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.section.findMany({
+      where: { isActive: true, program: { isActive: true, ...(scope ? { departmentId: { in: scope } } : {}) } },
+      select: { id: true, programId: true, name: true, admissionYear: true, program: { select: { code: true, departmentId: true } } },
+      orderBy: [{ program: { code: "asc" } }, { admissionYear: "desc" }, { name: "asc" }],
+    }),
     prisma.subject.findMany({ where: { isActive: true, ...(scope ? { departmentId: { in: scope } } : {}) }, select: { id: true, code: true, name: true, departmentId: true, semester: true }, orderBy: { code: "asc" }, take: 1000 }),
     holdsWide(actor, "schedule:read")
       ? prisma.user.findMany({ where: { roles: { some: { role: "FACULTY" } }, profile: { status: "ACTIVE", ...(scope ? { departmentId: { in: scope } } : {}) } }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 500 })
@@ -368,8 +369,8 @@ export async function getFilterOptions(actor: Actor): Promise<FilterOptions> {
   ]);
   return {
     departments,
-    batches,
-    divisions,
+    programs,
+    sections: sections.map((s) => ({ id: s.id, programId: s.programId, departmentId: s.program.departmentId, name: s.name, admissionYear: s.admissionYear, label: `Section ${s.name} · ${programYear(s.program.code, s.admissionYear)}` })),
     semesters: [...new Set(subjects.map((s) => s.semester))].sort((a, b) => a - b),
     subjects,
     faculty,

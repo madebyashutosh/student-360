@@ -57,23 +57,23 @@ async function authorizeLectureActor(actor: Actor, lecture: LectureView, action:
   await authorizeSchedule(actor, "EDIT", "schedule:complete", { departmentId: lecture.departmentId });
 }
 
-const describe = (l: Pick<LectureView, "subjectCode" | "divisionName" | "date" | "startMinutes" | "endMinutes">) =>
-  `${l.subjectCode} (${l.divisionName}) on ${l.date} ${timeRange(l.startMinutes, l.endMinutes)}`;
+const describe = (l: Pick<LectureView, "subjectCode" | "sectionName" | "date" | "startMinutes" | "endMinutes">) =>
+  `${l.subjectCode} (${l.sectionName}) on ${l.date} ${timeRange(l.startMinutes, l.endMinutes)}`;
 
 async function logChange(tx: Tx, actor: Actor, data: Omit<Prisma.LectureChangeUncheckedCreateInput, "actorId" | "actorLabel">): Promise<void> {
   await tx.lectureChange.create({ data: { ...data, actorId: actor.userId, actorLabel: actorLabel(actor) } });
 }
 
-async function audit(tx: Tx, actor: Actor, action: AuditAction, lecture: Pick<LectureView, "id" | "subjectCode" | "divisionName" | "date" | "startMinutes" | "endMinutes">, summary: string, changes?: Record<string, unknown>) {
+async function audit(tx: Tx, actor: Actor, action: AuditAction, lecture: Pick<LectureView, "id" | "subjectCode" | "sectionName" | "date" | "startMinutes" | "endMinutes">, summary: string, changes?: Record<string, unknown>) {
   await recordAudit(tx, { actor: auditActor(actor), action, targetType: "SCHEDULE", targetId: lecture.id, targetLabel: describe(lecture), summary, changes });
 }
 
-function emit(type: ScheduleEventType, lectures: Pick<LectureView, "id" | "facultyId" | "divisionId">[], summary: string, extraFaculty: string[] = []): void {
+function emit(type: ScheduleEventType, lectures: Pick<LectureView, "id" | "facultyId" | "sectionId">[], summary: string, extraFaculty: string[] = []): void {
   emitScheduleEvent({
     type,
     lectureIds: lectures.map((l) => l.id),
     facultyIds: [...new Set([...lectures.map((l) => l.facultyId), ...extraFaculty])],
-    divisionIds: [...new Set(lectures.map((l) => l.divisionId))],
+    sectionIds: [...new Set(lectures.map((l) => l.sectionId))],
     summary,
   });
 }
@@ -85,7 +85,7 @@ function emit(type: ScheduleEventType, lectures: Pick<LectureView, "id" | "facul
 async function validateSlot(
   tx: Db,
   calendar: Awaited<ReturnType<typeof loadCalendarRow>>,
-  booking: { id?: string; type: LectureTypeValue; date: string; slotId: string; roomId: string | null; facultyId: string; divisionId: string },
+  booking: { id?: string; type: LectureTypeValue; date: string; slotId: string; roomId: string | null; facultyId: string; sectionId: string },
 ): Promise<{ startMinutes: number; endMinutes: number }> {
   const slot = calendar.slots.find((s) => s.id === booking.slotId);
   if (!slot || slot.kind !== "LECTURE") throw AppError.validation("Select a lecture slot of this semester calendar");
@@ -96,7 +96,7 @@ async function validateSlot(
   }
   const input = toCalendarInput(calendar);
   const busy = await loadBusy(tx, { start: input.startDate, end: input.endDate }, booking.id ? [booking.id] : []);
-  const conflicts = findConflicts(input, [{ plannedSessionId: booking.id ?? "new", type: booking.type, date: booking.date, slotId: booking.slotId, startMinutes: slot.startMinutes, endMinutes: slot.endMinutes, roomId: booking.roomId, facultyId: booking.facultyId, divisionId: booking.divisionId }], busy);
+  const conflicts = findConflicts(input, [{ plannedSessionId: booking.id ?? "new", type: booking.type, date: booking.date, slotId: booking.slotId, startMinutes: slot.startMinutes, endMinutes: slot.endMinutes, roomId: booking.roomId, facultyId: booking.facultyId, sectionId: booking.sectionId }], busy);
   if (conflicts.length) throw new AppError("CONFLICT", conflicts[0].message, conflicts);
   return { startMinutes: slot.startMinutes, endMinutes: slot.endMinutes };
 }
@@ -115,7 +115,7 @@ export async function rescheduleLecture(actor: Actor, id: string, input: { date:
     const current = await tx.lectureSession.findUniqueOrThrow({ where: { id } });
     if (current.status !== "SCHEDULED") throw AppError.conflict(`A ${STATUS_LABELS[current.status].toLowerCase()} lecture cannot be rescheduled`);
     const roomId = input.roomId === undefined ? current.roomId : input.roomId;
-    const times = await validateSlot(tx, calendar, { id, type: current.type, date: input.date, slotId: input.slotId, roomId, facultyId: current.facultyId, divisionId: current.divisionId });
+    const times = await validateSlot(tx, calendar, { id, type: current.type, date: input.date, slotId: input.slotId, roomId, facultyId: current.facultyId, sectionId: current.sectionId });
 
     if (current.kind === "BASELINE" && current.plannedSessionId && current.planId) {
       const { after, before } = await neighbours(tx, current.plannedSessionId, current.planId, id);
@@ -211,7 +211,7 @@ async function buildReplan(db: Db, planId: string, opts: { cancelId?: string; ex
 function runReplan(ctx: ReplanContext, allowShift: boolean): ReplanResult {
   return replanPlan({
     calendar: ctx.calendarInput,
-    plan: { planId: ctx.plan.id, subjectId: ctx.plan.subjectId, subjectLabel: ctx.plan.subject.code, divisionId: ctx.plan.divisionId, facultyId: ctx.plan.facultyId, theoryRoomId: ctx.plan.theoryRoomId, practicalRoomId: ctx.plan.practicalRoomId },
+    plan: { planId: ctx.plan.id, subjectId: ctx.plan.subjectId, subjectLabel: ctx.plan.subject.code, sectionId: ctx.plan.sectionId, facultyId: ctx.plan.facultyId, theoryRoomId: ctx.plan.theoryRoomId, practicalRoomId: ctx.plan.practicalRoomId },
     items: ctx.items,
     busy: ctx.busy,
     fromDate: todayIso(),
@@ -268,8 +268,7 @@ async function applyReplan(tx: Tx, actor: Actor, ctx: ReplanContext, changes: Re
         planId: ctx.plan.id,
         calendarId: ctx.calendar.id,
         subjectId: ctx.plan.subjectId,
-        batchId: ctx.plan.batchId,
-        divisionId: ctx.plan.divisionId,
+        sectionId: ctx.plan.sectionId,
         semester: ctx.plan.semester,
         academicYear: ctx.plan.academicYear,
         facultyId: ctx.plan.facultyId,
@@ -372,7 +371,7 @@ export async function addClasses(actor: Actor, planId: string, sessions: Planned
       await recordAudit(tx, { actor: auditActor(actor), action: "SCHEDULE_SHIFTED", targetType: "SCHEDULE", targetId: planId, summary: `Shifted ${result.shifted} session(s) of ${ctx.plan.subject.code} to fit added classes` });
     }
   });
-  emitScheduleEvent({ type: "SCHEDULE_SHIFTED", lectureIds: [], facultyIds: [], divisionIds: [], summary: `Classes were added to a lecture plan` });
+  emitScheduleEvent({ type: "SCHEDULE_SHIFTED", lectureIds: [], facultyIds: [], sectionIds: [], summary: `Classes were added to a lecture plan` });
   return preview;
 }
 
@@ -394,7 +393,7 @@ export async function shiftPlan(actor: Actor, planId: string, apply: boolean): P
     await applyReplan(tx, actor, ctx, result.changes, "Schedule shifted");
     await recordAudit(tx, { actor: auditActor(actor), action: "SCHEDULE_SHIFTED", targetType: "SCHEDULE", targetId: planId, summary: `Rescheduled ${result.changes.length} session(s) of ${ctx.plan.subject.code}`, changes: { changes: result.changes.length, shifted: result.shifted } });
   });
-  emitScheduleEvent({ type: "SCHEDULE_SHIFTED", lectureIds: [], facultyIds: [], divisionIds: [], summary: "A lecture plan was shifted" });
+  emitScheduleEvent({ type: "SCHEDULE_SHIFTED", lectureIds: [], facultyIds: [], sectionIds: [], summary: "A lecture plan was shifted" });
   return preview;
 }
 
@@ -407,7 +406,7 @@ export async function suggestSlot(actor: Actor, id: string): Promise<{ date: str
   const busy = await loadBusy(prisma, { start: input.startDate, end: input.endDate }, [id]);
   const row = await prisma.lectureSession.findUniqueOrThrow({ where: { id }, select: { plannedSessionId: true, planId: true } });
   const { after, before } = row.plannedSessionId && row.planId ? await neighbours(prisma, row.plannedSessionId, row.planId, id) : { after: null, before: null };
-  const found = proposeSlot(input, { type: lecture.type, facultyId: lecture.facultyId, divisionId: lecture.divisionId, roomId: lecture.roomId }, busy, todayIso(), after, before);
+  const found = proposeSlot(input, { type: lecture.type, facultyId: lecture.facultyId, sectionId: lecture.sectionId, roomId: lecture.roomId }, busy, todayIso(), after, before);
   return found ? { date: found.date, slotId: found.slotId, startMinutes: found.startMinutes, endMinutes: found.endMinutes } : null;
 }
 
@@ -416,13 +415,13 @@ export async function suggestSlot(actor: Actor, id: string): Promise<{ date: str
 // ---------------------------------------------------------------------------------------------
 
 export async function createExtraClass(actor: Actor, input: ExtraClassInput): Promise<LectureView> {
-  const [subject, division] = await Promise.all([
+  const [subject, section] = await Promise.all([
     prisma.subject.findUnique({ where: { id: input.subjectId }, select: { departmentId: true, semester: true, isActive: true, code: true } }),
-    prisma.division.findUnique({ where: { id: input.divisionId }, select: { batchId: true, name: true } }),
+    prisma.section.findUnique({ where: { id: input.sectionId }, select: { name: true } }),
   ]);
-  if (!subject?.isActive || !division) throw AppError.validation("Select a valid subject and division");
+  if (!subject?.isActive || !section) throw AppError.validation("Select a valid subject and section");
   await authorizeDepartmentWrite(actor, "CREATE", subject.departmentId);
-  await assertTeaches(prisma, input.facultyId, input.subjectId, input.divisionId, input.academicYear);
+  await assertTeaches(prisma, input.facultyId, input.subjectId, input.sectionId, input.academicYear);
   const found = await prisma.semesterCalendar.findUnique({
     where: { departmentId_academicYear_semester: { departmentId: subject.departmentId, academicYear: input.academicYear, semester: subject.semester } },
     select: { id: true },
@@ -432,9 +431,9 @@ export async function createExtraClass(actor: Actor, input: ExtraClassInput): Pr
 
   const id = await prisma.$transaction(async (tx) => {
     await lockSchedule(tx);
-    const times = await validateSlot(tx, calendar, { type: input.type, date: input.date, slotId: input.slotId, roomId: input.roomId ?? null, facultyId: input.facultyId, divisionId: input.divisionId });
+    const times = await validateSlot(tx, calendar, { type: input.type, date: input.date, slotId: input.slotId, roomId: input.roomId ?? null, facultyId: input.facultyId, sectionId: input.sectionId });
     const plan = await tx.subjectLecturePlan.findUnique({
-      where: { subjectId_divisionId_academicYear: { subjectId: input.subjectId, divisionId: input.divisionId, academicYear: input.academicYear } },
+      where: { subjectId_sectionId_academicYear: { subjectId: input.subjectId, sectionId: input.sectionId, academicYear: input.academicYear } },
       select: { id: true },
     });
     const created = await tx.lectureSession.create({
@@ -443,8 +442,7 @@ export async function createExtraClass(actor: Actor, input: ExtraClassInput): Pr
         planId: plan?.id ?? null,
         calendarId: calendar.id,
         subjectId: input.subjectId,
-        batchId: division.batchId,
-        divisionId: input.divisionId,
+        sectionId: input.sectionId,
         semester: subject.semester,
         academicYear: input.academicYear,
         facultyId: input.facultyId,
@@ -466,8 +464,8 @@ export async function createExtraClass(actor: Actor, input: ExtraClassInput): Pr
       action: "EXTRA_CLASS_CREATED",
       targetType: "SCHEDULE",
       targetId: created.id,
-      targetLabel: `${subject.code} (${division.name}) on ${input.date}`,
-      summary: `Created an extra class for ${subject.code} (${division.name}) on ${input.date}`,
+      targetLabel: `${subject.code} (${section.name}) on ${input.date}`,
+      summary: `Created an extra class for ${subject.code} (${section.name}) on ${input.date}`,
       changes: { reason: input.reason },
     });
     return created.id;
@@ -487,8 +485,8 @@ export async function convertExtraClass(actor: Actor, id: string, input: { plann
     if (current.kind !== "EXTRA") throw AppError.conflict("Only an extra class can be converted");
     if (current.status !== "SCHEDULED" && current.status !== "COMPLETED") throw AppError.conflict("Only a scheduled or completed extra class can be converted");
     const planned = await tx.plannedLectureSession.findUnique({ where: { id: input.plannedSessionId }, include: { plan: true } });
-    if (!planned || planned.plan.subjectId !== current.subjectId || planned.plan.divisionId !== current.divisionId || planned.plan.academicYear !== current.academicYear) {
-      throw AppError.validation("Select a planned session of the same subject and division");
+    if (!planned || planned.plan.subjectId !== current.subjectId || planned.plan.sectionId !== current.sectionId || planned.plan.academicYear !== current.academicYear) {
+      throw AppError.validation("Select a planned session of the same subject and section");
     }
     if (planned.type !== current.type) throw AppError.validation("The class type does not match the planned session");
     const live = await tx.lectureSession.count({ where: { plannedSessionId: planned.id, kind: "BASELINE", status: { in: [...LIVE_STATUSES] } } });
@@ -507,7 +505,7 @@ export async function convertExtraClass(actor: Actor, id: string, input: { plann
 export async function reassignFaculty(actor: Actor, id: string, input: { facultyId: string; reason: string }): Promise<LectureView> {
   const { lecture } = await loadContext(prisma, id);
   await authorizeDepartmentWrite(actor, "EDIT", lecture.departmentId);
-  await assertTeaches(prisma, input.facultyId, lecture.subjectId, lecture.divisionId, lecture.academicYear);
+  await assertTeaches(prisma, input.facultyId, lecture.subjectId, lecture.sectionId, lecture.academicYear);
   await prisma.$transaction(async (tx) => {
     await lockSchedule(tx);
     const current = await tx.lectureSession.findUniqueOrThrow({ where: { id } });
@@ -535,8 +533,8 @@ export async function completeLecture(
   await authorizeLectureActor(actor, lecture, "EDIT");
   if (input.actualDate > todayIso()) throw AppError.validation("The conducted date cannot be in the future");
   if (input.attendanceSessionId) {
-    const session = await prisma.attendanceSession.findUnique({ where: { id: input.attendanceSessionId }, select: { subjectId: true, divisionId: true } });
-    if (!session || session.subjectId !== lecture.subjectId || session.divisionId !== lecture.divisionId) throw AppError.validation("The attendance session does not match this lecture");
+    const session = await prisma.attendanceSession.findUnique({ where: { id: input.attendanceSessionId }, select: { subjectId: true, sectionId: true } });
+    if (!session || session.subjectId !== lecture.subjectId || session.sectionId !== lecture.sectionId) throw AppError.validation("The attendance session does not match this lecture");
   }
   await prisma.$transaction(async (tx) => {
     await lockSchedule(tx);
@@ -578,7 +576,7 @@ export async function setLectureStatus(actor: Actor, id: string, input: { status
     }
     if (input.status === "SCHEDULED") {
       const busy = new BusyIndex(await loadBusy(tx, { start: isoDate(current.date), end: isoDate(current.date) }, [id]));
-      const clash = busy.clash({ date: isoDate(current.date), startMinutes: current.startMinutes, endMinutes: current.endMinutes, facultyId: current.facultyId, divisionId: current.divisionId, roomId: current.roomId });
+      const clash = busy.clash({ date: isoDate(current.date), startMinutes: current.startMinutes, endMinutes: current.endMinutes, facultyId: current.facultyId, sectionId: current.sectionId, roomId: current.roomId });
       if (clash) throw AppError.conflict("The slot has since been taken; reschedule instead");
     }
     await tx.lectureSession.update({ where: { id }, data: { status: input.status } });

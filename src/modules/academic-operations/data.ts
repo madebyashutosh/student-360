@@ -3,12 +3,13 @@ import { prisma } from "@/lib/db/prisma";
 import { AppError } from "@/lib/errors/app-error";
 import type { BusyInterval, CalendarInput } from "./engine";
 import { isoDate, type LectureStatusValue, type LectureView } from "./shared";
+import { programYear } from "@/modules/institution/shared";
 
 export type Db = Prisma.TransactionClient | typeof prisma;
 
 export const LIVE_STATUSES = ["SCHEDULED", "COMPLETED"] as const;
 
-/** Serialises every schedule write so faculty / room / division checks cannot race across calendars. */
+/** Serialises every schedule write so faculty / room / section checks cannot race across calendars. */
 export async function lockSchedule(tx: Prisma.TransactionClient): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('academic-operations:schedule'))`;
 }
@@ -46,9 +47,9 @@ export async function loadBusy(db: Db, range: { start: string; end: string }, ex
       date: { gte: new Date(`${range.start}T00:00:00Z`), lte: new Date(`${range.end}T00:00:00Z`) },
       ...(excludeIds.length ? { id: { notIn: excludeIds } } : {}),
     },
-    select: { date: true, startMinutes: true, endMinutes: true, facultyId: true, divisionId: true, roomId: true },
+    select: { date: true, startMinutes: true, endMinutes: true, facultyId: true, sectionId: true, roomId: true },
   });
-  return rows.map((r) => ({ date: isoDate(r.date), startMinutes: r.startMinutes, endMinutes: r.endMinutes, facultyId: r.facultyId, divisionId: r.divisionId, roomId: r.roomId }));
+  return rows.map((r) => ({ date: isoDate(r.date), startMinutes: r.startMinutes, endMinutes: r.endMinutes, facultyId: r.facultyId, sectionId: r.sectionId, roomId: r.roomId }));
 }
 
 export async function userNames(db: Db, ids: (string | null | undefined)[]): Promise<Map<string, string>> {
@@ -60,7 +61,7 @@ export async function userNames(db: Db, ids: (string | null | undefined)[]): Pro
 
 const lectureInclude = {
   subject: { select: { code: true, name: true, departmentId: true } },
-  division: { select: { name: true, batch: { select: { id: true, name: true } } } },
+  section: { select: { name: true, admissionYear: true, program: { select: { code: true } } } },
   plannedSession: { select: { sequence: true, topic: true } },
   room: { select: { code: true, name: true } },
 } satisfies Prisma.LectureSessionInclude;
@@ -78,10 +79,9 @@ export function toLectureViews(rows: LectureRow[], names: Map<string, string>): 
     subjectCode: r.subject.code,
     subjectName: r.subject.name,
     departmentId: r.subject.departmentId,
-    batchId: r.batchId,
-    batchName: r.division.batch.name,
-    divisionId: r.divisionId,
-    divisionName: r.division.name,
+    programLabel: programYear(r.section.program.code, r.section.admissionYear),
+    sectionId: r.sectionId,
+    sectionName: r.section.name,
     semester: r.semester,
     academicYear: r.academicYear,
     facultyId: r.facultyId,

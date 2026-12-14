@@ -84,7 +84,7 @@ export function VersionLifecycle({ version, can }: { version: Pick<VersionRow, "
       <ConfirmDialog
         open={action === "archive" || action === "discard"} onOpenChange={(o) => !o && setAction(null)} pending={pending} destructive
         title={action === "discard" ? "Discard this draft?" : "Archive this published version?"}
-        description={action === "discard" ? "The draft and its topics are deleted. Published versions are not affected." : "The subject will have no published plan until another version is published. Division plans already created keep their copy."}
+        description={action === "discard" ? "The draft and its topics are deleted. Published versions are not affected." : "The subject will have no published plan until another version is published. Section plans already created keep their copy."}
         confirmLabel={action === "discard" ? "Discard" : "Archive"} onConfirm={run}
       />
     </>

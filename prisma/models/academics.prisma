@@ -1,5 +1,5 @@
 // Academic records: subjects, per-student allocation, examinations, semester marks, import history.
-// School, Department and the student's batch / division / semester are owned by the students and
+// School, Department and the student's program / section / semester are owned by the students and
 // user-management models and are referenced, never duplicated. Actor columns (createdById, ...) are
 // plain ids without foreign keys so history survives user removal; names live in the audit log.
 // SGPA, CGPA and backlogs are derived from published SubjectResult rows and never stored.
@@ -67,7 +67,7 @@ model GradeBand {
 }
 
 /// The institution-wide identity of a subject. Where and when it is taught is described by SubjectOffering rows,
-/// so one subject is never duplicated per department, batch or semester. `departmentId` is the owning
+/// so one subject is never duplicated per department, program or semester. `departmentId` is the owning
 /// ("home") department that governs the subject and `semester` its typical semester; both are kept because
 /// results, attendance and examinations read them, while offerings carry the real applicability.
 model Subject {
@@ -120,7 +120,7 @@ model SubjectAllocation {
   @@map("subject_allocation")
 }
 
-/// Where a student sat institutionally for a period. A change of department, batch, division or
+/// Where a student sat institutionally for a period. A change of department, section or
 /// semester closes the open row and opens a new one, so earlier mappings are never overwritten.
 model StudentAcademicMapping {
   id            String         @id @default(uuid()) @db.Uuid
@@ -128,12 +128,8 @@ model StudentAcademicMapping {
   student       StudentProfile @relation(fields: [studentId], references: [userId], onDelete: Cascade)
   departmentId  String?        @db.Uuid
   department    Department?    @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-  batch         String?
-  batchId       String?        @db.Uuid
-  batchRef      Batch?         @relation(fields: [batchId], references: [id], onDelete: Restrict)
-  division      String?
-  divisionId    String?        @db.Uuid
-  divisionRef   Division?      @relation(fields: [divisionId], references: [id], onDelete: Restrict)
+  sectionId     String?        @db.Uuid
+  section       Section?       @relation(fields: [sectionId], references: [id], onDelete: Restrict)
   semester      Int?
   effectiveFrom DateTime       @default(now())
   /// Null while this is the current mapping.
@@ -143,7 +139,7 @@ model StudentAcademicMapping {
   @@map("student_academic_mapping")
 }
 
-/// One sitting of a semester examination for a department and batch (e.g. "End semester", "Supplementary").
+/// One sitting of a semester examination for a program and admission year (e.g. "End semester", "Supplementary").
 model Examination {
   id              String          @id @default(uuid()) @db.Uuid
   name            String
@@ -151,9 +147,9 @@ model Examination {
   semester        Int
   departmentId    String          @db.Uuid
   department      Department      @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  batch           String
-  batchId         String?         @db.Uuid
-  batchRef        Batch?          @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  programId       String          @db.Uuid
+  program         Program         @relation(fields: [programId], references: [id], onDelete: Restrict)
+  admissionYear   Int
   gradingSchemeId String          @db.Uuid
   gradingScheme   GradingScheme   @relation(fields: [gradingSchemeId], references: [id], onDelete: Restrict)
   defaultMaxMarks Decimal         @db.Decimal(7, 2)
@@ -162,8 +158,8 @@ model Examination {
   results         SubjectResult[]
   imports         MarksImport[]
 
-  @@unique([departmentId, batch, semester, academicYear, name])
-  @@index([departmentId, batch, semester])
+  @@unique([programId, admissionYear, semester, academicYear, name])
+  @@index([departmentId, programId, admissionYear, semester])
   @@map("examination")
 }
 

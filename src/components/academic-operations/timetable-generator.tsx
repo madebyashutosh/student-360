@@ -118,7 +118,7 @@ export function TimetableGenerator({ calendarId, calendarLabel, initial }: { cal
               { label: "Unscheduled", value: String(report.totals.unscheduled) },
               { label: "Slots available", value: String(report.capacity.availableInstances), hint: `${report.capacity.theoryOnly} T · ${report.capacity.practicalOnly} P · ${report.capacity.any} any` },
               { label: "Holiday dates", value: String(report.capacity.excludedHolidayDates), hint: "Excluded from the semester" },
-              { label: "Slots skipped", value: String(report.skipped.faculty + report.skipped.division + report.skipped.room), hint: `${report.skipped.faculty} faculty · ${report.skipped.division} division · ${report.skipped.room} room` },
+              { label: "Slots skipped", value: String(report.skipped.faculty + report.skipped.section + report.skipped.room), hint: `${report.skipped.faculty} faculty · ${report.skipped.section} section · ${report.skipped.room} room` },
             ]}
           />
           {report.totals.unscheduled > 0 && (
@@ -204,7 +204,7 @@ export function TimetableGenerator({ calendarId, calendarLabel, initial }: { cal
             <div className="max-h-96 overflow-auto">
               <Table>
                 <TableHeader>
-                  <TableRow><TableHead>Date</TableHead><TableHead>Time</TableHead><TableHead>Subject</TableHead><TableHead>Division</TableHead><TableHead>#</TableHead><TableHead>Type</TableHead><TableHead>Topic</TableHead></TableRow>
+                  <TableRow><TableHead>Date</TableHead><TableHead>Time</TableHead><TableHead>Subject</TableHead><TableHead>Section</TableHead><TableHead>#</TableHead><TableHead>Type</TableHead><TableHead>Topic</TableHead></TableRow>
                 </TableHeader>
                 <TableBody>
                   {draft.entries.slice(0, PREVIEW_ROWS).map((e) => (
@@ -212,7 +212,7 @@ export function TimetableGenerator({ calendarId, calendarLabel, initial }: { cal
                       <TableCell className="whitespace-nowrap text-xs">{formatDay(e.date)}</TableCell>
                       <TableCell className="font-mono text-xs">{timeRange(e.startMinutes, e.endMinutes)}</TableCell>
                       <TableCell className="max-w-48 truncate"><span className="font-mono text-xs">{e.subjectCode}</span> {e.subjectName}</TableCell>
-                      <TableCell>{e.divisionName}</TableCell>
+                      <TableCell>{e.sectionName}</TableCell>
                       <TableCell className="tabular-nums">{e.sequence}</TableCell>
                       <TableCell><TypeTag type={e.type} /></TableCell>
                       <TableCell className="max-w-64 truncate">{e.topic}</TableCell>

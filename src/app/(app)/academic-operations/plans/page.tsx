@@ -30,7 +30,7 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
         breadcrumbs={[{ label: "Lecture Planning", href: "/academic-operations" }, { label: "Lecture plans" }]}
         actions={<div className="flex items-center gap-3"><HelpHint to="aoPlans" />{caps.manage ? <CreatePlanDialog options={options} /> : null}</div>}
       />
-      <OpsFilters options={options} keys={["academicYear", "dept", "batch", "division", "semester", "subject", "faculty"]} />
+      <OpsFilters options={options} keys={["academicYear", "dept", "program", "section", "semester", "subject", "faculty"]} />
       {plans.length === 0 ? (
         <EmptyState icon={ListChecks} title="No lecture plans" description={caps.manage ? "Create a plan to define how many Theory and Practical lectures a subject needs." : "No plans match this selection."} />
       ) : (
@@ -40,7 +40,7 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
               <TableHeader>
                 <TableRow>
                   <TableHead>Subject</TableHead>
-                  <TableHead>Batch · division</TableHead>
+                  <TableHead>Section</TableHead>
                   <TableHead>Year · sem</TableHead>
                   <TableHead>Faculty</TableHead>
                   <TableHead className="text-right">Theory (T)</TableHead>
@@ -56,7 +56,7 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
                         <span className="font-mono text-xs">{p.subjectCode}</span> {p.subjectName}
                       </Link>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">{p.batchName} · {p.divisionName}</TableCell>
+                    <TableCell className="whitespace-nowrap">{p.programLabel} · Section {p.sectionName}</TableCell>
                     <TableCell className="whitespace-nowrap">{p.academicYear} · {p.semester}</TableCell>
                     <TableCell className="max-w-40 truncate">{p.facultyName}</TableCell>
                     <TableCell className="text-right tabular-nums">{p.requiredTheory}</TableCell>

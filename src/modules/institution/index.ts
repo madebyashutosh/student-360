@@ -1,9 +1,8 @@
 export * from "./shared";
 export * from "./schemas";
 export {
-  createBatch,
   createDepartment,
-  createDivision,
+  createSection,
   createProgram,
   createSchool,
   createSemesters,
@@ -11,22 +10,20 @@ export {
   getStructureOverview,
   listAcademicYears,
   getStructureTree,
-  listBatches,
   listDepartments,
-  listDivisions,
+  listSections,
   listPrograms,
   listSchools,
   listStructureHistory,
   listSemesters,
   loadStructure,
   setStructureActive,
-  updateBatch,
   updateDepartment,
-  updateDivision,
+  updateSection,
   updateProgram,
   updateSchool,
   updateSemester,
 } from "./service";
 export type { AcademicYearRow, StructureOverview } from "./service";
-export { assertDepartmentUsable, assertSemesterConfigured, findBatch, resolveAssignment } from "./resolve";
-export type { AssignmentValues, ResolvedAssignment } from "./resolve";
+export { assertDepartmentUsable, assertSemesterConfigured, resolveAssignment } from "./resolve";
+export type { AssignmentValues, PreviousAssignment, ResolvedAssignment } from "./resolve";

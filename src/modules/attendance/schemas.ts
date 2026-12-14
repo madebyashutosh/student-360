@@ -8,8 +8,7 @@ const slot = z.coerce.number().int("Session number must be a whole number").min(
 
 export const sessionInputSchema = z.object({
   subjectId: uuid("subject"),
-  batchId: uuid("batch"),
-  divisionId: uuid("division"),
+  sectionId: uuid("section"),
   semester: z.coerce.number().int().min(1).max(20),
   academicYear,
   date: dateOnly,
@@ -20,8 +19,7 @@ export type SessionInput = z.infer<typeof sessionInputSchema>;
 
 export const sessionListSchema = z.object({
   subjectId: z.string().uuid().optional(),
-  batchId: z.string().uuid().optional(),
-  divisionId: z.string().uuid().optional(),
+  sectionId: z.string().uuid().optional(),
   semester: z.coerce.number().int().min(1).max(20).optional(),
   academicYear: academicYear.optional(),
   status: z.enum(["OPEN", "SUBMITTED"]).optional(),
@@ -48,33 +46,35 @@ export const thresholdSchema = z
   .object({
     level: z.enum(THRESHOLD_LEVELS),
     departmentId: z.string().uuid().optional(),
-    batchId: z.string().uuid().optional(),
+    programId: z.string().uuid().optional(),
+    admissionYear: z.coerce.number().int().min(1990).max(2100).optional(),
     subjectId: z.string().uuid().optional(),
     minPercent: z.coerce.number().min(0, "Enter a value from 0 to 100").max(100, "Enter a value from 0 to 100").refine((v) => Math.round(v * 100) / 100 === v, "Use at most two decimals"),
     note: z.string().trim().max(300).optional(),
   })
   .superRefine((v, ctx) => {
-    const need = { INSTITUTION: [], DEPARTMENT: ["departmentId"], BATCH: ["batchId"], SUBJECT: ["subjectId"] }[v.level] as ("departmentId" | "batchId" | "subjectId")[];
+    const need = { INSTITUTION: [], DEPARTMENT: ["departmentId"], PROGRAM: ["programId"], SUBJECT: ["subjectId"] }[v.level] as ("departmentId" | "programId" | "subjectId")[];
     for (const key of need) if (!v[key]) ctx.addIssue({ code: "custom", path: [key], message: `Select the ${key.replace("Id", "")} this threshold applies to` });
-    for (const key of ["departmentId", "batchId", "subjectId"] as const) {
+    for (const key of ["departmentId", "programId", "subjectId"] as const) {
       if (!need.includes(key) && v[key]) ctx.addIssue({ code: "custom", path: [key], message: "Not used for this threshold level" });
     }
+    if (v.level !== "PROGRAM" && v.admissionYear) ctx.addIssue({ code: "custom", path: ["admissionYear"], message: "Not used for this threshold level" });
   });
 export type ThresholdInput = z.infer<typeof thresholdSchema>;
 
 export const assignmentSchema = z.object({
   facultyId: z.string().min(1, "Select a faculty member"),
   subjectId: uuid("subject"),
-  batchId: uuid("batch"),
-  divisionId: uuid("division"),
+  sectionId: uuid("section"),
   academicYear,
 });
 export type AssignmentInput = z.infer<typeof assignmentSchema>;
 
 export const attendanceFilterSchema = z.object({
   dept: z.string().uuid().optional().catch(undefined),
-  batch: z.string().uuid().optional().catch(undefined),
-  division: z.string().uuid().optional().catch(undefined),
+  program: z.string().uuid().optional().catch(undefined),
+  year: z.coerce.number().int().min(1990).max(2100).optional().catch(undefined),
+  section: z.string().uuid().optional().catch(undefined),
   semester: z.coerce.number().int().min(1).max(20).optional().catch(undefined),
   subject: z.string().uuid().optional().catch(undefined),
   academicYear: academicYear.optional().catch(undefined),
@@ -82,7 +82,7 @@ export const attendanceFilterSchema = z.object({
 });
 
 export const reportQuerySchema = attendanceFilterSchema.extend({
-  groupBy: z.enum(["batch", "division", "semester", "subject"]).default("division"),
+  groupBy: z.enum(["section", "program", "semester", "subject"]).default("section"),
   format: z.enum(["json", "csv"]).default("json"),
 });
 export type ReportQuery = z.infer<typeof reportQuerySchema>;
@@ -90,7 +90,6 @@ export type ReportQuery = z.infer<typeof reportQuerySchema>;
 export const importContextSchema = z.object({
   academicYear,
   semester: z.coerce.number().int().min(1).max(20),
-  batchId: uuid("batch"),
-  divisionId: uuid("division"),
+  sectionId: uuid("section"),
 });
 export type ImportContext = z.infer<typeof importContextSchema>;

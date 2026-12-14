@@ -45,7 +45,7 @@ const ROW_STATUS: Record<ImportRowReport["status"], { label: string; status: "su
   published: { label: "Already published", status: "warning" },
 };
 
-const examLabel = (e: ExaminationView) => `${e.name} · ${e.departmentName} · ${e.batch} · Sem ${e.semester} (${e.academicYear})`;
+const examLabel = (e: ExaminationView) => `${e.name} · ${e.departmentName} · ${e.programName} ${e.admissionYear} · Sem ${e.semester} (${e.academicYear})`;
 const message = (err: unknown, fallback: string) => (err instanceof ApiClientError ? err.message : fallback);
 
 export function MarksUploadWizard({ examinations, imports }: { examinations: ExaminationView[]; imports: MarksImportSummary[] }) {
@@ -148,11 +148,11 @@ export function MarksUploadWizard({ examinations, imports }: { examinations: Exa
       {step === "select" && (
         <section className="space-y-4 rounded-lg border bg-card p-4">
           {examinations.length === 0 ? (
-            <EmptyState icon={FileSpreadsheet} title="No examinations yet" description="Create an examination for the school, department, batch and semester first." action={<Button asChild><Link href="/academics/examinations">Create examination</Link></Button>} />
+            <EmptyState icon={FileSpreadsheet} title="No examinations yet" description="Create an examination for the school, department, program and semester first." action={<Button asChild><Link href="/academics/examinations">Create examination</Link></Button>} />
           ) : (
             <>
               <div className="space-y-1.5">
-                <Label>Examination (school · department · batch · semester)</Label>
+                <Label>Examination (school · department · program · semester)</Label>
                 <Select value={examId} onValueChange={setExamId}>
                   <SelectTrigger className="w-full max-w-2xl"><SelectValue placeholder="Select an examination" /></SelectTrigger>
                   <SelectContent>{examinations.map((e) => <SelectItem key={e.id} value={e.id}>{examLabel(e)}</SelectItem>)}</SelectContent>

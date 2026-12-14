@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { canAccessModule, requireModulePage } from "@/modules/access";
 import { getStructureOverview, getStructureTree, listAcademicYears, listStructureHistory, type StructureKind, type StructureTree } from "@/modules/institution";
 import { getStructureReferences, isStructureKind } from "@/modules/references";
+import { admissionYearLabel, sectionOptionLabel } from "@/modules/institution/shared";
 
 export const metadata: Metadata = { title: "Institutional Structure · Student 360" };
 
@@ -27,8 +28,8 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
-const HIERARCHY_KINDS: StructureKind[] = ["schools", "departments", "programs", "batches", "divisions"];
-const KIND_LABEL: Record<StructureKind, string> = { schools: "School", departments: "Department", programs: "Program", batches: "Batch", divisions: "Division", semesters: "Semester" };
+const HIERARCHY_KINDS: StructureKind[] = ["schools", "departments", "programs", "sections"];
+const KIND_LABEL: Record<StructureKind, string> = { schools: "School", departments: "Department", programs: "Program", sections: "Section", semesters: "Semester" };
 const REFERENCE_KINDS: StructureKind[] = [...HIERARCHY_KINDS, "semesters"];
 
 const entityOptions = (tree: StructureTree, kind: StructureKind) => {
@@ -37,8 +38,7 @@ const entityOptions = (tree: StructureTree, kind: StructureKind) => {
     case "schools": return tree.schools.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }));
     case "departments": return tree.departments.map((d) => ({ value: d.id, label: `${d.code} · ${d.name}` }));
     case "programs": return tree.programs.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }));
-    case "batches": return tree.batches.map((b) => ({ value: b.id, label: `${b.name} · ${dept(b.departmentId)}` }));
-    case "divisions": return tree.divisions.map((d) => ({ value: d.id, label: `${d.name} · ${tree.batches.find((b) => b.id === d.batchId)?.name ?? ""}` }));
+    case "sections": return tree.sections.map((s) => ({ value: s.id, label: sectionOptionLabel(tree, s) }));
     case "semesters": return tree.semesters.map((m) => ({ value: m.id, label: `${m.name} · ${dept(m.departmentId)}` }));
   }
 };
@@ -69,25 +69,16 @@ function Node({ label, kind, id, active, children }: { label: string; kind: Stru
 }
 
 function Relationships({ tree }: { tree: StructureTree }) {
-  const batchNode = (b: StructureTree["batches"][number]) => {
-    const divs = tree.divisions.filter((d) => d.batchId === b.id);
-    return (
-      <Node key={b.id} label={`${b.name} (${b.admissionYear})`} kind="batches" id={b.id} active={b.isActive}>
-        {divs.length ? divs.map((d) => <Node key={d.id} label={d.name} kind="divisions" id={d.id} active={d.isActive} />) : undefined}
-      </Node>
-    );
-  };
   const deptNode = (d: StructureTree["departments"][number]) => {
     const programs = tree.programs.filter((p) => p.departmentId === d.id);
-    const batches = tree.batches.filter((b) => b.departmentId === d.id);
-    const loose = batches.filter((b) => !b.programId);
-    const kids = [
-      ...programs.map((p) => {
-        const pb = batches.filter((b) => b.programId === p.id);
-        return <Node key={p.id} label={p.name} kind="programs" id={p.id} active={p.isActive}>{pb.length ? pb.map(batchNode) : undefined}</Node>;
-      }),
-      ...loose.map(batchNode),
-    ];
+    const kids = programs.map((p) => {
+      const sections = tree.sections.filter((s) => s.programId === p.id).sort((a, b) => b.admissionYear - a.admissionYear || a.name.localeCompare(b.name));
+      return (
+        <Node key={p.id} label={p.name} kind="programs" id={p.id} active={p.isActive}>
+          {sections.length ? sections.map((s) => <Node key={s.id} label={`Section ${s.name} · ${admissionYearLabel(s.admissionYear)}`} kind="sections" id={s.id} active={s.isActive} />) : undefined}
+        </Node>
+      );
+    });
     return <Node key={d.id} label={d.name} kind="departments" id={d.id} active={d.isActive}>{kids.length ? kids : undefined}</Node>;
   };
   const unassigned = tree.departments.filter((d) => !d.schoolId);
@@ -199,7 +190,7 @@ export default async function StructurePage({ searchParams }: { searchParams: Pr
     <div className="space-y-4">
       <PageHeader
         title="Institutional Structure"
-        description="Schools, departments, programs, batches and divisions, with the academic periods they run in. Every dropdown in Student 360 reads from here."
+        description="Schools, departments, programs and sections, with the academic periods they run in. A section belongs to one program and one admission year. Every dropdown in Student 360 reads from here."
         breadcrumbs={[{ label: "Administration" }, { label: "Institutional Structure" }]}
         actions={<HelpHint to="structureOverview" />}
       />

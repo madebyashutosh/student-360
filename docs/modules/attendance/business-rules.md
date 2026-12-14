@@ -31,17 +31,17 @@ With `conducted = 0` the percentage is `null` and the eligibility is NOT_EVALUAT
 
 ## Threshold precedence and changes
 
-Most specific wins: SUBJECT > BATCH > DEPARTMENT > INSTITUTION. Only rows with `effectiveFrom ≤ asOf < effectiveTo` (or open) apply. Saving a changed value closes the open row for the same scope and creates a new one in a transaction; saving an identical value is rejected. Institution scope needs an unrestricted writer. Eligibility always uses the thresholds in force now (`asOf = now`); `resolveThreshold` takes an `asOf` so past decisions can be explained from the dated rows plus the audit log. Eligibility results are not snapshotted.
+Most specific wins: SUBJECT > PROGRAM (optionally one admission year) > DEPARTMENT > INSTITUTION. Only rows with `effectiveFrom ≤ asOf < effectiveTo` (or open) apply. Saving a changed value closes the open row for the same scope and creates a new one in a transaction; saving an identical value is rejected. Institution scope needs an unrestricted writer. Eligibility always uses the thresholds in force now (`asOf = now`); `resolveThreshold` takes an `asOf` so past decisions can be explained from the dated rows plus the audit log. Eligibility results are not snapshotted.
 
 ## Duplicate prevention
 
-- One session per `(subjectId, divisionId, sessionDate, slot)`; creating again returns the existing one.
+- One session per `(subjectId, sectionId, sessionDate, slot)`; creating again returns the existing one.
 - One record per `(sessionId, studentId)`.
 - Imports never overwrite an existing session.
 
 ## Session rules
 
-Division is required. Subject, batch, division and semester must agree (same department, semester matches the subject, active). The date may not be later than now + 24 h. Roster = active students of the division allocated the subject for the semester. Submit needs every roster student marked and at least one student.
+Section is required. Subject, section and semester must agree (same department, semester matches the subject, active). The date may not be later than now + 24 h. Roster = active students of the section allocated the subject for the semester. Submit needs every roster student marked and at least one student.
 
 ## Corrections
 

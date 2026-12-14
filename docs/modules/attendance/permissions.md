@@ -31,8 +31,8 @@ VIEW: dashboards, eligibility, reports, history. CREATE: sessions, drafts, submi
 | Operation | Admin | Faculty | HoD | Exam staff | Mentor | Student |
 |---|---|---|---|---|---|---|
 | View | all | own department | own department | own department | assigned students | own only |
-| Create / submit | all | assigned subject + division | – | – | – | – |
-| Update (correct) | all | assigned subject + division | – | – | – | – |
+| Create / submit | all | assigned subject + section | – | – | – | – |
+| Update (correct) | all | assigned subject + section | – | – | – | – |
 | Import | all | assigned subjects | – | – | – | – |
 | Export | all | – | own department | – | – | – |
 | Configure thresholds / assignments | yes (institution level: unrestricted writers only) | – | – | – | – | – |
@@ -45,7 +45,7 @@ An administrator can change presets per role under Modules and permissions; the 
 
 - Students: `getStudentAttendance` allows only the student's own id (grant `self`).
 - Department scope: lists are filtered to `actor.departmentIds`; single resources checked with `can()`.
-- Faculty: writes need a `FacultySubjectAssignment` for the subject, division and academic year; unrestricted writers (Administrator) skip it.
+- Faculty: writes need a `FacultySubjectAssignment` for the subject, section and academic year; unrestricted writers (Administrator) skip it.
 - Department-level thresholds need write access to that department; institution thresholds need unrestricted write.
 
 ## Auditing

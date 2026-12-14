@@ -42,13 +42,16 @@ describe.skipIf(!configured)("academic records (database)", () => {
   let deptB: string;
   let subjectId: string;
   let examId: string;
+  let programA: string;
+  let sectionA: string;
   const institutionalId = `${tag}-I1`;
 
   beforeAll(async () => {
     await ensureRegistry();
     deptA = (await prisma.department.create({ data: { name: `${tag} A`, code: `${tag}-A` } })).id;
     deptB = (await prisma.department.create({ data: { name: `${tag} B`, code: `${tag}-B` } })).id;
-    await prisma.batch.create({ data: { departmentId: deptA, name: "2024-28", admissionYear: 2024 } });
+    programA = (await prisma.program.create({ data: { departmentId: deptA, code: `${tag}-P`, name: `${tag} Program` } })).id;
+    sectionA = (await prisma.section.create({ data: { programId: programA, name: "A", admissionYear: 2024 } })).id;
     await prisma.semester.createMany({ data: [1, 2].map((number) => ({ departmentId: deptA, number, name: `Semester ${number}` })) });
     admin = await makeActor("admin", "ADMINISTRATOR");
     examStaff = await makeActor("exam", "EXAMINATION_STAFF", [deptA]);
@@ -65,7 +68,8 @@ describe.skipIf(!configured)("academic records (database)", () => {
         admissionYear: 2024,
         accountStatus: "PENDING_ACTIVATION",
         departmentId: deptA,
-        batch: "2024-28",
+        programId: programA,
+        sectionId: sectionA,
         semester: 1,
       }),
     );
@@ -88,7 +92,7 @@ describe.skipIf(!configured)("academic records (database)", () => {
     const scheme = await prisma.gradingScheme.findFirstOrThrow({ where: { code: `${tag}-GS` } });
     const subject = await createSubject(admin, subjectSchema.parse({ departmentId: deptA, code: `${tag}-CS1`, name: "Algorithms", credits: 4, semester: 1 }));
     subjectId = subject.id;
-    const exam = await createExamination(examStaff, { name: "Mid", academicYear: "2024-25", semester: 1, departmentId: deptA, batch: "2024-28", gradingSchemeId: scheme.id, defaultMaxMarks: 100 });
+    const exam = await createExamination(examStaff, { name: "Mid", academicYear: "2024-25", semester: 1, departmentId: deptA, programId: programA, admissionYear: 2024, gradingSchemeId: scheme.id, defaultMaxMarks: 100 });
     examId = exam.id;
   });
 
@@ -104,8 +108,8 @@ describe.skipIf(!configured)("academic records (database)", () => {
     await prisma.studentAcademicMapping.deleteMany({ where: { studentId } });
     await prisma.user.deleteMany({ where: { email: { startsWith: `${tag}.` } } });
     await prisma.auditLog.deleteMany({ where: { OR: [{ actorLabel: { startsWith: `${tag}.` } }, { targetLabel: { contains: tag } }] } });
-    await prisma.division.deleteMany({ where: { batch: { department: { code: { startsWith: tag } } } } });
-    await prisma.batch.deleteMany({ where: { department: { code: { startsWith: tag } } } });
+    await prisma.section.deleteMany({ where: { program: { department: { code: { startsWith: tag } } } } });
+    await prisma.program.deleteMany({ where: { department: { code: { startsWith: tag } } } });
     await prisma.semester.deleteMany({ where: { department: { code: { startsWith: tag } } } });
     await prisma.department.deleteMany({ where: { code: { startsWith: tag } } });
   });
@@ -156,7 +160,7 @@ describe.skipIf(!configured)("academic records (database)", () => {
   });
 
   it("preserves mapping history when a student moves semester", async () => {
-    await updateStudent(admin, studentId, updateStudentSchema.parse({ name: "Student One", admissionNumber: `${tag}-A1`, institutionalId, admissionYear: 2024, departmentId: deptA, batch: "2024-28", semester: 2 }));
+    await updateStudent(admin, studentId, updateStudentSchema.parse({ name: "Student One", admissionNumber: `${tag}-A1`, institutionalId, admissionYear: 2024, departmentId: deptA, programId: programA, sectionId: sectionA, semester: 2 }));
     const rows = await prisma.studentAcademicMapping.findMany({ where: { studentId } });
     expect(rows.length).toBeGreaterThanOrEqual(2);
     expect(rows.some((r) => r.semester === 1)).toBe(true);

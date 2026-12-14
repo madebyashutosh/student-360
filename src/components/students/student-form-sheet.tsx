@@ -41,8 +41,9 @@ export interface EditableStudent {
   dateOfBirth: string | null;
   gender: Gender | null;
   personalEmail: string | null;
-  batch: string | null;
-  division: string | null;
+  program: { id: string; name: string } | null;
+  sectionId: string | null;
+  section: string | null;
   semester: number | null;
   academicStatus: AcademicStatus;
   contactsVisible: boolean;
@@ -95,8 +96,9 @@ export function StudentFormSheet({
   const [academicStatus, setAcademicStatus] = useState<AcademicStatus>(student?.academicStatus ?? "ACTIVE");
   const [accountStatus, setAccountStatus] = useState<"INVITED" | "PENDING_ACTIVATION">("INVITED");
 
-  const [batch, setBatch] = useState(student?.batch ?? NONE);
-  const [division, setDivision] = useState(student?.division ?? NONE);
+  const [programId, setProgramId] = useState(student?.program?.id ?? NONE);
+  const [sectionId, setSectionId] = useState(student?.sectionId ?? NONE);
+  const [year, setYear] = useState(String(student?.admissionYear ?? new Date().getFullYear()));
   const [semester, setSemester] = useState(student?.semester ? String(student.semester) : NONE);
 
   const { structure } = options;
@@ -108,14 +110,14 @@ export function StudentFormSheet({
     [options.departments, schoolId, structure.departments, student?.department?.id],
   );
   // New assignments only offer active entries; the value already on the record stays selectable.
-  const batchChoices = useMemo(
-    () => structure.batches.filter((b) => b.departmentId === departmentId && (b.isActive || b.name === student?.batch)),
-    [structure.batches, departmentId, student?.batch],
+  const programChoices = useMemo(
+    () => structure.programs.filter((p) => p.departmentId === departmentId && (p.isActive || p.id === student?.program?.id)),
+    [structure.programs, departmentId, student?.program?.id],
   );
-  const selectedBatch = batchChoices.find((b) => b.name === batch);
-  const divisionChoices = useMemo(
-    () => structure.divisions.filter((d) => d.batchId === selectedBatch?.id && (d.isActive || d.name === student?.division)),
-    [structure.divisions, selectedBatch?.id, student?.division],
+  // A section only fits the student's admission year: same label in another is a different section.
+  const sectionChoices = useMemo(
+    () => structure.sections.filter((d) => d.programId === programId && String(d.admissionYear) === year.trim() && (d.isActive || d.id === student?.sectionId)),
+    [structure.sections, programId, year, student?.sectionId],
   );
   const semesterChoices = useMemo(
     () => structure.semesters.filter((m) => m.departmentId === departmentId && (m.isActive || m.number === student?.semester)),
@@ -146,8 +148,8 @@ export function StudentFormSheet({
       admissionYear: text("admissionYear"),
       admissionDate: toIso(admissionDate),
       departmentId: departmentId === NONE ? null : departmentId,
-      batch: batch === NONE ? "" : batch,
-      division: division === NONE ? "" : division,
+      programId: programId === NONE ? null : programId,
+      sectionId: sectionId === NONE ? null : sectionId,
       semester: semester === NONE ? "" : semester,
       academicStatus,
       ...(showContacts && contactsEditable ? { guardian: contact("guardian"), emergency: contact("emergency") } : {}),
@@ -210,7 +212,7 @@ export function StudentFormSheet({
             {editing
               ? "Update admission and personal details. Login access is managed separately."
               : "Only the starred fields are needed now. Everything else can be added later from the student profile."}{" "}
-            <HelpHint to="structureAssignment" label="Department, batch and semester help" />
+            <HelpHint to="structureAssignment" label="Department, program, section and semester help" />
           </SheetDescription>
         </SheetHeader>
         <form onSubmit={onSubmit} noValidate className="flex flex-1 flex-col gap-6 px-4">
@@ -249,7 +251,7 @@ export function StudentFormSheet({
           <Section title="B. Admission information">
             {field("admissionNumber", "Admission number *", { defaultValue: student?.admissionNumber, className: "font-mono" })}
             {field("institutionalId", "Institutional student ID *", { defaultValue: student?.institutionalId ?? "", className: "font-mono" })}
-            {field("admissionYear", "Admission year *", { type: "number", inputMode: "numeric", defaultValue: student?.admissionYear ?? new Date().getFullYear() })}
+            {field("admissionYear", "Admission year *", { type: "number", inputMode: "numeric", value: year, onChange: (e) => { setYear(e.target.value); setSectionId(NONE); } })}
             <div className="space-y-1.5">
               <Label htmlFor="admissionDate">Admission date</Label>
               <DatePicker id="admissionDate" value={admissionDate} onChange={setAdmissionDate} disabled={pending} className="w-full" />
@@ -278,8 +280,8 @@ export function StudentFormSheet({
                 value={departmentId}
                 onValueChange={(v) => {
                   setDepartmentId(v);
-                  setBatch(NONE);
-                  setDivision(NONE);
+                  setProgramId(NONE);
+                  setSectionId(NONE);
                   setSemester(NONE);
                   const d = options.departments.find((x) => x.id === v);
                   if (d?.schoolId) setSchoolId(d.schoolId);
@@ -295,35 +297,34 @@ export function StudentFormSheet({
               <FormMessage>{errors.departmentId}</FormMessage>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="batch">Batch</Label>
+              <Label htmlFor="program">Program</Label>
               <Select
-                value={batch}
+                value={programId}
                 onValueChange={(v) => {
-                  setBatch(v);
-                  setDivision(NONE);
+                  setProgramId(v);
+                  setSectionId(NONE);
                 }}
                 disabled={pending || departmentId === NONE}
               >
-                <SelectTrigger id="batch" className="w-full"><SelectValue placeholder="Choose a department first" /></SelectTrigger>
+                <SelectTrigger id="program" className="w-full"><SelectValue placeholder="Choose a department first" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>Not assigned</SelectItem>
-                  {orphan(batch, batchChoices.map((b) => b.name)).map((v) => <SelectItem key={v} value={v}>{v} (current)</SelectItem>)}
-                  {batchChoices.map((b) => <SelectItem key={b.id} value={b.name}>{b.name}{b.isActive ? "" : " (inactive)"}</SelectItem>)}
+                  {programChoices.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}{p.isActive ? "" : " (inactive)"}</SelectItem>)}
                 </SelectContent>
               </Select>
-              <FormMessage>{errors.batch}</FormMessage>
+              <FormMessage>{errors.programId}</FormMessage>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="division">Division</Label>
-              <Select value={division} onValueChange={setDivision} disabled={pending || batch === NONE}>
-                <SelectTrigger id="division" className="w-full"><SelectValue placeholder="Choose a batch first" /></SelectTrigger>
+              <Label htmlFor="section">Section</Label>
+              <Select value={sectionId} onValueChange={setSectionId} disabled={pending || programId === NONE}>
+                <SelectTrigger id="section" className="w-full"><SelectValue placeholder="Choose a program first" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>Not assigned</SelectItem>
-                  {orphan(division, divisionChoices.map((d) => d.name)).map((v) => <SelectItem key={v} value={v}>{v} (current)</SelectItem>)}
-                  {divisionChoices.map((d) => <SelectItem key={d.id} value={d.name}>{d.name}{d.isActive ? "" : " (inactive)"}</SelectItem>)}
+                  {sectionChoices.map((d) => <SelectItem key={d.id} value={d.id}>Section {d.name}{d.isActive ? "" : " (inactive)"}</SelectItem>)}
                 </SelectContent>
               </Select>
-              <FormMessage>{errors.division}</FormMessage>
+              <FormMessage>{errors.sectionId ?? errors.section}</FormMessage>
+              {programId !== NONE && sectionChoices.length === 0 && <p className="text-xs text-muted-foreground">No section exists for this program and admission year. Create one under Administration → Institutional Structure.</p>}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="semester">Current semester</Label>

@@ -58,7 +58,7 @@ export async function getStudentAcademicRecord(actor: Actor, studentId: string):
       select: {
         name: true,
         profile: { select: { institutionalId: true, department: { select: { name: true, school: { select: { name: true } } } } } },
-        studentProfile: { select: { batch: true, division: true, semester: true } },
+        studentProfile: { select: { admissionYear: true, semester: true, section: { select: { name: true, program: { select: { name: true } } } } } },
       },
     }),
     prisma.subjectResult.findMany({
@@ -73,7 +73,7 @@ export async function getStudentAcademicRecord(actor: Actor, studentId: string):
     }),
     prisma.studentAcademicMapping.findMany({
       where: { studentId },
-      include: { department: { select: { name: true } } },
+      include: { department: { select: { name: true } }, section: { select: { name: true, admissionYear: true, program: { select: { name: true } } } } },
       orderBy: { effectiveFrom: "desc" },
     }),
     loadPolicy(),
@@ -96,8 +96,9 @@ export async function getStudentAcademicRecord(actor: Actor, studentId: string):
         institutionalId: user.profile?.institutionalId ?? null,
         school: dept?.school?.name ?? null,
         department: dept?.name ?? null,
-        batch: user.studentProfile.batch,
-        division: user.studentProfile.division,
+        program: user.studentProfile.section?.program.name ?? null,
+        admissionYear: user.studentProfile.admissionYear,
+        section: user.studentProfile.section?.name ?? null,
         currentSemester: user.studentProfile.semester,
       },
       semestersCompleted: summaries.length,
@@ -124,8 +125,9 @@ export async function getStudentAcademicRecord(actor: Actor, studentId: string):
     mappings: mappings.map((m) => ({
       id: m.id,
       department: m.department?.name ?? null,
-      batch: m.batch,
-      division: m.division,
+      program: m.section?.program.name ?? null,
+      admissionYear: m.section?.admissionYear ?? null,
+      section: m.section?.name ?? null,
       semester: m.semester,
       from: m.effectiveFrom,
       to: m.effectiveTo,
@@ -194,8 +196,8 @@ export async function publishResults(actor: Actor, examinationId: string, option
         action: "RESULTS_PUBLISHED",
         targetType: "EXAMINATION",
         targetId: examinationId,
-        targetLabel: `${exam.name} · Sem ${exam.semester} · ${exam.batch}`,
-        summary: `Published ${count} result(s) for ${students.length} student(s): ${exam.name}, semester ${exam.semester}, batch ${exam.batch}`,
+        targetLabel: `${exam.name} · Sem ${exam.semester} · ${exam.admissionYear}`,
+        summary: `Published ${count} result(s) for ${students.length} student(s): ${exam.name}, semester ${exam.semester}, admission year ${exam.admissionYear}`,
         changes: { results: count, students: students.length, importId: options.importId ?? null },
       });
       return { published: count };
@@ -220,7 +222,7 @@ export async function withdrawResults(actor: Actor, examinationId: string, reaso
         action: "RESULTS_UNPUBLISHED",
         targetType: "EXAMINATION",
         targetId: examinationId,
-        targetLabel: `${exam.name} · Sem ${exam.semester} · ${exam.batch}`,
+        targetLabel: `${exam.name} · Sem ${exam.semester} · ${exam.admissionYear}`,
         summary: `Withdrew ${count} published result(s): ${exam.name}, semester ${exam.semester}. Reason: ${reason}`,
         changes: { results: count, reason, importId: options.importId ?? null },
       });
@@ -277,11 +279,12 @@ export async function editDraftResult(actor: Actor, resultId: string, input: Edi
 
 // ---------- dashboard ----------
 
-function cohortWhere(actor: Actor, filters: AcademicFilters): Prisma.UserWhereInput {
+function studentWhere(actor: Actor, filters: AcademicFilters): Prisma.UserWhereInput {
   const scope = studentScopeFilter(actor, "academics:read");
   const student: Prisma.StudentProfileWhereInput = {
-    ...(filters.batch ? { batch: filters.batch } : {}),
-    ...(filters.division ? { division: filters.division } : {}),
+    ...(filters.program || filters.year ? { section: { ...(filters.program ? { programId: filters.program } : {}), ...(filters.year ? { admissionYear: filters.year } : {}) } } : {}),
+    // Sections are matched by id so equal labels in other programs ors are never mixed in.
+    ...(filters.section ? { sectionId: filters.section } : {}),
     ...(filters.semester ? { semester: filters.semester } : {}),
   };
   return {
@@ -303,7 +306,7 @@ const mean = (values: number[]) => (values.length ? Math.round((values.reduce((a
 export async function getAcademicDashboard(actor: Actor, filters: AcademicFilters = {}): Promise<AcademicDashboard> {
   await authorizeAcademics(actor, "VIEW", "academics:read", {});
   assertStaff(actor);
-  const where = cohortWhere(actor, filters);
+  const where = studentWhere(actor, filters);
   const students = await prisma.user.findMany({ where, select: { id: true }, take: 5000 });
   const ids = students.map((s) => s.id);
   const [rows, { policy }] = await Promise.all([
@@ -368,14 +371,12 @@ export async function getAcademicDashboard(actor: Actor, filters: AcademicFilter
 export async function getAcademicFilterOptions(actor: Actor): Promise<AcademicFilterOptions> {
   await authorizeAcademics(actor, "VIEW", "academics:read", {});
   assertStaff(actor);
-  // Inactive entries stay filterable: results of completed batches remain reportable.
+  // Inactive entries stay filterable: results of completeds remain reportable.
   const structure = await loadStructure({ includeInactive: true, departmentIds: departmentScope(actor, "academics:read") });
   const uniq = <T>(values: T[]) => [...new Set(values)];
   return {
     schools: structure.schools.map(({ id, name }) => ({ id, name })),
     departments: structure.departments.map(({ id, name, code, schoolId }) => ({ id, name, code, schoolId })),
-    batches: uniq(structure.batches.map((b) => b.name)).sort(),
-    divisions: uniq(structure.divisions.map((d) => d.name)).sort(),
     semesters: uniq(structure.semesters.map((m) => m.number)).sort((x, y) => x - y),
     structure,
   };

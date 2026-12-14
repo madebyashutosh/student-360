@@ -4,11 +4,12 @@ import { X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { sectionOptionLabel } from "@/modules/institution/shared";
 import { ELIGIBILITY_LABELS, ELIGIBILITY_STATUSES, type AttendanceFilterOptions } from "@/modules/attendance/shared";
 
 const ALL = "__all__";
-type Key = "academicYear" | "dept" | "batch" | "division" | "semester" | "subject" | "status";
-const DOWNSTREAM: Partial<Record<Key, Key[]>> = { dept: ["batch", "division", "semester", "subject"], batch: ["division"], semester: ["subject"] };
+type Key = "academicYear" | "dept" | "program" | "section" | "semester" | "subject" | "status";
+const DOWNSTREAM: Partial<Record<Key, Key[]>> = { dept: ["program", "section", "semester", "subject"], program: ["section"], semester: ["subject"] };
 
 /** URL-driven filters. Each choice is narrowed by the ones before it, so a combination that cannot exist cannot be selected. */
 export function AttendanceFilters({ options, withStatus = false }: { options: AttendanceFilterOptions; withStatus?: boolean }) {
@@ -25,19 +26,19 @@ export function AttendanceFilters({ options, withStatus = false }: { options: At
   }
 
   const dept = params.get("dept");
-  const batch = params.get("batch");
+  const program = params.get("program");
   const semester = params.get("semester");
   const { structure, subjects, academicYears } = options;
-  const batches = structure.batches.filter((b) => !dept || b.departmentId === dept);
-  const divisions = structure.divisions.filter((d) => (batch ? d.batchId === batch : batches.some((b) => b.id === d.batchId)));
+  const programs = structure.programs.filter((p) => !dept || p.departmentId === dept);
+  const sections = structure.sections.filter((s) => (program ? s.programId === program : programs.some((p) => p.id === s.programId)));
   const semesterNumbers = [...new Set(structure.semesters.filter((s) => !dept || s.departmentId === dept).map((s) => s.number))].sort((a, b) => a - b);
   const subjectChoices = subjects.filter((s) => s.offerings.some((o) => (!dept || o.departmentId === dept) && (!semester || o.semester === Number(semester))));
 
   const fields: { key: Key; label: string; plural: string; items: { value: string; label: string }[] }[] = [
     { key: "academicYear", label: "Academic year", plural: "academic years", items: academicYears.map((y) => ({ value: y, label: y })) },
     { key: "dept", label: "Department", plural: "departments", items: structure.departments.map((d) => ({ value: d.id, label: d.name })) },
-    { key: "batch", label: "Batch", plural: "batches", items: batches.map((b) => ({ value: b.id, label: b.name })) },
-    { key: "division", label: "Division", plural: "divisions", items: divisions.map((d) => ({ value: d.id, label: d.name })) },
+    { key: "program", label: "Program", plural: "programs", items: programs.map((p) => ({ value: p.id, label: p.name })) },
+    { key: "section", label: "Section", plural: "sections", items: sections.map((s) => ({ value: s.id, label: sectionOptionLabel(structure, s) })) },
     { key: "semester", label: "Semester", plural: "semesters", items: semesterNumbers.map((n) => ({ value: String(n), label: `Semester ${n}` })) },
     { key: "subject", label: "Subject", plural: "subjects", items: subjectChoices.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` })) },
   ];

@@ -70,8 +70,9 @@ const studentFields = {
   admissionYear: z.coerce.number().int().min(1990, "Enter a valid year").max(currentYear + 1, "Enter a valid year"),
   admissionDate: optionalDate,
   departmentId: uuidOrNull,
-  batch: text(40),
-  division: text(40),
+  /** Program is implied by the section; accepted so the form can validate the pair. */
+  programId: uuidOrNull,
+  sectionId: uuidOrNull,
   semester: z
     .union([z.string(), z.number(), z.null()])
     .optional()
@@ -103,8 +104,8 @@ export const studentListQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),
   school: z.string().optional(),
   dept: z.string().optional(),
-  batch: z.string().optional(),
-  division: z.string().optional(),
+  program: z.string().optional(),
+  section: z.string().optional(),
   semester: z.coerce.number().int().min(1).max(99).optional().catch(undefined),
   year: z.coerce.number().int().optional().catch(undefined),
   academic: csv,
@@ -124,8 +125,8 @@ export type CreateStudentInput = z.infer<typeof createStudentSchema>;
 export type UpdateStudentInput = z.infer<typeof updateStudentSchema>;
 export type StudentListQuery = z.infer<typeof studentListQuerySchema>;
 
-export const reassignDivisionSchema = z.object({
+export const reassignSectionSchema = z.object({
   studentIds: z.array(z.string().uuid()).min(1, "Select at least one student").max(500),
-  divisionId: z.string().uuid("Choose a division"),
+  sectionId: z.string().uuid("Choose a section"),
 });
-export type ReassignDivisionInput = z.infer<typeof reassignDivisionSchema>;
+export type ReassignSectionInput = z.infer<typeof reassignSectionSchema>;

@@ -4,12 +4,12 @@ Implementation: `src/modules/attendance/import.ts`; parser shared with marks imp
 
 ## Format
 
-`.xlsx` or `.csv`, at most 5 MB and 5,000 rows (`ATTENDANCE_IMPORT_LIMITS`). Row 1 is the header. Academic year, semester, batch and division are chosen on screen, not in the file.
+`.xlsx` or `.csv`, at most 5 MB and 5,000 rows (`ATTENDANCE_IMPORT_LIMITS`). Row 1 is the header. Academic year, semester, program and section are chosen on screen, not in the file.
 
 | Column | Required | Accepted values |
 |---|---|---|
-| Student ID | yes | Institutional student ID or admission number of an active student in the division |
-| Subject Code | yes | Code of an active subject of the batch's department and the semester |
+| Student ID | yes | Institutional student ID or admission number of an active student in the section |
+| Subject Code | yes | Code of an active subject of the section's department and the semester |
 | Date | yes | `YYYY-MM-DD`, a real date, not more than 24 h ahead |
 | Status | yes | Present, Late, Absent, Excused (any case) |
 | Session No | no | Whole number 1–12, default 1 |
@@ -18,7 +18,7 @@ Header aliases (case-insensitive) are listed in `IMPORT_COLUMNS` in `shared.ts`,
 
 ## Validation per row
 
-Header mapping; student found in the division roster; subject found and allocated to the student; date and status format; slot range; `authorizeSessionWrite` for the subject (faculty need an assignment). Then per session: no in-file duplicates, no existing session for subject + division + date + slot (reported as duplicate), every rostered student present exactly once, and no invalid row in the same session. Otherwise the whole session is rejected.
+Header mapping; student found in the section roster; subject found and allocated to the student; date and status format; slot range; `authorizeSessionWrite` for the subject (faculty need an assignment). Then per session: no in-file duplicates, no existing session for subject + section + date + slot (reported as duplicate), every rostered student present exactly once, and no invalid row in the same session. Otherwise the whole session is rejected.
 
 ## Flow
 
@@ -36,7 +36,7 @@ STU-0001,CS301,2026-08-17,Present,1
 STU-0002,CS301,2026-08-17,Absent,1
 ```
 
-Invalid: `17/08/2026` (date format), `P` (status), a student not in the division, a session where one rostered student is missing.
+Invalid: `17/08/2026` (date format), `P` (status), a student not in the section, a session where one rostered student is missing.
 
 ## Security notes
 

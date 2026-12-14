@@ -6,7 +6,8 @@ import { createExamination, examinationSchema, listExaminations } from "@/module
 
 const querySchema = z.object({
   departmentId: z.string().uuid().optional(),
-  batch: z.string().optional(),
+  programId: z.string().uuid().optional(),
+  admissionYear: z.coerce.number().int().optional(),
   semester: semesterNumber.optional(),
 });
 

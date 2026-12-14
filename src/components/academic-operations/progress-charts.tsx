@@ -10,8 +10,8 @@ export function RequiredVsCompleted({ subjects }: { subjects: OverviewData["subj
         const t = s.progress.total;
         return (
           <li key={s.planId} className="grid grid-cols-[minmax(0,12rem)_1fr_auto] items-center gap-3 text-sm">
-            <span className="truncate" title={`${s.subjectName} · ${s.divisionName}`}>
-              <span className="font-mono text-xs">{s.subjectCode}</span> {s.divisionName}
+            <span className="truncate" title={`${s.subjectName} · ${s.sectionName}`}>
+              <span className="font-mono text-xs">{s.subjectCode}</span> {s.sectionName}
             </span>
             <div className="space-y-0.5" role="img" aria-label={`${s.subjectCode}: ${t.completed} completed, ${t.scheduled} scheduled, ${t.required} required`}>
               <div className="relative h-3 rounded-md bg-muted" style={{ width: `${(t.required / max) * 100}%` }}>
@@ -109,7 +109,7 @@ export function HealthSplit({ totals }: { totals: OverviewData["totals"] }) {
   );
 }
 
-/** Theory and practical completion side by side for the filtered cohort. */
+/** Theory and practical completion side by side for the filtered students. */
 export function TypeSplit({ subjects }: { subjects: OverviewData["subjects"] }) {
   const sum = (pick: "theory" | "practical") =>
     subjects.reduce((a, s) => ({ required: a.required + s.progress[pick].required, completed: a.completed + s.progress[pick].completed, scheduled: a.scheduled + s.progress[pick].scheduled }), { required: 0, completed: 0, scheduled: 0 });

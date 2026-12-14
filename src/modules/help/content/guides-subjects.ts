@@ -11,7 +11,7 @@ export const SUBJECT_GUIDES: GuideContent[] = [
     related: ["guide:ao-plans"],
     blocks: [
       { type: "h2", text: "What it does" },
-      { type: "p", text: "Each subject exists once for the whole institution. Where it is taught is recorded separately as an offering, so the same subject can be reused across departments, programs, batches and semesters without copies." },
+      { type: "p", text: "Each subject exists once for the whole institution. Where it is taught is recorded separately as an offering, so the same subject can be reused across departments, programs, sections and semesters without copies." },
       { type: "route", route: "/subjects", label: "Academic Operations → Subject Management" },
       { type: "h2", text: "Tabs" },
       { type: "list", items: [
@@ -26,7 +26,7 @@ export const SUBJECT_GUIDES: GuideContent[] = [
       { type: "p", text: "Before archiving or deleting, the dialog lists what uses the subject. A subject in use can only be archived; deleting is available when nothing refers to it." },
       { type: "h2", text: "Lecture plan versions" },
       { type: "p", text: "A subject can have many plan versions: one draft, at most one published, and any number archived. Only drafts are editable. Publishing asks for a change summary, keeps the content as it was, and archives the previously published version. To change a published plan, create a new version from it." },
-      { type: "callout", variant: "info", text: "Division plans in Academic Operations copy the published version when created; later versions do not change them." },
+      { type: "callout", variant: "info", text: "Section plans in Academic Operations copy the published version when created; later versions do not change them." },
     ],
   },
 ];

@@ -18,7 +18,7 @@ A **References** view answers "what is this record connected to?" from real data
 
 ## Coverage
 
-Implemented: user (list and detail), student profile (`?tab=references`), subject (tab and detail), lecture plan version, institutional structure (school, department, program, batch, division), role, module, permission.
+Implemented: user (list and detail), student profile (`?tab=references`), subject (tab and detail), lecture plan version, institutional structure (school, department, program, section — a section's references show its program, department, admission year, students, subject offerings, lecture plans, attendance sessions and faculty assignments by `sectionId`; a program's references list its sections), role, module, permission.
 The Academic Records (`/academics`) and Attendance (`/attendance`) landing pages render `EntityReferences` from `getAreaReferences(actor, area)` (`GET /api/v1/references/area/{academics|attendance}`): subjects with results/sessions, departments in the viewer's scope, and related modules. Only counts and labels are returned, department scope follows the viewer's `academics:read` / `attendance:read` grants (students and out-of-scope viewers see empty groups), and links appear only for modules the viewer can open.
 
 Not implemented: mentoring, events and placements, which have no data.

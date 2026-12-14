@@ -28,13 +28,13 @@ export const ELIGIBILITY_LABELS: Record<EligibilityStatus, string> = {
   NOT_EVALUATED: "Not yet evaluated",
 };
 
-export const THRESHOLD_LEVELS = ["INSTITUTION", "DEPARTMENT", "BATCH", "SUBJECT"] as const;
+export const THRESHOLD_LEVELS = ["INSTITUTION", "DEPARTMENT", "PROGRAM", "SUBJECT"] as const;
 export type ThresholdLevel = (typeof THRESHOLD_LEVELS)[number];
 
 export const THRESHOLD_LEVEL_LABELS: Record<ThresholdLevel, string> = {
   INSTITUTION: "Whole institution",
   DEPARTMENT: "Department",
-  BATCH: "Batch",
+  PROGRAM: "Program",
   SUBJECT: "Subject",
 };
 
@@ -46,7 +46,7 @@ export const ATTENDANCE_IMPORT_LIMITS = {
 
 export const MAX_SLOT = 12;
 
-/** Columns of an attendance file. Context (year, semester, batch, division) is chosen on screen, not in the file. */
+/** Columns of an attendance file. Context (year, semester, section) is chosen on screen, not in the file. */
 export const IMPORT_COLUMNS = [
   { key: "studentId", header: "Student ID", required: true, hints: ["student id", "studentid", "institutional id", "admission number", "admission no", "enrollment", "enrolment", "roll"] },
   { key: "subjectCode", header: "Subject Code", required: true, hints: ["subject code", "subjectcode", "course code", "subject"] },
@@ -59,8 +59,7 @@ export type ImportColumnKey = (typeof IMPORT_COLUMNS)[number]["key"];
 export interface AttendanceContext {
   academicYear: string;
   semester: number;
-  batchId: string;
-  divisionId: string;
+  sectionId: string;
 }
 
 export interface SubjectChoice {
@@ -68,7 +67,7 @@ export interface SubjectChoice {
   code: string;
   name: string;
   /** Where the subject is offered; the offering, not the subject, defines department and semester. */
-  offerings: { departmentId: string; semester: number; batchId: string | null; divisionId: string | null; academicYear: string | null }[];
+  offerings: { departmentId: string; semester: number; programId: string | null; admissionYear: number | null; sectionId: string | null; academicYear: string | null }[];
 }
 
 export interface AttendanceOptions {
@@ -87,10 +86,10 @@ export interface SessionView {
   subjectId: string;
   subjectCode: string;
   subjectName: string;
-  batchId: string;
-  batchName: string;
-  divisionId: string;
-  divisionName: string;
+  sectionId: string;
+  sectionName: string;
+  programName: string;
+  admissionYear: number;
   semester: number;
   academicYear: string;
   date: string;
@@ -134,7 +133,8 @@ export interface ThresholdView {
   level: ThresholdLevel;
   scopeLabel: string;
   departmentId: string | null;
-  batchId: string | null;
+  programId: string | null;
+  admissionYear: number | null;
   subjectId: string | null;
   minPercent: number;
   effectiveFrom: Date;
@@ -150,10 +150,10 @@ export interface AssignmentView {
   subjectId: string;
   subjectCode: string;
   subjectName: string;
-  batchId: string;
-  batchName: string;
-  divisionId: string;
-  divisionName: string;
+  sectionId: string;
+  sectionName: string;
+  programName: string;
+  admissionYear: number;
   academicYear: string;
 }
 
@@ -198,8 +198,9 @@ export interface StudentAttendanceRecord {
     name: string;
     institutionalId: string | null;
     department: string | null;
-    batch: string | null;
-    division: string | null;
+    program: string | null;
+    admissionYear: number;
+    section: string | null;
     currentSemester: number | null;
   };
   semesters: SemesterAttendance[];
@@ -209,8 +210,9 @@ export interface StudentAttendanceRecord {
 
 export interface AttendanceFilters {
   dept?: string;
-  batch?: string;
-  division?: string;
+  program?: string;
+  year?: number;
+  section?: string;
   semester?: number;
   subject?: string;
   academicYear?: string;
@@ -221,8 +223,9 @@ export interface EligibilityRow {
   studentId: string;
   name: string;
   institutionalId: string | null;
-  batch: string | null;
-  division: string | null;
+  program: string | null;
+  admissionYear: number;
+  section: string | null;
   semester: number;
   subjectId: string | null;
   subjectCode: string | null;

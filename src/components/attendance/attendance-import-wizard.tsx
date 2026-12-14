@@ -56,14 +56,13 @@ export function AttendanceImportWizard({ options }: { options: AttendanceOptions
   const [busy, setBusy] = useState<"preview" | "commit" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const ready = ctx.academicYear && ctx.batchId && ctx.divisionId && ctx.semester && file;
+  const ready = ctx.academicYear && ctx.programId && ctx.sectionId && ctx.semester && file;
 
   function form() {
     const f = new FormData();
     f.set("academicYear", ctx.academicYear);
     f.set("semester", ctx.semester);
-    f.set("batchId", ctx.batchId);
-    f.set("divisionId", ctx.divisionId);
+    f.set("sectionId", ctx.sectionId);
     if (file) f.set("file", file);
     return f;
   }
@@ -104,7 +103,7 @@ export function AttendanceImportWizard({ options }: { options: AttendanceOptions
       <section className="space-y-4 rounded-lg border bg-card p-4">
         <h2 className="text-sm font-semibold">1. Choose the class group</h2>
         <ContextPicker options={options} value={ctx} onChange={(next) => { setCtx(next); setPreview(null); setOutcome(null); }} withSubject={false} />
-        <p className="text-xs text-muted-foreground">The year, semester, batch and division are not columns in the file. Every row in the file is checked against this choice.</p>
+        <p className="text-xs text-muted-foreground">The year, semester, program and section are not columns in the file. Every row in the file is checked against this choice.</p>
 
         <h2 className="pt-2 text-sm font-semibold">2. Upload the file</h2>
         <div className="flex flex-wrap items-center gap-2">

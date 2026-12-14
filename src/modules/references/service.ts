@@ -49,7 +49,7 @@ export async function getUserReferences(actor: Actor, userId: string): Promise<E
       email: true,
       roles: { select: { role: true }, orderBy: { role: "asc" } },
       profile: { select: { institutionalId: true, department: { select: { id: true, code: true, name: true, isActive: true, school: { select: { id: true, name: true, isActive: true } } } } } },
-      studentProfile: { select: { batchId: true, divisionId: true, batchRef: { select: { id: true, name: true, isActive: true } }, divisionRef: { select: { id: true, name: true, isActive: true } } } },
+      studentProfile: { select: { section: { select: { id: true, name: true, isActive: true, admissionYear: true, program: { select: { id: true, name: true, isActive: true } } } } } },
     },
   });
   if (!user) throw AppError.notFound("User not found");
@@ -58,13 +58,13 @@ export async function getUserReferences(actor: Actor, userId: string): Promise<E
   const [assignments, plans] = await Promise.all([
     prisma.facultySubjectAssignment.findMany({
       where: { facultyId: userId },
-      select: { id: true, academicYear: true, subject: { select: { id: true, code: true, name: true, isActive: true } }, batch: { select: { name: true } }, division: { select: { name: true } } },
+      select: { id: true, academicYear: true, subject: { select: { id: true, code: true, name: true, isActive: true } }, section: { select: { name: true, admissionYear: true } } },
       orderBy: [{ academicYear: "desc" }, { createdAt: "desc" }],
       take: LIMIT,
     }),
     prisma.subjectLecturePlan.findMany({
       where: { facultyId: userId },
-      select: { id: true, academicYear: true, subject: { select: { code: true, name: true } }, division: { select: { name: true } } },
+      select: { id: true, academicYear: true, subject: { select: { code: true, name: true } }, section: { select: { name: true, admissionYear: true } } },
       orderBy: { createdAt: "desc" },
       take: LIMIT,
     }),
@@ -78,12 +78,11 @@ export async function getUserReferences(actor: Actor, userId: string): Promise<E
     if (dept.school) placement.push({ id: dept.school.id, label: dept.school.name, sublabel: "School", href: link(can["institution-structure"], structureHref("schools", dept.school.id)), badge: dept.school.isActive ? undefined : INACTIVE, unavailable: !dept.school.isActive });
   }
   const sp = user.studentProfile;
-  if (sp?.batchRef) placement.push({ id: sp.batchRef.id, label: sp.batchRef.name, sublabel: "Batch", href: link(can["institution-structure"], structureHref("batches", sp.batchRef.id)), badge: sp.batchRef.isActive ? undefined : INACTIVE, unavailable: !sp.batchRef.isActive });
-  if (sp?.divisionRef) placement.push({ id: sp.divisionRef.id, label: `Division ${sp.divisionRef.name}`, sublabel: "Division", href: link(can["institution-structure"], structureHref("divisions", sp.divisionRef.id)), badge: sp.divisionRef.isActive ? undefined : INACTIVE, unavailable: !sp.divisionRef.isActive });
+  if (sp?.section) placement.push(...sectionPlacement(can, sp.section));
 
   const groups: ReferenceGroup[] = [
     group("roles", "Assigned roles", user.roles.length, user.roles.map((r) => ({ id: r.role, label: ROLE_META[r.role].label, sublabel: ROLE_META[r.role].description, href: link(can["module-management"], `/admin/access?tab=roles&role=${r.role}`) })), "No roles are assigned to this user."),
-    group("assignments", "Institutional assignments", placement.length, placement, "This user is not placed in a department, batch or division."),
+    group("assignments", "Institutional assignments", placement.length, placement, "This user is not placed in a department, program or section."),
   ];
   if (user.studentProfile) {
     groups.push(group("student", "Student profile", 1, [{ id: userId, label: user.name || user.email, sublabel: "Student profile", href: link(can.students, `/students/${userId}`) }], ""));
@@ -94,19 +93,29 @@ export async function getUserReferences(actor: Actor, userId: string): Promise<E
         "responsibilities",
         "Teaching responsibilities",
         assignmentCount,
-        assignments.map((a) => ({ id: a.id, label: `${a.subject.code} · ${a.subject.name}`, sublabel: `${a.batch.name} / ${a.division.name} · ${a.academicYear}`, href: link(can["subject-management"], `/subjects/${a.subject.id}?tab=references`), badge: a.subject.isActive ? undefined : ARCHIVED, unavailable: !a.subject.isActive })),
+        assignments.map((a) => ({ id: a.id, label: `${a.subject.code} · ${a.subject.name}`, sublabel: `Section ${a.section.name} · ${a.section.admissionYear} · ${a.academicYear}`, href: link(can["subject-management"], `/subjects/${a.subject.id}?tab=references`), badge: a.subject.isActive ? undefined : ARCHIVED, unavailable: !a.subject.isActive })),
         "No subjects are assigned to this user.",
       ),
       group(
         "plans",
-        "Division lecture plans",
+        "Section lecture plans",
         planCount,
-        plans.map((p) => ({ id: p.id, label: `${p.subject.code} · ${p.subject.name}`, sublabel: `Division ${p.division.name} · ${p.academicYear}`, href: link(can["academic-operations"], `/academic-operations/plans/${p.id}`) })),
-        "This user is not the faculty on any division plan.",
+        plans.map((p) => ({ id: p.id, label: `${p.subject.code} · ${p.subject.name}`, sublabel: `Section ${p.section.name} · ${p.section.admissionYear} · ${p.academicYear}`, href: link(can["academic-operations"], `/academic-operations/plans/${p.id}`) })),
+        "This user is not the faculty on any section plan.",
       ),
     );
   }
   return { entity: { type: "user", label: user.name || user.email, href: `/admin/users/${userId}` }, groups };
+}
+
+type PlacementSection = { id: string; name: string; isActive: boolean; admissionYear: number; program: { id: string; name: string; isActive: boolean } };
+
+function sectionPlacement(can: Record<string, boolean>, section: PlacementSection): ReferenceItem[] {
+  const { program } = section;
+  return [
+    { id: program.id, label: program.name, sublabel: "Program", href: link(can["institution-structure"], structureHref("programs", program.id)), badge: program.isActive ? undefined : INACTIVE, unavailable: !program.isActive },
+    { id: section.id, label: `Section ${section.name}`, sublabel: `Admission ${section.admissionYear}`, href: link(can["institution-structure"], structureHref("sections", section.id)), badge: section.isActive ? undefined : INACTIVE, unavailable: !section.isActive },
+  ];
 }
 
 /* --------------------------------- student -------------------------------- */
@@ -120,8 +129,7 @@ export async function getStudentReferences(actor: Actor, studentId: string): Pro
     select: {
       semester: true,
       user: { select: { name: true, email: true, profile: { select: { department: { select: { id: true, name: true, isActive: true } } } } } },
-      batchRef: { select: { id: true, name: true, isActive: true, program: { select: { id: true, name: true, isActive: true } } } },
-      divisionRef: { select: { id: true, name: true, isActive: true } },
+      section: { select: { id: true, name: true, isActive: true, admissionYear: true, program: { select: { id: true, name: true, isActive: true } } } },
       allocations: { select: { id: true, semester: true, subject: { select: { id: true, code: true, name: true, isActive: true } } }, orderBy: [{ semester: "desc" }], take: LIMIT },
       _count: { select: { results: true, attendanceRecords: true, allocations: true, mappings: true } },
     },
@@ -130,11 +138,9 @@ export async function getStudentReferences(actor: Actor, studentId: string): Pro
   const placement: ReferenceItem[] = [];
   const dept = sp.user.profile?.department;
   if (dept) placement.push({ id: dept.id, label: dept.name, sublabel: "Department", href: link(can["institution-structure"], structureHref("departments", dept.id)), badge: dept.isActive ? undefined : INACTIVE, unavailable: !dept.isActive });
-  if (sp.batchRef?.program) placement.push({ id: sp.batchRef.program.id, label: sp.batchRef.program.name, sublabel: "Program", href: link(can["institution-structure"], structureHref("programs", sp.batchRef.program.id)), badge: sp.batchRef.program.isActive ? undefined : INACTIVE, unavailable: !sp.batchRef.program.isActive });
-  if (sp.batchRef) placement.push({ id: sp.batchRef.id, label: sp.batchRef.name, sublabel: "Batch", href: link(can["institution-structure"], structureHref("batches", sp.batchRef.id)), badge: sp.batchRef.isActive ? undefined : INACTIVE, unavailable: !sp.batchRef.isActive });
-  if (sp.divisionRef) placement.push({ id: sp.divisionRef.id, label: `Division ${sp.divisionRef.name}`, sublabel: "Division", href: link(can["institution-structure"], structureHref("divisions", sp.divisionRef.id)), badge: sp.divisionRef.isActive ? undefined : INACTIVE, unavailable: !sp.divisionRef.isActive });
+  if (sp.section) placement.push(...sectionPlacement(can, sp.section));
 
-  const groups: ReferenceGroup[] = [group("placement", "Institutional placement", placement.length, placement, "The student is not placed in a batch or division yet.")];
+  const groups: ReferenceGroup[] = [group("placement", "Institutional placement", placement.length, placement, "The student is not placed in a program section yet.")];
   groups.push(
     group(
       "subjects",
@@ -145,7 +151,7 @@ export async function getStudentReferences(actor: Actor, studentId: string): Pro
     ),
     group("academics", "Academic records", sp._count.results, can.academics && sp._count.results ? [{ id: "results", label: `${sp._count.results} subject result(s)`, sublabel: "Marks, grades and SGPA / CGPA", href: `/academics/students/${studentId}` }] : [], can.academics ? "No results have been recorded yet." : "You do not have access to academic records."),
     group("attendance", "Attendance", sp._count.attendanceRecords, can.attendance && sp._count.attendanceRecords ? [{ id: "attendance", label: `${sp._count.attendanceRecords} attendance record(s)`, sublabel: "Subject-wise attendance and eligibility", href: `/attendance/students/${studentId}` }] : [], can.attendance ? "No attendance has been recorded yet." : "You do not have access to attendance."),
-    group("history", "Placement history", sp._count.mappings, [], "No earlier batch or division mappings."),
+    group("history", "Placement history", sp._count.mappings, [], "No earlier program or section mappings."),
   );
   return { entity: { type: "student", label: sp.user.name || sp.user.email, href: `/students/${studentId}` }, groups };
 }
@@ -170,12 +176,12 @@ export async function getSubjectReferences(actor: Actor, subjectId: string): Pro
   const [offerings, versions, plans, results, allocations, sessions] = await Promise.all([
     prisma.subjectOffering.findMany({
       where: { subjectId },
-      select: { id: true, semester: true, academicYear: true, status: true, department: { select: { id: true, name: true } }, program: { select: { id: true, name: true } }, batch: { select: { id: true, name: true } }, division: { select: { name: true } } },
+      select: { id: true, semester: true, academicYear: true, status: true, department: { select: { id: true, name: true } }, program: { select: { id: true, name: true } }, admissionYear: true, section: { select: { name: true } } },
       orderBy: [{ status: "asc" }, { semester: "asc" }],
       take: LIMIT,
     }),
     prisma.lecturePlanVersion.findMany({ where: { subjectId }, select: { id: true, version: true, title: true, status: true }, orderBy: { version: "desc" }, take: LIMIT }),
-    prisma.subjectLecturePlan.findMany({ where: { subjectId }, select: { id: true, academicYear: true, semester: true, batch: { select: { name: true } }, division: { select: { name: true } }, version: { select: { version: true } } }, orderBy: { createdAt: "desc" }, take: LIMIT }),
+    prisma.subjectLecturePlan.findMany({ where: { subjectId }, select: { id: true, academicYear: true, semester: true, section: { select: { name: true, admissionYear: true } }, version: { select: { version: true } } }, orderBy: { createdAt: "desc" }, take: LIMIT }),
     prisma.subjectResult.count({ where: { subjectId } }),
     prisma.subjectAllocation.count({ where: { subjectId } }),
     prisma.attendanceSession.count({ where: { subjectId } }),
@@ -200,7 +206,7 @@ export async function getSubjectReferences(actor: Actor, subjectId: string): Pro
       offeringCount,
       offerings.map((o) => ({
         id: o.id,
-        label: [o.department.name, o.program?.name, o.batch?.name, o.division ? `Division ${o.division.name}` : null].filter(Boolean).join(" › "),
+        label: [o.department.name, o.program?.name, o.admissionYear ? `Admission ${o.admissionYear}` : null, o.section ? `Section ${o.section.name}` : null].filter(Boolean).join(" › "),
         sublabel: `Semester ${o.semester} · ${o.academicYear ?? "all years"}`,
         badge: o.status === "ACTIVE" ? { tone: "success", text: "Active" } : ARCHIVED,
         unavailable: o.status !== "ACTIVE",
@@ -218,10 +224,10 @@ export async function getSubjectReferences(actor: Actor, subjectId: string): Pro
     ),
     group(
       "plans",
-      "Division lecture plans",
+      "Section lecture plans",
       planCount,
-      plans.map((p) => ({ id: p.id, label: `${p.batch.name} / ${p.division.name} · ${p.academicYear}`, sublabel: `Semester ${p.semester}${p.version ? ` · from version ${p.version.version}` : " · custom plan"}`, href: link(can["academic-operations"], `/academic-operations/plans/${p.id}`) })),
-      "No division has a lecture plan for this subject.",
+      plans.map((p) => ({ id: p.id, label: `Section ${p.section.name} · ${p.section.admissionYear} · ${p.academicYear}`, sublabel: `Semester ${p.semester}${p.version ? ` · from version ${p.version.version}` : " · custom plan"}`, href: link(can["academic-operations"], `/academic-operations/plans/${p.id}`) })),
+      "No section has a lecture plan for this subject.",
     ),
     group("prerequisites", "Prerequisites", subject.prerequisites.length, subject.prerequisites.map((p) => subjectItem(p.prerequisite)), "This subject has no prerequisites."),
     group("required-by", "Required by", subject.requiredBy.length, subject.requiredBy.map((p) => subjectItem(p.subject)), "No subject requires this one."),
@@ -261,7 +267,7 @@ export async function getVersionReferences(actor: Actor, versionId: string): Pro
       subject: { select: { id: true, code: true, name: true, isActive: true, departmentId: true } },
       basedOn: { select: { id: true, version: true, status: true } },
       derivedVersions: { select: { id: true, version: true, status: true }, orderBy: { version: "asc" } },
-      plans: { select: { id: true, academicYear: true, batch: { select: { name: true } }, division: { select: { name: true } } }, take: LIMIT },
+      plans: { select: { id: true, academicYear: true, section: { select: { name: true, admissionYear: true } } }, take: LIMIT },
       _count: { select: { plans: true } },
     },
   });
@@ -274,7 +280,7 @@ export async function getVersionReferences(actor: Actor, versionId: string): Pro
     groups: [
       group("subject", "Subject", 1, [{ id: v.subject.id, label: `${v.subject.code} · ${v.subject.name}`, href: `/subjects/${v.subject.id}`, badge: v.subject.isActive ? undefined : ARCHIVED }], ""),
       group("lineage", "Based on / revised by", (v.basedOn ? 1 : 0) + v.derivedVersions.length, [...(v.basedOn ? [{ id: v.basedOn.id, label: `Version ${v.basedOn.version}`, sublabel: "Based on", href: href(v.basedOn.id) }] : []), ...v.derivedVersions.map((d) => ({ id: d.id, label: `Version ${d.version}`, sublabel: "Revised as", href: href(d.id) }))], "This version has no earlier or later revision."),
-      group("plans", "Division plans started from this version", v._count.plans, v.plans.map((p) => ({ id: p.id, label: `${p.batch.name} / ${p.division.name}`, sublabel: p.academicYear, href: link(can["academic-operations"], `/academic-operations/plans/${p.id}`) })), "No division plan has been created from this version."),
+      group("plans", "Section plans started from this version", v._count.plans, v.plans.map((p) => ({ id: p.id, label: `Section ${p.section.name} · ${p.section.admissionYear}`, sublabel: p.academicYear, href: link(can["academic-operations"], `/academic-operations/plans/${p.id}`) })), "No section plan has been created from this version."),
     ],
   };
 }
@@ -290,7 +296,7 @@ export async function getStructureReferences(actor: Actor, kind: StructureKind, 
     return group("subjects", "Associated subjects", total, rows.map((o) => ({ id: o.id, label: `${o.subject.code} · ${o.subject.name}`, sublabel: `Semester ${o.semester}`, href: link(can["subject-management"], `/subjects/${o.subject.id}?tab=references`) })), "No subject is offered here.");
   };
   const activeOfferings = (where: object) => prisma.subjectOffering.count({ where: { status: "ACTIVE", ...where } });
-  const studentsGroup = (count: number, qs: string) => group("students", "Students", count, count && can.students ? [{ id: "students", label: `${count} student(s)`, sublabel: qs ? "Open the filtered student list" : "Open a batch to see its students", href: qs ? `/students?${qs}` : undefined }] : [], can.students ? "No students are placed here." : "You do not have access to student records.");
+  const studentsGroup = (count: number, qs: string) => group("students", "Students", count, count && can.students ? [{ id: "students", label: `${count} student(s)`, sublabel: qs ? "Open the filtered student list" : "Open a section to see its students", href: qs ? `/students?${qs}` : undefined }] : [], can.students ? "No students are placed here." : "You do not have access to student records.");
 
   switch (kind) {
     case "schools": {
@@ -304,14 +310,13 @@ export async function getStructureReferences(actor: Actor, kind: StructureKind, 
       ] };
     }
     case "departments": {
-      const d = await prisma.department.findUnique({ where: { id }, select: { code: true, name: true, school: { select: { id: true, name: true, isActive: true } }, programs: { select: { id: true, code: true, name: true, isActive: true }, orderBy: { name: "asc" } }, batches: { select: { id: true, name: true, isActive: true, admissionYear: true }, orderBy: { admissionYear: "desc" } }, semesters: { select: { id: true, number: true, isActive: true }, orderBy: { number: "asc" } }, _count: { select: { profiles: true } } } });
+      const d = await prisma.department.findUnique({ where: { id }, select: { code: true, name: true, school: { select: { id: true, name: true, isActive: true } }, programs: { select: { id: true, code: true, name: true, isActive: true }, orderBy: { name: "asc" } }, semesters: { select: { id: true, number: true, isActive: true }, orderBy: { number: "asc" } }, _count: { select: { profiles: true } } } });
       if (!d) throw AppError.notFound("Department not found");
       const students = await prisma.studentProfile.count({ where: { user: { profile: { departmentId: id } } } });
       const staff = d._count.profiles - students;
       return { entity: { type: "structure", label: `${d.code} · ${d.name}`, href: structureHref(kind, id) }, groups: [
         group("parent", "School", d.school ? 1 : 0, d.school ? [ref("schools", d.school, d.school.name, "Parent school")] : [], "This department is not part of a school."),
-        group("programs", "Programs", d.programs.length, d.programs.map((p) => ref("programs", p, p.name, p.code)), "No programs are defined. Programs are optional."),
-        group("children", "Batches", d.batches.length, d.batches.map((b) => ref("batches", b, b.name, `Admission ${b.admissionYear}`)), "This department has no batches."),
+        group("programs", "Programs", d.programs.length, d.programs.map((p) => ref("programs", p, p.name, p.code)), "No programs are defined."),
         group("periods", "Semesters", d.semesters.length, d.semesters.map((m) => ref("semesters", m, `Semester ${m.number}`, "Academic period")), "No semesters are configured."),
         studentsGroup(students, `dept=${id}`),
         group("staff", "Staff and other users", Math.max(0, staff), Math.max(0, staff) && can["user-management"] ? [{ id: "users", label: `${staff} user(s)`, href: `/admin/users?department=${id}` }] : [], "No staff are assigned to this department."),
@@ -319,33 +324,24 @@ export async function getStructureReferences(actor: Actor, kind: StructureKind, 
       ] };
     }
     case "programs": {
-      const p = await prisma.program.findUnique({ where: { id }, select: { code: true, name: true, department: { select: { id: true, name: true, isActive: true } }, batches: { select: { id: true, name: true, isActive: true, admissionYear: true }, orderBy: { admissionYear: "desc" } } } });
+      const p = await prisma.program.findUnique({ where: { id }, select: { code: true, name: true, department: { select: { id: true, name: true, isActive: true } }, sections: { select: { id: true, name: true, isActive: true, admissionYear: true }, orderBy: [{ admissionYear: "desc" }, { name: "asc" }] } } });
       if (!p) throw AppError.notFound("Program not found");
-      const students = await prisma.studentProfile.count({ where: { batchRef: { programId: id } } });
+      const students = await prisma.studentProfile.count({ where: { section: { programId: id } } });
+      const sections = p.sections;
       return { entity: { type: "structure", label: `${p.code} · ${p.name}`, href: structureHref(kind, id) }, groups: [
         group("parent", "Department", 1, [ref("departments", p.department, p.department.name, "Parent department")], ""),
-        group("children", "Batches", p.batches.length, p.batches.map((b) => ref("batches", b, b.name, `Admission ${b.admissionYear}`)), "No batch is assigned to this program."),
-        studentsGroup(students, ""),
+        group("children", "Sections", sections.length, sections.map((d) => ref("sections", d, `Section ${d.name}`, `Admission ${d.admissionYear}`)), "This program has no sections."),
+        studentsGroup(students, `program=${id}`),
         await offeringGroup(await offeringItems({ programId: id }, await activeOfferings({ programId: id }))),
       ] };
     }
-    case "batches": {
-      const b = await prisma.batch.findUnique({ where: { id }, select: { name: true, admissionYear: true, department: { select: { id: true, name: true, isActive: true } }, program: { select: { id: true, name: true, isActive: true } }, divisions: { select: { id: true, name: true, isActive: true }, orderBy: { name: "asc" } }, _count: { select: { students: true } } } });
-      if (!b) throw AppError.notFound("Batch not found");
-      return { entity: { type: "structure", label: `${b.name} (${b.admissionYear})`, href: structureHref(kind, id) }, groups: [
-        group("parent", "Department and program", 1 + (b.program ? 1 : 0), [ref("departments", b.department, b.department.name, "Department"), ...(b.program ? [ref("programs", b.program, b.program.name, "Program")] : [])], ""),
-        group("children", "Divisions", b.divisions.length, b.divisions.map((d) => ref("divisions", d, `Division ${d.name}`, "Section")), "This batch has no divisions."),
-        studentsGroup(b._count.students, `batch=${encodeURIComponent(b.name)}`),
-        await offeringGroup(await offeringItems({ batchId: id }, await activeOfferings({ batchId: id }))),
-      ] };
-    }
-    case "divisions": {
-      const d = await prisma.division.findUnique({ where: { id }, select: { name: true, batch: { select: { id: true, name: true, isActive: true, department: { select: { id: true, name: true, isActive: true } } } }, _count: { select: { students: true } } } });
-      if (!d) throw AppError.notFound("Division not found");
-      return { entity: { type: "structure", label: `Division ${d.name} · ${d.batch.name}`, href: structureHref(kind, id) }, groups: [
-        group("parent", "Batch and department", 2, [ref("batches", d.batch, d.batch.name, "Batch"), ref("departments", d.batch.department, d.batch.department.name, "Department")], ""),
-        studentsGroup(d._count.students, `batch=${encodeURIComponent(d.batch.name)}&division=${encodeURIComponent(d.name)}`),
-        await offeringGroup(await offeringItems({ divisionId: id }, await activeOfferings({ divisionId: id }))),
+    case "sections": {
+      const d = await prisma.section.findUnique({ where: { id }, select: { name: true, admissionYear: true, program: { select: { id: true, name: true, isActive: true, department: { select: { id: true, name: true, isActive: true } } } }, _count: { select: { students: true } } } });
+      if (!d) throw AppError.notFound("Section not found");
+      return { entity: { type: "structure", label: `Section ${d.name} · ${d.program.name} ${d.admissionYear}`, href: structureHref(kind, id) }, groups: [
+        group("parent", "Program and department", 2, [ref("programs", d.program, d.program.name, "Program"), ref("departments", d.program.department, d.program.department.name, "Department")], ""),
+        studentsGroup(d._count.students, `program=${d.program.id}&year=${d.admissionYear}&section=${id}`),
+        await offeringGroup(await offeringItems({ sectionId: id }, await activeOfferings({ sectionId: id }))),
       ] };
     }
     case "semesters": {
@@ -448,7 +444,7 @@ export async function getAreaReferences(actor: Actor, area: "academics" | "atten
     select: {
       id: true,
       name: true,
-      _count: { select: area === "academics" ? { examinations: true } : { batches: true } },
+      _count: { select: area === "academics" ? { examinations: true } : { programs: true } },
     },
     orderBy: { name: "asc" },
     take: 100,
@@ -456,7 +452,7 @@ export async function getAreaReferences(actor: Actor, area: "academics" | "atten
   const subjects = await prisma.subject.findMany({
     where: area === "academics"
       ? { results: { some: scope ? { student: { user: { profile: { departmentId: { in: scope } } } } } : {} } }
-      : { attendanceSessions: { some: scope ? { batch: { departmentId: { in: scope } } } : {} } },
+      : { attendanceSessions: { some: scope ? { section: { program: { departmentId: { in: scope } } } } : {} } },
     select: { id: true, code: true, name: true, isActive: true, _count: { select: area === "academics" ? { results: true } : { attendanceSessions: true } } },
     orderBy: { code: "asc" },
     take: LIMIT,
@@ -467,7 +463,7 @@ export async function getAreaReferences(actor: Actor, area: "academics" | "atten
     entity: { type: area, label, href: `/${area}` },
     groups: [
       group("subjects", area === "academics" ? "Subjects with results" : "Subjects with attendance", subjects.length, subjects.map((x) => ({ id: x.id, label: `${x.code} · ${x.name}`, sublabel: `${countOf(x._count)} ${area === "academics" ? "result(s)" : "session(s)"}`, href: link(can["subject-management"], `/subjects/${x.id}`), unavailable: !x.isActive, badge: x.isActive ? undefined : INACTIVE })), area === "academics" ? "No subject has recorded results yet." : "No subject has attendance sessions yet."),
-      group("departments", area === "academics" ? "Departments with examinations" : "Departments with batches", departments.length, departments.map((d) => ({ id: d.id, label: d.name, sublabel: `${countOf(d._count)} ${area === "academics" ? "examination(s)" : "batch(es)"}`, href: link(can["institution-structure"], structureHref("departments", d.id)) })), "No departments are in your scope."),
+      group("departments", area === "academics" ? "Departments with examinations" : "Departments with programs", departments.length, departments.map((d) => ({ id: d.id, label: d.name, sublabel: `${countOf(d._count)} ${area === "academics" ? "examination(s)" : "program(s)"}`, href: link(can["institution-structure"], structureHref("departments", d.id)) })), "No departments are in your scope."),
       group("modules", "Related modules", visible.length, visible.map((m) => ({ id: m.key, label: m.name, href: m.route })), "No related modules are available to you."),
     ],
   };

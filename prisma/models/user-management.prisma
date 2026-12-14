@@ -23,7 +23,6 @@ model Department {
   subjects             Subject[]
   examinations         Examination[]
   mappings             StudentAcademicMapping[]
-  batches              Batch[]
   semesters            Semester[]
   attendanceThresholds AttendanceThreshold[]
   rooms                AcademicRoom[]
@@ -44,8 +43,6 @@ model UserProfile {
   status          AccountStatus @default(PENDING_ACTIVATION)
   departmentId    String?       @db.Uuid
   department      Department?   @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-  batch           String?
-  division        String?
   phone           String?
   invitedAt       DateTime?
   /// First time the user set their own password. Null until then.

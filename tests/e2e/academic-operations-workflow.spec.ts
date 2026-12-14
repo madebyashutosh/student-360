@@ -3,12 +3,11 @@ import { expect, test, type Page } from "@playwright/test";
 /**
  * End-to-end coordinator → faculty → student workflow on the local database.
  * Needs: `npm run db:seed` with demo users (coordinator@example.edu) and the CSE structure
- * (batch 2024-28 / division A / subject CSE-101), plus faculty and student accounts that can sign in.
+ * (program BTECH-CSE with Section A and subject CSE-101) and the seeded faculty and student accounts.
  * Set E2E_FACULTY_EMAIL / E2E_STUDENT_EMAIL / E2E_DEMO_PASSWORD to override the defaults.
  */
 const PASSWORD = process.env.E2E_DEMO_PASSWORD ?? "password123";
 const COORDINATOR = process.env.E2E_COORDINATOR_EMAIL ?? "coordinator@example.edu";
-const FACULTY = process.env.E2E_FACULTY_EMAIL ?? "e2e-faculty@example.edu";
 const YEAR = "2031-32";
 const SEMESTER = 1;
 

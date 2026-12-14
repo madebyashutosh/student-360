@@ -140,15 +140,15 @@ const SWATCHES: { name: string; bg: string; fg: string }[] = [
 const STUDENTS: {
   id: string;
   name: string;
-  batch: string;
+  section: string;
   dept: string;
   attendance: number;
   status: Status;
   verification: string;
 }[] = [
-  { id: "S360-0001", name: "Aarav Sharma", batch: "2024", dept: "Computer Science", attendance: 92, status: "success", verification: "Verified" },
-  { id: "S360-0002", name: "Meera Iyer", batch: "2024", dept: "Mechanical", attendance: 74, status: "warning", verification: "Pending" },
-  { id: "S360-0003", name: "Rohan Das", batch: "2023", dept: "Electronics", attendance: 58, status: "error", verification: "Rejected" },
+  { id: "S360-0001", name: "Aarav Sharma", section: "Section A", dept: "Computer Science", attendance: 92, status: "success", verification: "Verified" },
+  { id: "S360-0002", name: "Meera Iyer", section: "Section B", dept: "Mechanical", attendance: 74, status: "warning", verification: "Pending" },
+  { id: "S360-0003", name: "Rohan Das", section: "Section A", dept: "Electronics", attendance: 58, status: "error", verification: "Rejected" },
 ];
 
 export function DesignSystemPreview() {
@@ -355,7 +355,7 @@ export function DesignSystemPreview() {
                   <div><dt className="text-xs font-semibold text-muted-foreground">Student ID</dt><dd className="mt-0.5 flex items-center gap-1.5 font-mono text-xs">S360-0001 <Copy aria-hidden className="size-3.5 text-muted-foreground" /></dd></div>
                   <div><dt className="text-xs font-semibold text-muted-foreground">Status</dt><dd className="mt-0.5"><StatusBadge status="success">Active</StatusBadge></dd></div>
                   <div><dt className="text-xs font-semibold text-muted-foreground">Department</dt><dd className="mt-0.5">Computer Science</dd></div>
-                  <div><dt className="text-xs font-semibold text-muted-foreground">Batch</dt><dd className="mt-0.5">2024</dd></div>
+                  <div><dt className="text-xs font-semibold text-muted-foreground">Section</dt><dd className="mt-0.5">Section A</dd></div>
                 </dl>
               </CardContent>
             </Card>
@@ -423,7 +423,7 @@ export function DesignSystemPreview() {
                   <button type="button" className="inline-flex items-center gap-1 hover:text-foreground">Student ID <ArrowUpDown className="size-3" /></button>
                 </TableHead>
                 <TableHead>Name</TableHead>
-                <TableHead>Batch</TableHead>
+                <TableHead>Section</TableHead>
                 <TableHead>Department</TableHead>
                 <TableHead>Attendance</TableHead>
                 <TableHead>Verification</TableHead>
@@ -437,7 +437,7 @@ export function DesignSystemPreview() {
                   <TableCell>
                     <span className="underline decoration-muted-foreground/60 underline-offset-2">{s.name}</span>
                   </TableCell>
-                  <TableCell>{s.batch}</TableCell>
+                  <TableCell>{s.section}</TableCell>
                   <TableCell>{s.dept}</TableCell>
                   <TableCell className="w-40">
                     <div className="flex items-center gap-2">

@@ -7,7 +7,7 @@ export {
   getStudentSummary,
   getStudentTimeline,
   listStudents,
-  reassignDivision,
+  reassignSection,
   updateStudent,
 } from "./service";
 export type { StudentProfileView } from "./service";

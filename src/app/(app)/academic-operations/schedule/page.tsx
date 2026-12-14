@@ -45,7 +45,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
         breadcrumbs={crumbs}
         actions={<HelpHint to="aoSchedule" />}
       />
-      <OpsFilters options={options} keys={["calendarId", "batch", "division", "subject", "faculty", "type", "status"]} />
+      <OpsFilters options={options} keys={["calendarId", "program", "section", "subject", "faculty", "type", "status"]} />
       <ScheduleManager
         key={calendarId}
         lectures={sorted}

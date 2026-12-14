@@ -100,7 +100,7 @@ export async function listSubjectOptions(actor: Actor): Promise<{ id: string; co
 }
 
 export async function getSubjectUsage(db: Db | typeof prisma, subjectId: string): Promise<SubjectUsage> {
-  const [offerings, activeOfferings, allocations, results, attendanceSessions, facultyAssignments, attendanceThresholds, divisionPlans, scheduledLectures, lectures, planVersions, requiredBy] =
+  const [offerings, activeOfferings, allocations, results, attendanceSessions, facultyAssignments, attendanceThresholds, sectionPlans, scheduledLectures, lectures, planVersions, requiredBy] =
     await Promise.all([
       db.subjectOffering.count({ where: { subjectId } }),
       db.subjectOffering.count({ where: { subjectId, status: "ACTIVE" } }),
@@ -115,7 +115,7 @@ export async function getSubjectUsage(db: Db | typeof prisma, subjectId: string)
       db.lecturePlanVersion.count({ where: { subjectId } }),
       db.subjectPrerequisite.count({ where: { prerequisiteId: subjectId } }),
     ]);
-  return { offerings, activeOfferings, allocations, results, attendanceSessions, facultyAssignments, attendanceThresholds, divisionPlans, scheduledLectures, lectures, planVersions, requiredBy };
+  return { offerings, activeOfferings, allocations, results, attendanceSessions, facultyAssignments, attendanceThresholds, sectionPlans, scheduledLectures, lectures, planVersions, requiredBy };
 }
 
 export function archiveBlocker(u: SubjectUsage): string | null {
@@ -129,7 +129,7 @@ export function deleteBlocker(u: SubjectUsage, nonDraftVersions: number): string
     [u.attendanceSessions, "attendance session(s)"],
     [u.facultyAssignments, "faculty assignment(s)"],
     [u.attendanceThresholds, "attendance threshold(s)"],
-    [u.divisionPlans, "division lecture plan(s)"],
+    [u.sectionPlans, "section lecture plan(s)"],
     [u.lectures, "lecture(s)"],
     [u.requiredBy, "subject(s) that require it"],
     [nonDraftVersions, "published or archived lecture plan version(s)"],

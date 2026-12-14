@@ -47,7 +47,7 @@ function scopedWhere(actor: Actor, extra: Prisma.UserWhereInput[] = []): Prisma.
 
 const listInclude = {
   profile: { select: { institutionalId: true, status: true, department: { select: { id: true, name: true, code: true, school: { select: { id: true, name: true } } } } } },
-  studentProfile: true,
+  studentProfile: { include: { section: { select: { name: true, program: { select: { id: true, name: true, code: true } } } } } },
 } satisfies Prisma.UserInclude;
 
 type ListedUser = Prisma.UserGetPayload<{ include: typeof listInclude }>;
@@ -66,8 +66,9 @@ function toStudentRow(u: ListedUser): StudentRow {
     admissionYear: sp.admissionYear,
     department: dept ? { id: dept.id, name: dept.name, code: dept.code } : null,
     school: dept?.school ?? null,
-    batch: sp.batch,
-    division: sp.division,
+    program: sp.section?.program ?? null,
+    sectionId: sp.sectionId,
+    section: sp.section?.name ?? null,
     semester: sp.semester,
     academicStatus: sp.academicStatus,
     accountStatus: u.profile?.status ?? "PENDING_ACTIVATION",
@@ -85,8 +86,8 @@ function filterClauses(query: StudentListQuery): Prisma.UserWhereInput[] {
         { email: contains },
         { profile: { institutionalId: contains } },
         { studentProfile: { admissionNumber: contains } },
-        { studentProfile: { batch: contains } },
-        { studentProfile: { division: contains } },
+        { studentProfile: { section: { name: contains } } },
+        { studentProfile: { section: { program: { OR: [{ name: contains }, { code: contains }] } } } },
         { profile: { department: { OR: [{ name: contains }, { code: contains }] } } },
         { profile: { department: { school: { name: contains } } } },
       ],
@@ -94,8 +95,9 @@ function filterClauses(query: StudentListQuery): Prisma.UserWhereInput[] {
   }
   if (query.school) clauses.push({ profile: { department: { schoolId: query.school } } });
   if (query.dept) clauses.push({ profile: { departmentId: query.dept } });
-  if (query.batch) clauses.push({ studentProfile: { batch: query.batch } });
-  if (query.division) clauses.push({ studentProfile: { division: query.division } });
+  if (query.program) clauses.push({ studentProfile: { section: { programId: query.program } } });
+  // Sections are matched by id: the same label in another program or admission year is a different section.
+  if (query.section) clauses.push({ studentProfile: { sectionId: query.section } });
   if (query.semester) clauses.push({ studentProfile: { semester: query.semester } });
   if (query.year) clauses.push({ studentProfile: { admissionYear: query.year } });
   if (query.academic.length) {
@@ -157,8 +159,7 @@ export async function getStudentSummary(actor: Actor): Promise<StudentSummary> {
       { profile: { phone: null } },
       { profile: { departmentId: null } },
       { studentProfile: { dateOfBirth: null } },
-      { studentProfile: { batch: null } },
-      { studentProfile: { division: null } },
+      { studentProfile: { sectionId: null } },
       { studentProfile: { semester: null } },
       { studentProfile: { contacts: { none: { contactType: "GUARDIAN" } } } },
       { studentProfile: { contacts: { none: { contactType: "EMERGENCY" } } } },
@@ -193,8 +194,6 @@ export async function getStudentFilterOptions(actor: Actor): Promise<StudentFilt
   return {
     schools: structure.schools.map(({ id, name }) => ({ id, name })),
     departments: structure.departments.map(({ id, name, code, schoolId }) => ({ id, name, code, schoolId })),
-    batches: uniq(structure.batches.map((b) => b.name)).sort(),
-    divisions: uniq(structure.divisions.map((d) => d.name)).sort(),
     semesters: uniq(structure.semesters.map((s) => s.number)).sort((a, b) => a - b),
     admissionYears: uniq(years.map((p) => p.admissionYear)).sort((a, b) => b - a),
     structure,
@@ -251,10 +250,11 @@ export async function createStudent(actor: Actor, input: CreateStudentInput): Pr
       async (tx) => {
         const place = await resolveAssignment(tx, {
           departmentId: input.departmentId,
-          batch: input.batch,
-          division: input.division,
+          sectionId: input.sectionId,
+          admissionYear: input.admissionYear,
           semester: input.semester,
         });
+        if (input.programId && input.sectionId && place.programId !== input.programId) throw AppError.validation("The section does not belong to the selected program");
         await tx.user.create({
           data: {
             id,
@@ -279,10 +279,7 @@ export async function createStudent(actor: Actor, input: CreateStudentInput): Pr
                 dateOfBirth: toDate(input.dateOfBirth),
                 gender: input.gender,
                 personalEmail: input.personalEmail,
-                batch: place.batch,
-                batchId: place.batchId,
-                division: place.division,
-                divisionId: place.divisionId,
+                sectionId: place.sectionId,
                 semester: place.semester,
                 academicStatus: input.academicStatus,
                 contacts: { create: contactRows(input) },
@@ -332,15 +329,16 @@ export async function updateStudent(actor: Actor, id: string, input: UpdateStude
     await prisma.$transaction(async (tx) => {
       const before = await tx.user.findUnique({
         where: { id },
-        include: { profile: true, studentProfile: true },
+        include: { profile: true, studentProfile: { include: { section: { select: { name: true } } } } },
       });
       if (!before?.studentProfile) throw AppError.notFound("Student not found");
       const sp = before.studentProfile;
       const place = await resolveAssignment(
         tx,
-        { departmentId: input.departmentId, batch: input.batch, division: input.division, semester: input.semester },
-        { departmentId: before.profile?.departmentId ?? null, batch: sp.batch, division: sp.division, semester: sp.semester, batchId: sp.batchId, divisionId: sp.divisionId },
+        { departmentId: input.departmentId, sectionId: input.sectionId, admissionYear: input.admissionYear, semester: input.semester },
+        { departmentId: before.profile?.departmentId ?? null, sectionId: sp.sectionId, admissionYear: sp.admissionYear, semester: sp.semester },
       );
+      if (input.programId && input.sectionId && place.programId !== input.programId) throw AppError.validation("The section does not belong to the selected program");
       // Captures the pre-change mapping for students that predate mapping history.
       await syncStudentMapping(tx, id);
 
@@ -359,10 +357,7 @@ export async function updateStudent(actor: Actor, id: string, input: UpdateStude
           dateOfBirth: toDate(input.dateOfBirth),
           gender: input.gender,
           personalEmail: input.personalEmail,
-          batch: place.batch,
-          batchId: place.batchId,
-          division: place.division,
-          divisionId: place.divisionId,
+          sectionId: place.sectionId,
           semester: place.semester,
           academicStatus: input.academicStatus,
         },
@@ -381,8 +376,7 @@ export async function updateStudent(actor: Actor, id: string, input: UpdateStude
         phone: before.profile?.phone ?? null,
         admissionNumber: sp.admissionNumber,
         admissionYear: sp.admissionYear,
-        batch: sp.batch,
-        division: sp.division,
+        section: sp.section?.name ?? null,
         semester: sp.semester,
         personalEmail: sp.personalEmail,
       };
@@ -393,8 +387,7 @@ export async function updateStudent(actor: Actor, id: string, input: UpdateStude
         phone: input.phone,
         admissionNumber: input.admissionNumber,
         admissionYear: input.admissionYear,
-        batch: input.batch,
-        division: input.division,
+        section: place.sectionId ? (await tx.section.findUnique({ where: { id: place.sectionId }, select: { name: true } }))?.name ?? null : null,
         semester: input.semester,
         personalEmail: input.personalEmail,
       };
@@ -466,7 +459,7 @@ export async function getStudentProfile(actor: Actor, id: string) {
     where: { id },
     include: {
       profile: { include: { department: { include: { school: { select: { id: true, name: true } } } } } },
-      studentProfile: { include: { contacts: true } },
+      studentProfile: { include: { contacts: true, section: { select: { name: true, expectedGraduationYear: true, program: { select: { id: true, name: true, code: true } } } } } },
     },
   });
   if (!user?.studentProfile) throw AppError.notFound("Student not found");
@@ -510,8 +503,11 @@ export async function getStudentProfile(actor: Actor, id: string) {
     dateOfBirth: sp.dateOfBirth,
     gender: sp.gender,
     personalEmail: sp.personalEmail,
-    batch: sp.batch,
-    division: sp.division,
+    program: sp.section?.program ?? null,
+    sectionId: sp.sectionId,
+    section: sp.section?.name ?? null,
+    /** Expected graduation year of the student's section, when configured. */
+    expectedGraduationYear: sp.section?.expectedGraduationYear ?? null,
     semester: sp.semester,
     academicStatus: sp.academicStatus,
     createdAt: user.createdAt,
@@ -573,37 +569,37 @@ export async function getStudentTimeline(actor: Actor, id: string): Promise<Time
   });
 }
 
-/** Moves students to another division of their own batch. Mapping history keeps the previous division. */
-export async function reassignDivision(actor: Actor, input: { studentIds: string[]; divisionId: string }): Promise<{ moved: number }> {
+/** Moves students to another section of their own program and admission year. Mapping history keeps the previous section. */
+export async function reassignSection(actor: Actor, input: { studentIds: string[]; sectionId: string }): Promise<{ moved: number }> {
   await authorizeModule(actor, MODULE, "EDIT");
   const ids = [...new Set(input.studentIds)];
   for (const id of ids) await authorizeStudentWrite(actor, id);
 
   return prisma.$transaction(async (tx) => {
-    const division = await tx.division.findUnique({ where: { id: input.divisionId }, include: { batch: true } });
-    if (!division) throw AppError.validation("Division not found");
-    if (!division.isActive || !division.batch.isActive) throw AppError.validation("Inactive divisions cannot receive students");
+    const section = await tx.section.findUnique({ where: { id: input.sectionId }, include: { program: true } });
+    if (!section) throw AppError.validation("Section not found");
+    if (!section.isActive || !section.program.isActive) throw AppError.validation("Archived sections cannot receive students");
     const students = await tx.studentProfile.findMany({
       where: { userId: { in: ids } },
-      select: { userId: true, batchId: true, divisionId: true },
+      select: { userId: true, sectionId: true, admissionYear: true, section: { select: { programId: true } } },
     });
     if (students.length !== ids.length) throw AppError.validation("One or more students were not found");
-    if (students.some((s) => s.batchId !== division.batchId)) {
-      throw AppError.validation(`Only students of batch ${division.batch.name} can be moved to its divisions`);
+    if (students.some((s) => s.section?.programId !== section.programId || s.admissionYear !== section.admissionYear)) {
+      throw AppError.validation(`Only students of ${section.program.name} admitted in ${section.admissionYear} can be moved to Section ${section.name}`);
     }
-    const moving = students.filter((s) => s.divisionId !== division.id);
+    const moving = students.filter((s) => s.sectionId !== section.id);
     for (const s of moving) {
-      await tx.studentProfile.update({ where: { userId: s.userId }, data: { divisionId: division.id, division: division.name } });
+      await tx.studentProfile.update({ where: { userId: s.userId }, data: { sectionId: section.id } });
       await syncStudentMapping(tx, s.userId);
     }
     await recordAudit(tx, {
       actor: auditActor(actor),
-      action: "STUDENTS_DIVISION_REASSIGNED",
+      action: "STUDENTS_SECTION_REASSIGNED",
       targetType: "STRUCTURE",
-      targetId: division.id,
-      targetLabel: division.name,
-      summary: `Moved ${moving.length} student(s) to division ${division.name} of batch ${division.batch.name}`,
-      changes: { divisionId: division.id, studentIds: moving.map((s) => s.userId) },
+      targetId: section.id,
+      targetLabel: section.name,
+      summary: `Moved ${moving.length} student(s) to Section ${section.name} of ${section.program.name} (admission year ${section.admissionYear})`,
+      changes: { sectionId: section.id, studentIds: moving.map((s) => s.userId) },
     });
     return { moved: moving.length };
   });

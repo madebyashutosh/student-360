@@ -1,29 +1,31 @@
 # Database schema
 
+> **Terminology (ADR-0004, ADR-0005):** the structure is School → Department → Program → Section. In this module `sectionId` identifies the **Section**, which belongs to one Program and carries its admission year, so Section A of 2025 and Section A of 2026 never share rosters, sessions or assignments. Admission year is an attribute, not an entity; there is no Batch, Division or Cohort. Thresholds use level `PROGRAM` with optional `programId` and `admissionYear` (null year = all years).
+
 Source of truth: `prisma/models/attendance.prisma`. Migration: `prisma/migrations/20261209091152_attendance_module`.
 
 ## New models
 
 | Model (table) | Purpose | Unique constraints | Indexes |
 |---|---|---|---|
-| `AttendanceSession` (`attendance_session`) | One class of a subject for a division and date; `status` OPEN or SUBMITTED | `(subjectId, divisionId, sessionDate, slot)` | `(batchId, divisionId, semester)`, `(subjectId, semester, status)`, `(sessionDate)` |
+| `AttendanceSession` (`attendance_session`) | One class of a subject for a section and date; `status` OPEN or SUBMITTED | `(subjectId, sectionId, sessionDate, slot)` | `(sectionId, semester)`, `(subjectId, semester, status)`, `(sessionDate)` |
 | `AttendanceRecord` (`attendance_record`) | A student's status in a session | `(sessionId, studentId)` | `(studentId)` |
 | `AttendanceCorrection` (`attendance_correction`) | Append-only change history: `fromStatus`, `toStatus`, `reason`, `correctedById`, `correctedBy` snapshot | none | `(sessionId)`, `(studentId, createdAt)` |
-| `AttendanceThreshold` (`attendance_threshold`) | Minimum % by `level` (INSTITUTION, DEPARTMENT, BATCH, SUBJECT) with `effectiveFrom/To` | none (one open row per scope enforced in `config.ts`) | `(level, effectiveTo)`, department, batch, subject |
-| `FacultySubjectAssignment` (`faculty_subject_assignment`) | Faculty ↔ subject ↔ division ↔ academic year | `(facultyId, subjectId, divisionId, academicYear)` | `(facultyId)`, `(subjectId)` |
+| `AttendanceThreshold` (`attendance_threshold`) | Minimum % by `level` (INSTITUTION, DEPARTMENT, PROGRAM, SUBJECT) with `effectiveFrom/To` | none (one open row per scope enforced in `config.ts`) | `(level, effectiveTo)`, department, program, subject |
+| `FacultySubjectAssignment` (`faculty_subject_assignment`) | Faculty ↔ subject ↔ section ↔ academic year | `(facultyId, subjectId, sectionId, academicYear)` | `(facultyId)`, `(subjectId)` |
 
 Enums: `AttendanceStatus` (PRESENT, LATE, ABSENT, EXCUSED), `AttendanceSessionStatus` (OPEN, SUBMITTED), `AttendanceThresholdLevel`.
 
 ## Foreign keys
 
-- Session → Subject, Batch, Division: `Restrict` (deactivate, don't delete).
+- Session → Subject, Section: `Restrict` (deactivate, don't delete).
 - Record, Correction → Session: `Cascade`; → StudentProfile: `Cascade`.
-- Threshold → Department, Batch, Subject: `Restrict`. Assignment → Subject, Batch, Division: `Restrict`.
+- Threshold → Department, Program, Subject: `Restrict`. Assignment → Subject, Section: `Restrict`.
 - Actor columns (`createdById`, `markedById`, `submittedById`, `correctedById`, `facultyId`) are plain strings, deliberately without FK.
 
 ## Existing schema used (unchanged except back-relations)
 
-`Subject`, `SubjectAllocation`, `StudentAcademicMapping` (academics); `Department`, `Batch`, `Division`, `Semester` (institution); `StudentProfile` (students); `UserRole`, `RolePermission`, `ModuleRegistry` (access); `AuditLog`.
+`Subject`, `SubjectAllocation`, `StudentAcademicMapping` (academics); `Department`, `Program`, `Section`, `Semester` (institution); `StudentProfile` (students); `UserRole`, `RolePermission`, `ModuleRegistry` (access); `AuditLog`.
 
 Back-relation fields were added to those models; no columns or tables were altered.
 
@@ -38,18 +40,17 @@ See [diagrams/attendance-erd.mmd](diagrams/attendance-erd.mmd).
 ```mermaid
 erDiagram
   Subject ||--o{ AttendanceSession : has
-  Batch ||--o{ AttendanceSession : has
-  Division ||--o{ AttendanceSession : has
+  Section ||--o{ AttendanceSession : has
   AttendanceSession ||--o{ AttendanceRecord : contains
   AttendanceSession ||--o{ AttendanceCorrection : history
   StudentProfile ||--o{ AttendanceRecord : has
   StudentProfile ||--o{ AttendanceCorrection : has
   Department |o--o{ AttendanceThreshold : scopes
-  Batch |o--o{ AttendanceThreshold : scopes
+  Program |o--o{ AttendanceThreshold : scopes
   Subject |o--o{ AttendanceThreshold : scopes
   Subject ||--o{ FacultySubjectAssignment : assigned
-  Division ||--o{ FacultySubjectAssignment : assigned
-  Batch ||--o{ FacultySubjectAssignment : assigned
+  Section ||--o{ FacultySubjectAssignment : assigned
+  Program ||--o{ Section : contains
 ```
 
 ## Migration

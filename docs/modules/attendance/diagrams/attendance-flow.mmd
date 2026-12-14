@@ -1,5 +1,5 @@
 flowchart TD
-  A[Faculty selects year, batch, division, semester, subject] --> B[Open or create session for date and number]
+  A[Faculty selects academic year, program, section, semester, subject] --> B[Open or create session for date and number]
   B -->|existing session| C[Open existing]
   B -->|new| C
   C --> D[Mark roster / save draft]
@@ -8,7 +8,7 @@ flowchart TD
   E -->|yes| F[Review and submit]
   F --> G[(Session SUBMITTED = conducted)]
   G --> H[Percentage and eligibility computed on read]
-  I[Threshold in force: subject > batch > department > institution] --> H
+  I[Threshold in force: subject > program > department > institution] --> H
   G --> J[Correction with reason]
   J --> K[(AttendanceCorrection + audit)]
   K --> H

@@ -107,7 +107,9 @@ export interface ExaminationView {
   departmentId: string;
   departmentName: string;
   schoolId: string | null;
-  batch: string;
+  programId: string;
+  programName: string;
+  admissionYear: number;
   gradingSchemeId: string;
   gradingSchemeName: string;
   defaultMaxMarks: number;
@@ -128,8 +130,9 @@ export interface AllocationView {
 export interface MappingView {
   id: string;
   department: string | null;
-  batch: string | null;
-  division: string | null;
+  program: string | null;
+  admissionYear: number | null;
+  section: string | null;
   semester: number | null;
   from: Date;
   to: Date | null;
@@ -159,8 +162,9 @@ export interface StudentAcademicOverview {
     institutionalId: string | null;
     school: string | null;
     department: string | null;
-    batch: string | null;
-    division: string | null;
+    program: string | null;
+    admissionYear: number | null;
+    section: string | null;
     currentSemester: number | null;
   };
   semestersCompleted: number;
@@ -188,8 +192,9 @@ export interface StudentAcademicRecord {
 export interface AcademicFilters {
   school?: string;
   dept?: string;
-  batch?: string;
-  division?: string;
+  program?: string;
+  year?: number;
+  section?: string;
   semester?: number;
 }
 
@@ -206,8 +211,6 @@ export interface AcademicDashboard {
 export interface AcademicFilterOptions {
   schools: { id: string; name: string }[];
   departments: { id: string; name: string; code: string; schoolId: string | null }[];
-  batches: string[];
-  divisions: string[];
   semesters: number[];
   /** Configured hierarchy (limited to the actor's departments) for dependent filters. */
   structure: StructureTree;

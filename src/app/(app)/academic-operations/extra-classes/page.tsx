@@ -40,7 +40,7 @@ export default async function ExtraClassesPage({ searchParams }: { searchParams:
   return (
     <>
       {header}
-      <OpsFilters options={options} keys={["calendarId", "division", "subject", "faculty", "status"]} />
+      <OpsFilters options={options} keys={["calendarId", "section", "subject", "faculty", "status"]} />
       <ExtraClassesManager
         key={calendar.id}
         lectures={sorted}

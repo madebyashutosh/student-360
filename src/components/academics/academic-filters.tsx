@@ -8,9 +8,9 @@ import type { AcademicFilterOptions } from "@/modules/academics/shared";
 import { FILTER_DOWNSTREAM, narrowStructure } from "@/modules/institution/shared";
 
 const ALL = "__all__";
-const KEYS = ["school", "dept", "batch", "division", "semester"] as const;
+const KEYS = ["school", "dept", "program", "year", "section", "semester"] as const;
 
-/** URL-driven filters: the server page re-renders with the chosen cohort. */
+/** URL-driven filters: the server page re-renders with the chosen filters. */
 export function AcademicFilters({ options }: { options: AcademicFilterOptions }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -25,12 +25,13 @@ export function AcademicFilters({ options }: { options: AcademicFilterOptions })
   }
   const active = KEYS.some((k) => params.get(k));
 
-  const narrowed = narrowStructure(options.structure, { school: params.get("school"), dept: params.get("dept"), batch: params.get("batch") });
+  const narrowed = narrowStructure(options.structure, { school: params.get("school"), dept: params.get("dept"), program: params.get("program"), year: params.get("year") });
   const fields = [
     { key: "school", label: "School", items: options.schools.map((s) => ({ value: s.id, label: s.name })) },
     { key: "dept", label: "Department", items: narrowed.departments.map((d) => ({ value: d.id, label: d.name })) },
-    { key: "batch", label: "Batch", items: narrowed.batches.map((b) => ({ value: b, label: b })) },
-    { key: "division", label: "Division", items: narrowed.divisions.map((d) => ({ value: d, label: d })) },
+    { key: "program", label: "Program", items: narrowed.programs.map((p) => ({ value: p.id, label: p.name })) },
+    { key: "year", label: "Admission year", items: narrowed.years.map((y) => ({ value: String(y), label: String(y) })) },
+    { key: "section", label: "Section", items: narrowed.sections },
     { key: "semester", label: "Semester", items: narrowed.semesters.map((s) => ({ value: String(s), label: `Semester ${s}` })) },
   ] as const;
 

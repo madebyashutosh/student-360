@@ -97,8 +97,7 @@ export type PlannedSessionInput = z.infer<typeof plannedSessionSchema>;
 
 export const planSchema = z.object({
   subjectId: uuid,
-  batchId: uuid,
-  divisionId: uuid,
+  sectionId: uuid,
   academicYear,
   semester: semesterNumber,
   facultyId: z.string().min(1, "Select the faculty"),
@@ -150,7 +149,7 @@ export const cancelPreviewSchema = z.object({ resolution: z.enum(CANCEL_RESOLUTI
 
 export const extraClassSchema = z.object({
   subjectId: uuid,
-  divisionId: uuid,
+  sectionId: uuid,
   academicYear,
   type: z.enum(LECTURE_TYPES),
   topic: z.string().trim().min(2, "Enter the topic or purpose").max(200),
@@ -202,8 +201,9 @@ export type AlertConfigInput = z.infer<typeof alertConfigSchema>;
 export const filterSchema = z.object({
   calendarId: z.string().uuid().optional().catch(undefined),
   dept: z.string().uuid().optional().catch(undefined),
-  batch: z.string().uuid().optional().catch(undefined),
-  division: z.string().uuid().optional().catch(undefined),
+  program: z.string().uuid().optional().catch(undefined),
+  year: z.coerce.number().int().min(1990).max(2100).optional().catch(undefined),
+  section: z.string().uuid().optional().catch(undefined),
   semester: z.coerce.number().int().min(1).max(20).optional().catch(undefined),
   academicYear: academicYear.optional().catch(undefined),
   subject: z.string().uuid().optional().catch(undefined),

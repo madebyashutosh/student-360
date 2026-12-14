@@ -5,20 +5,20 @@ import { apiRequest } from "@/lib/api/client";
 
 export interface EligibleFacultyQuery {
   subjectId: string;
-  divisionId: string;
+  sectionId: string;
   academicYear: string;
 }
 
-/** Faculty the server will accept for a subject, division and academic year. Empty until all three are known. */
+/** Faculty the server will accept for a subject, section and academic year. Empty until all three are known. */
 export function useEligibleFaculty(query: EligibleFacultyQuery | null): { faculty: { id: string; name: string }[]; loading: boolean } {
-  const key = query && query.subjectId && query.divisionId && query.academicYear ? `${query.subjectId}|${query.divisionId}|${query.academicYear}` : null;
+  const key = query && query.subjectId && query.sectionId && query.academicYear ? `${query.subjectId}|${query.sectionId}|${query.academicYear}` : null;
   const [loaded, setLoaded] = useState<{ key: string; faculty: { id: string; name: string }[] } | null>(null);
 
   useEffect(() => {
     if (!key) return;
-    const [subjectId, divisionId, academicYear] = key.split("|");
+    const [subjectId, sectionId, academicYear] = key.split("|");
     let live = true;
-    apiRequest<{ id: string; name: string }[]>(`/api/v1/academic-operations/eligible-faculty?${new URLSearchParams({ subjectId, divisionId, academicYear })}`, "GET")
+    apiRequest<{ id: string; name: string }[]>(`/api/v1/academic-operations/eligible-faculty?${new URLSearchParams({ subjectId, sectionId, academicYear })}`, "GET")
       .then((faculty) => live && setLoaded({ key, faculty }))
       .catch(() => live && setLoaded({ key, faculty: [] }));
     return () => {

@@ -77,6 +77,8 @@ npx playwright install chromium   # once
 npm run test:e2e                  # starts/reuses `npm run dev` on :3000
 ```
 
+Playwright specs sign in as the seeded demo accounts (faculty `faculty@example.edu`, student `student@example.edu`). Seed them first with `SEED_DEMO_USERS=true SEED_DEMO_PASSWORD=password123 npm run db:seed` and run the specs with `E2E_DEMO_PASSWORD=password123`.
+
 `tests/integration/storage.test.ts` runs against MinIO when `STORAGE_ENDPOINT` is set (needs `infra:up`), otherwise skips.
 
 ## Production (Vercel + Supabase)
@@ -104,7 +106,7 @@ npm run test:e2e                  # starts/reuses `npm run dev` on :3000
 
 ## Demo accounts and email links
 
-Set `SEED_ADMIN_*` for the administrator. For one demo user per role set `SEED_DEMO_USERS=true` and `SEED_DEMO_PASSWORD`, then `npm run db:seed` (`student|faculty|mentor|exam|events|placement|hod@example.edu`). The demo `exam` user is assigned to department `CSE` (Examination Staff only act within their department); existing databases need the user's department set manually. The seed also creates a default `10-POINT` grading scheme and, for demo users only, a demo batch `2024-28`, division `A` and semesters 1–8 for `CSE`. These are local conveniences; real institutions configure their structure at `/admin/structure` (Institutional Structure).
+Set `SEED_ADMIN_*` for the administrator. For one demo user per role set `SEED_DEMO_USERS=true` and `SEED_DEMO_PASSWORD`, then `npm run db:seed` (`student|faculty|mentor|exam|events|placement|hod@example.edu`). The demo `exam` user is assigned to department `CSE` (Examination Staff only act within their department); existing databases need the user's department set manually. The seed also creates a default `10-POINT` grading scheme and, for demo users only, a demo program, Section `A` (admission year = last calendar year) and semesters 1–8 for `CSE`. These are local conveniences; real institutions configure their structure at `/admin/structure` (Institutional Structure).
 
 ## Email (Resend)
 

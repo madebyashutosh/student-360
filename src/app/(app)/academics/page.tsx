@@ -14,14 +14,14 @@ export const metadata: Metadata = { title: "Academic Records · Student 360" };
 
 export default async function AcademicsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const actor = await requireModulePage("academics", "VIEW");
-  // A student has no cohort dashboard; send them to their own academic record.
+  // A student has no dashboard; send them to their own academic record.
   if (actor.roles.every((r) => r === "STUDENT")) redirect(`/students/${actor.userId}?tab=academics`);
 
   const filters = academicFilterSchema.parse(await searchParams);
   const [dashboard, options] = await Promise.all([getAcademicDashboard(actor, filters), getAcademicFilterOptions(actor)]);
 
   const stats = [
-    { label: "Total students", value: dashboard.totalStudents.toLocaleString(), hint: "In the selected cohort" },
+    { label: "Total students", value: dashboard.totalStudents.toLocaleString(), hint: "In the current selection" },
     { label: "With published results", value: dashboard.withPublishedResults.toLocaleString(), hint: "At least one published result" },
     { label: "With active backlogs", value: dashboard.withActiveBacklogs.toLocaleString(), hint: "Latest attempt failed" },
     { label: "Average SGPA", value: dashboard.averageSgpa?.toFixed(2) ?? "—", hint: "Latest SGPA per student" },

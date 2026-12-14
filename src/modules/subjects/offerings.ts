@@ -13,16 +13,15 @@ const select = {
   subjectId: true,
   departmentId: true,
   programId: true,
-  batchId: true,
-  divisionId: true,
+  admissionYear: true,
+  sectionId: true,
   semester: true,
   academicYear: true,
   status: true,
   subject: { select: { code: true, name: true } },
   department: { select: { name: true, school: { select: { name: true } } } },
   program: { select: { name: true } },
-  batch: { select: { name: true } },
-  division: { select: { name: true } },
+  section: { select: { name: true } },
 } satisfies Prisma.SubjectOfferingSelect;
 
 function toRow(o: Prisma.SubjectOfferingGetPayload<{ select: typeof select }>): OfferingRow {
@@ -36,10 +35,9 @@ function toRow(o: Prisma.SubjectOfferingGetPayload<{ select: typeof select }>): 
     schoolName: o.department.school?.name ?? null,
     programId: o.programId,
     programName: o.program?.name ?? null,
-    batchId: o.batchId,
-    batchName: o.batch?.name ?? null,
-    divisionId: o.divisionId,
-    divisionName: o.division?.name ?? null,
+    admissionYear: o.admissionYear,
+    sectionId: o.sectionId,
+    sectionName: o.section?.name ?? null,
     semester: o.semester,
     academicYear: o.academicYear,
     status: o.status,
@@ -53,7 +51,8 @@ export async function listOfferings(actor: Actor, q: OfferingListQuery): Promise
     ...(q.subjectId ? { subjectId: q.subjectId } : {}),
     ...(q.departmentId ? { departmentId: q.departmentId } : {}),
     ...(q.programId ? { programId: q.programId } : {}),
-    ...(q.batchId ? { batchId: q.batchId } : {}),
+    ...(q.admissionYear ? { admissionYear: q.admissionYear } : {}),
+    ...(q.sectionId ? { sectionId: q.sectionId } : {}),
     ...(q.semester ? { semester: q.semester } : {}),
     ...(q.academicYear ? { academicYear: q.academicYear } : {}),
     ...(q.q ? { subject: { OR: [{ code: { contains: q.q, mode: "insensitive" } }, { name: { contains: q.q, mode: "insensitive" } }] } } : {}),
@@ -71,7 +70,7 @@ export async function listOfferings(actor: Actor, q: OfferingListQuery): Promise
   return { items: rows.map(toRow), total, page: q.page, pageSize: q.pageSize, pageCount: Math.max(1, Math.ceil(total / q.pageSize)) };
 }
 
-/** The context must be coherent: batch inside the department/program, division inside the batch. */
+/** The context must be coherent: the program inside the department, the section inside the program and admission year. */
 async function validateContext(db: Prisma.TransactionClient, input: OfferingInput): Promise<void> {
   await assertDepartmentUsable(db, input.departmentId);
   await assertSemesterConfigured(db, input.departmentId, input.semester);
@@ -80,16 +79,12 @@ async function validateContext(db: Prisma.TransactionClient, input: OfferingInpu
     if (!program || program.departmentId !== input.departmentId) throw AppError.validation("The program does not belong to this department");
     if (!program.isActive) throw AppError.validation("The program is inactive");
   }
-  if (input.batchId) {
-    const batch = await db.batch.findUnique({ where: { id: input.batchId }, select: { departmentId: true, programId: true, isActive: true } });
-    if (!batch || batch.departmentId !== input.departmentId) throw AppError.validation("The batch does not belong to this department");
-    if (input.programId && batch.programId && batch.programId !== input.programId) throw AppError.validation("The batch belongs to a different program");
-    if (!batch.isActive) throw AppError.validation("The batch is inactive");
-  }
-  if (input.divisionId) {
-    if (!input.batchId) throw AppError.validation("Select a batch to narrow the offering to a division");
-    const division = await db.division.findUnique({ where: { id: input.divisionId }, select: { batchId: true } });
-    if (!division || division.batchId !== input.batchId) throw AppError.validation("The division does not belong to this batch");
+  if (input.admissionYear && !input.programId) throw AppError.validation("Select a program to narrow the offering to an admission year");
+  if (input.sectionId) {
+    if (!input.programId || !input.admissionYear) throw AppError.validation("Select a program and admission year to narrow the offering to a section");
+    const section = await db.section.findUnique({ where: { id: input.sectionId }, select: { programId: true, admissionYear: true, isActive: true } });
+    if (!section || section.programId !== input.programId || section.admissionYear !== input.admissionYear) throw AppError.validation("The section does not belong to this program and admission year");
+    if (!section.isActive) throw AppError.validation("The section is inactive");
   }
 }
 
@@ -107,8 +102,8 @@ export async function saveOffering(actor: Actor, subjectId: string, input: Offer
     const data = {
       departmentId: input.departmentId,
       programId: input.programId ?? null,
-      batchId: input.batchId ?? null,
-      divisionId: input.divisionId ?? null,
+      admissionYear: input.admissionYear ?? null,
+      sectionId: input.sectionId ?? null,
       semester: input.semester,
       academicYear: input.academicYear ?? null,
       updatedById: actor.userId,
@@ -157,11 +152,11 @@ export async function removeOffering(actor: Actor, id: string): Promise<void> {
   });
 }
 
-export type OfferingContext = { subjectId: string; departmentId: string; semester?: number; batchId?: string; divisionId?: string; academicYear?: string };
+export type OfferingContext = { subjectId: string; departmentId: string; semester?: number; programId?: string; admissionYear?: number; sectionId?: string; academicYear?: string };
 
 /**
  * Active offerings that apply to an academic context. An offering applies when its department and semester match
- * and its batch, division and year are either unrestricted (null) or equal to the context.
+ * and its program, admission year, section and academic year are either unrestricted (null) or equal to the context.
  */
 export async function findApplicableOfferings(db: Prisma.TransactionClient | typeof prisma, ctx: OfferingContext) {
   return db.subjectOffering.findMany({
@@ -171,8 +166,9 @@ export async function findApplicableOfferings(db: Prisma.TransactionClient | typ
       status: "ACTIVE",
       ...(ctx.semester !== undefined ? { semester: ctx.semester } : {}),
       AND: [
-        { OR: [{ batchId: null }, ...(ctx.batchId ? [{ batchId: ctx.batchId }] : [])] },
-        { OR: [{ divisionId: null }, ...(ctx.divisionId ? [{ divisionId: ctx.divisionId }] : [])] },
+        { OR: [{ programId: null }, ...(ctx.programId ? [{ programId: ctx.programId }] : [])] },
+        { OR: [{ admissionYear: null }, ...(ctx.admissionYear ? [{ admissionYear: ctx.admissionYear }] : [])] },
+        { OR: [{ sectionId: null }, ...(ctx.sectionId ? [{ sectionId: ctx.sectionId }] : [])] },
         { OR: [{ academicYear: null }, ...(ctx.academicYear ? [{ academicYear: ctx.academicYear }] : [])] },
       ],
     },

@@ -5,14 +5,14 @@ import { AppError } from "@/lib/errors/app-error";
 import type { Actor } from "@/lib/permissions/types";
 import { recordAudit } from "@/modules/audit/record";
 import type { PlanInputValues, PlannedSessionInput, UpdatePlanInput } from "./schemas";
-import { auditActor, authorizeDepartmentWrite, authorizeSchedule, departmentScope, isStudentOnly, studentPlacement } from "./scope";
+import { auditActor, authorizeDepartmentWrite, authorizeSchedule, departmentScope, isStudentOnly, studentPlacement, sectionFilter } from "./scope";
 import { LIVE_STATUSES, lockSchedule, userNames, type Db } from "./data";
 import { isoDate, type PlanDetail, type PlanSummary } from "./shared";
+import { programYear } from "@/modules/institution/shared";
 
 const planInclude = {
   subject: { select: { code: true, name: true, departmentId: true } },
-  batch: { select: { name: true } },
-  division: { select: { name: true } },
+  section: { select: { name: true, admissionYear: true, program: { select: { code: true } } } },
   sessions: { orderBy: { sequence: "asc" }, select: { id: true, sequence: true, type: true } },
 } satisfies Prisma.SubjectLecturePlanInclude;
 type PlanRow = Prisma.SubjectLecturePlanGetPayload<{ include: typeof planInclude }>;
@@ -24,10 +24,9 @@ function summarize(row: PlanRow, names: Map<string, string>, scheduledIds: Set<s
     subjectCode: row.subject.code,
     subjectName: row.subject.name,
     departmentId: row.subject.departmentId,
-    batchId: row.batchId,
-    batchName: row.batch.name,
-    divisionId: row.divisionId,
-    divisionName: row.division.name,
+    programLabel: programYear(row.section.program.code, row.section.admissionYear),
+    sectionId: row.sectionId,
+    sectionName: row.section.name,
     academicYear: row.academicYear,
     semester: row.semester,
     facultyId: row.facultyId,
@@ -50,8 +49,9 @@ async function liveIds(db: Db, planIds: string[]): Promise<Set<string>> {
 
 export interface PlanFilter {
   dept?: string;
-  batch?: string;
-  division?: string;
+  program?: string;
+  year?: number;
+  section?: string;
   semester?: number;
   academicYear?: string;
   subject?: string;
@@ -61,8 +61,7 @@ export interface PlanFilter {
 export async function listPlans(actor: Actor, filter: PlanFilter = {}): Promise<PlanSummary[]> {
   await authorizeSchedule(actor, "VIEW", "schedule:read");
   const where: Prisma.SubjectLecturePlanWhereInput = {
-    ...(filter.batch ? { batchId: filter.batch } : {}),
-    ...(filter.division ? { divisionId: filter.division } : {}),
+    ...sectionFilter(filter),
     ...(filter.semester ? { semester: filter.semester } : {}),
     ...(filter.academicYear ? { academicYear: filter.academicYear } : {}),
     ...(filter.subject ? { subjectId: filter.subject } : {}),
@@ -72,8 +71,8 @@ export async function listPlans(actor: Actor, filter: PlanFilter = {}): Promise<
   if (filter.dept) and.push({ subject: { departmentId: filter.dept } });
   if (isStudentOnly(actor)) {
     const placement = await studentPlacement(actor.userId);
-    if (!placement.divisionId) return [];
-    and.push({ divisionId: placement.divisionId });
+    if (!placement.sectionId) return [];
+    and.push({ sectionId: placement.sectionId });
   } else {
     const scope = departmentScope(actor, "schedule:read");
     if (scope) and.push({ subject: { departmentId: { in: scope } } });
@@ -99,7 +98,7 @@ export async function getPlan(actor: Actor, id: string): Promise<PlanDetail> {
   await authorizeSchedule(actor, "VIEW", "schedule:read", { departmentId: row.subject.departmentId });
   if (isStudentOnly(actor)) {
     const placement = await studentPlacement(actor.userId);
-    if (placement.divisionId !== row.divisionId) throw AppError.forbidden();
+    if (placement.sectionId !== row.sectionId) throw AppError.forbidden();
   }
   const [names, planned] = await Promise.all([
     userNames(prisma, [row.facultyId]),
@@ -126,29 +125,29 @@ export async function getPlan(actor: Actor, id: string): Promise<PlanDetail> {
   };
 }
 
-/** Subject, batch, division and faculty must agree with each other and with the existing teaching assignment. */
+/** Subject, section and faculty must agree with each other and with the existing teaching assignment. */
 async function validateContext(
   db: Db,
-  input: { subjectId: string; batchId: string; divisionId: string; academicYear: string; semester: number; facultyId: string },
+  input: { subjectId: string; sectionId: string; academicYear: string; semester: number; facultyId: string },
 ): Promise<void> {
-  const [subject, division] = await Promise.all([
+  const [subject, section] = await Promise.all([
     db.subject.findUnique({ where: { id: input.subjectId }, select: { departmentId: true, semester: true, isActive: true } }),
-    db.division.findUnique({ where: { id: input.divisionId }, select: { batchId: true, isActive: true, batch: { select: { departmentId: true } } } }),
+    db.section.findUnique({ where: { id: input.sectionId }, select: { isActive: true, program: { select: { departmentId: true, isActive: true } } } }),
   ]);
   if (!subject?.isActive) throw AppError.validation("Select an active subject");
-  if (!division?.isActive || division.batchId !== input.batchId) throw AppError.validation("The division does not belong to the selected batch");
-  if (division.batch.departmentId !== subject.departmentId) throw AppError.validation("The subject and batch belong to different departments");
+  if (!section?.isActive || !section.program.isActive) throw AppError.validation("Select an active section");
+  if (section.program.departmentId !== subject.departmentId) throw AppError.validation("The subject and section belong to different departments");
   if (subject.semester !== input.semester) throw AppError.validation(`This subject is taught in semester ${subject.semester}`);
-  await assertTeaches(db, input.facultyId, input.subjectId, input.divisionId, input.academicYear);
+  await assertTeaches(db, input.facultyId, input.subjectId, input.sectionId, input.academicYear);
 }
 
-export async function assertTeaches(db: Db, facultyId: string, subjectId: string, divisionId: string, academicYear: string): Promise<void> {
-  const assignment = await db.facultySubjectAssignment.findFirst({ where: { facultyId, subjectId, divisionId, academicYear }, select: { id: true } });
-  if (!assignment) throw AppError.validation("This faculty member is not assigned to the subject and division for the academic year. Assign them in Attendance first.");
+export async function assertTeaches(db: Db, facultyId: string, subjectId: string, sectionId: string, academicYear: string): Promise<void> {
+  const assignment = await db.facultySubjectAssignment.findFirst({ where: { facultyId, subjectId, sectionId, academicYear }, select: { id: true } });
+  if (!assignment) throw AppError.validation("This faculty member is not assigned to the subject and section for the academic year. Assign them in Attendance first.");
 }
 
-/** Faculty who teach the subject to the division in the academic year, i.e. those the write operations accept. */
-export async function listEligibleFaculty(actor: Actor, input: { subjectId: string; divisionId: string; academicYear: string }): Promise<{ id: string; name: string }[]> {
+/** Faculty who teach the subject to the section in the academic year, i.e. those the write operations accept. */
+export async function listEligibleFaculty(actor: Actor, input: { subjectId: string; sectionId: string; academicYear: string }): Promise<{ id: string; name: string }[]> {
   const subject = await prisma.subject.findUnique({ where: { id: input.subjectId }, select: { departmentId: true } });
   if (!subject) throw AppError.notFound("Subject not found");
   await authorizeDepartmentWrite(actor, "VIEW", subject.departmentId);
@@ -177,10 +176,10 @@ export async function createPlan(actor: Actor, input: PlanInputValues): Promise<
   await assertRooms(prisma, input.theoryRoomId, input.practicalRoomId);
   const id = await prisma.$transaction(async (tx) => {
     const duplicate = await tx.subjectLecturePlan.findUnique({
-      where: { subjectId_divisionId_academicYear: { subjectId: input.subjectId, divisionId: input.divisionId, academicYear: input.academicYear } },
+      where: { subjectId_sectionId_academicYear: { subjectId: input.subjectId, sectionId: input.sectionId, academicYear: input.academicYear } },
       select: { id: true },
     });
-    if (duplicate) throw AppError.conflict("A lecture plan already exists for this subject, division and academic year");
+    if (duplicate) throw AppError.conflict("A lecture plan already exists for this subject, section and academic year");
     let sessions = input.sessions;
     if (input.versionId) {
       if (sessions.length) throw AppError.validation("Choose either a lecture plan version or a custom list of sessions");
@@ -191,8 +190,7 @@ export async function createPlan(actor: Actor, input: PlanInputValues): Promise<
       data: {
         versionId: input.versionId ?? null,
         subjectId: input.subjectId,
-        batchId: input.batchId,
-        divisionId: input.divisionId,
+        sectionId: input.sectionId,
         academicYear: input.academicYear,
         semester: input.semester,
         facultyId: input.facultyId,
@@ -208,7 +206,7 @@ export async function createPlan(actor: Actor, input: PlanInputValues): Promise<
       targetType: "SCHEDULE",
       targetId: plan.id,
       summary: `Created a lecture plan with ${sessions.length} planned session(s)`,
-      changes: { subjectId: input.subjectId, divisionId: input.divisionId, academicYear: input.academicYear, sessions: sessions.length, versionId: input.versionId ?? null },
+      changes: { subjectId: input.subjectId, sectionId: input.sectionId, academicYear: input.academicYear, sessions: sessions.length, versionId: input.versionId ?? null },
     });
     return plan.id;
   });
@@ -218,7 +216,7 @@ export async function createPlan(actor: Actor, input: PlanInputValues): Promise<
 export async function updatePlan(actor: Actor, id: string, input: UpdatePlanInput): Promise<PlanDetail> {
   const row = await loadPlanRow(prisma, id);
   await authorizeDepartmentWrite(actor, "EDIT", row.subject.departmentId);
-  await assertTeaches(prisma, input.facultyId, row.subjectId, row.divisionId, row.academicYear);
+  await assertTeaches(prisma, input.facultyId, row.subjectId, row.sectionId, row.academicYear);
   await assertRooms(prisma, input.theoryRoomId, input.practicalRoomId);
   await prisma.$transaction(async (tx) => {
     await lockSchedule(tx);

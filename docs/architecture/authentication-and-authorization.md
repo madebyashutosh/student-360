@@ -15,9 +15,9 @@ Institutional roles are stored in `UserRole (userId → user.id, role)`, one row
 
 ## Authorization — `src/lib/permissions`
 
-- `Actor`: `{ userId, roles, studentId?, departmentIds?, batchIds?, assignedStudentIds? }`. Scope ids are filled in by modules as their tables exist.
-- `Resource`: `{ studentId?, departmentId?, batchId? }`.
-- `grants.ts`: `Role → [{ permission, scope }]`; scopes: `all | department | batch | assigned | self`.
+- `Actor`: `{ userId, roles, studentId?, departmentIds?, assignedStudentIds? }`. Scope ids are filled in by modules as their tables exist.
+- `Resource`: `{ studentId?, departmentId? }`.
+- `grants.ts`: `Role → [{ permission, scope }]`; scopes: `all | department | assigned | self` (the former `batch` scope, `Actor.batchIds` and `Resource.batchId` were removed with ADR-0005).
 - `can(actor, permission, resource)` is pure and deny-by-default; `authorize()` throws `FORBIDDEN`.
 
 Examples enforced: students read only themselves (`self`); mentors only assigned students; conduct/audit only Administrator and HoD (department-scoped). Scoped grants with missing resource data deny.

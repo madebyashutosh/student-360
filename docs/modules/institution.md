@@ -1,36 +1,48 @@
 # Module: Institutional Structure (`src/modules/institution`)
 
-**Purpose:** administrator-managed academic hierarchy — Schools → Departments → Programs (optional) → Batches → Divisions, plus Semesters per department. Academic years are not an entity: they are derived strings (from semester calendars and subject offerings) shown on the Academic Periods tab. **Status:** implemented. Nothing about the institution (names, codes, years, number of semesters or divisions) is hard-coded; seed data is demo-only.
+**Purpose:** administrator-managed academic hierarchy — **School → Department → Program → Section**, plus Semesters per department. Academic years are not an entity: they are derived strings (from semester calendars and subject offerings) shown on the Academic Periods tab. **Status:** implemented. Nothing about the institution (names, codes, years, number of semesters or sections) is hard-coded; seed data is demo-only. Decision record: `docs/decisions/ADR-0004-sections-under-programs.md`.
 
-**Owns** (`prisma/models/institution.prisma`): `Program` (per department, unique code, `Batch.programId` optional and not backfilled), `Batch` (per department), `Division` (per batch), `Semester` (per department, unique by number). `School` and `Department` live in the existing models and gained `description`, `isActive`, `updatedAt`. Department codes stay globally unique.
+## Terminology: Program, Section, Admission year
+
+| Concept | What it is | Where it lives |
+|---|---|---|
+| **Program** | The degree: what is studied (B.Tech Computer Science, MBA). Belongs to one department. | `Program` |
+| **Section** | A student group within a program, labelled A, B, AA… Shown as "Section A". Carries its admission year and an optional expected graduation year. | `Section` (`programId`, `name`, `admissionYear`, `expectedGraduationYear?`, `status` ACTIVE\|COMPLETED, `isActive`) |
+| **Admission year** | An attribute of a Section and of a student. **Not** a separate entity. | `Section.admissionYear`, `StudentProfile.admissionYear` |
+
+There is no Batch, Division or Cohort entity, and users never see those words. A section belongs directly to one program; its department is derived (`section.program.departmentId`; there is no `departmentId` on Section). The database enforces a unique key `(programId, admissionYear, name)` and the Program FK (`Restrict`). Hence **Section A / 2025 ≠ Section A / 2026** in the same program, while the same label may exist in other programs. Where a bare label would be ambiguous the UI adds context: "Section A · CSE 2025".
+
+**Owns** (`prisma/models/institution.prisma`): `Program`, `Section`, `Semester` (unique by number per department). `School` and `Department` live in the existing models.
 
 **How consumers use it**
-- Students, subjects, examinations and mapping history keep their text/number labels (`batch`, `division`, `semester`) as snapshots **and** now carry `batchId`/`divisionId` FKs (students, mapping rows) and `batchId` (examinations). Labels keep history readable if an entity is later renamed or deactivated.
-- All writes go through `resolveAssignment` / `findBatch` / `assertSemesterConfigured` (`resolve.ts`): unknown values are rejected, names are matched case-insensitively and canonicalised, a division needs its batch, a batch/semester needs its department.
-- Inactive entities are rejected only when **newly** assigned; values unchanged from the existing record stay valid, so editing an unrelated field never fails.
-- Dropdowns read `GET /api/v1/structure/tree` (or `getStructureTree` server-side) and narrow client-side with `narrowStructure` (`shared.ts`); changing an upstream choice clears incompatible downstream ones (`FILTER_DOWNSTREAM`, `PlacementSelects`). Bulk imports (students, users, marks) validate against the same configuration.
+- Students (`StudentProfile`, `StudentAcademicMapping`) carry an optional `sectionId`; there is no `programId`/`batchId`/`divisionId` on students — the program comes from `section.program`. The student's `admissionYear` must equal the section's `admissionYear` (application-level validation in `resolveAssignment`).
+- Subject offerings (`programId?`, `admissionYear?`, `sectionId?`), faculty assignments, lecture plans, lecture sessions and attendance sessions key on `sectionId`. Attendance thresholds use level `PROGRAM` with `programId?` and `admissionYear?` (null year = all years). Examinations have a required `programId` and `admissionYear`.
+- All writes go through `resolveAssignment` (`resolve.ts`): the section must be in the student's department and, for new or changed assignments, match the student's admission year. Inactive entities are rejected only when **newly** assigned.
+- Dropdowns read `GET /api/v1/structure/tree` (`{schools, departments, programs, sections, semesters}`) and narrow client-side with `narrowStructure`; changing an upstream choice clears downstream ones (`FILTER_DOWNSTREAM`). List filters use `dept`, `program`, `year`, `section`.
 
 **Rules**
-- Unique: school code; department code; batch name per department; division name per batch; semester number per department. Codes are uppercased.
-- Deactivation is blocked while active children exist; reactivation needs an active parent; new children need an active parent.
-- Hard delete (`MANAGE`) only for unreferenced rows; otherwise 409 telling the user to deactivate.
-- Renaming a batch/division updates the label on students, examinations and **open** mapping rows only; closed history is untouched.
-- `reassignDivision` moves students within their batch's divisions and syncs mapping history.
-- Every change is audited (`STRUCTURE_*`, `STUDENTS_DIVISION_REASSIGNED`).
+- Unique: school code; department code; program code per department; section label per program and admission year; semester number per department. Codes are uppercased. Section labels: letters, digits, space, `.`, `_`, `-` (max 40).
+- Archiving is blocked while active children exist (program → active sections; department → active programs); reactivation needs an active parent.
+- Hard delete (`MANAGE`) only for unreferenced rows; - Program and admission year of a section are fixed; only the label and the expected graduation year can be edited. Students and mapping rows reference the section by id, so renames need no data rewrite.
+- `reassignSection` moves students within their own program and admission year and syncs mapping history.
+- Every change is audited (`STRUCTURE_*`, `STUDENTS_SECTION_REASSIGNED`; the audit enum value `STUDENTS_DIVISION_REASSIGNED` is kept so old rows stay readable).
 
-**Permissions:** registry module `institution-structure` (Administration group): VIEW lists, CREATE creates, EDIT updates/activates, MANAGE deletes. Administrator only by default; the permission matrix can change that. The tree endpoint is available to any signed-in user but returns inactive entries only to callers with VIEW.
+**Permissions:** registry module `institution-structure` (Administration group): VIEW lists, CREATE creates, EDIT updates/archives, MANAGE deletes. Administrator only by default. The tree endpoint is available to any signed-in user but returns inactive entries only to callers with VIEW. Department scope restrictions are unchanged.
 
-**API:** `/api/v1/admin/structure/{schools|departments|programs|batches|divisions|semesters}` (GET list with `q`, `schoolId`, `departmentId`, `batchId`, `status`, `page`, `size`; POST), `…/{kind}/{id}` (PATCH, DELETE), `…/{kind}/{id}/active` (PUT `{isActive}`), `/api/v1/structure/tree`, `/api/v1/students/reassign-division`.
-**UI:** `/admin/structure`, tabs Overview, Hierarchy (one switcher for schools, departments, programs, batches, divisions with search, parent/status filters, create/edit dialogs, confirmation before deactivate/delete), Academic Periods, Relationships (expandable tree linking to References), References (`getStructureReferences`), History (`listStructureHistory`, `STRUCTURE` audit target). The `?kind=` parameter selects the entity on Hierarchy/References.
+**API:** `/api/v1/admin/structure/{schools|departments|programs|sections|semesters}` (GET list with `q`, `schoolId`, `departmentId`, `programId`, `year`, `status`, `page`, `size`; POST — a section is created with `{programId, name, admissionYear, expectedGraduationYear?}`), `…/{kind}/{id}` (PATCH, DELETE), `…/{kind}/{id}/active` (PUT `{isActive}`), `/api/v1/structure/tree`, `/api/v1/students/reassign-section`.
+**UI:** `/admin/structure`, tabs Overview, Hierarchy (one switcher for schools, departments, programs, sections with search, Program/Admission-year filters, create/edit dialogs, confirmation before archive/delete), Academic Periods, Relationships (Program → Section tree linking to References), References (`getStructureReferences`, section groups: program, department, students, subjects), History (`listStructureHistory`). The `?kind=` parameter selects the entity on Hierarchy/References.
 
 ## Migration and rollback
 
-`20261208140058_institution_structure` is additive:
-1. Creates `batch`, `division`, `semester`, enum `BatchStatus`, nullable FK columns and the new `school`/`department` columns (with defaults).
-2. Backfills batches, divisions and semesters (1..highest in use, per department) from values already stored on students, mapping rows, examinations and subjects, then links `batchId`/`divisionId`. Existing schools and departments are reused — none are created. Rows that cannot be matched keep `NULL` FKs and their text labels, so nothing becomes invalid. Re-running the inserts is safe (`ON CONFLICT DO NOTHING`).
+History: `20261208140058_institution_structure` (introduced the first hierarchy), `20261214070237_universal_subjects` (programs) and `20261214110405_sections_under_programs` (programs required, `GENERAL` program) were intermediate steps; the final model comes from `20261214140000_remove_batch_division` (ADR-0005).
 
-Take a backup (`pg_dump`) before deploying to a real database. To roll back (after redeploying the previous app version) drop, in order: the FKs and columns `student_profile.batchId/divisionId`, `student_academic_mapping.batchId/divisionId`, `examination.batchId`; tables `division`, `semester`, `batch`; type `BatchStatus`; optionally `school`/`department` `description`, `isActive`, `updatedAt`. Text labels were never removed, so older code keeps working. Never edit the applied migration; ship a new one.
+`20261214140000_remove_batch_division`:
+1. Archives the old structure in schema `legacy_structure` (`batch`, `division`, `fk_map`, `needs_review`) for audit and rollback.
+2. Creates `section`; each old Batch + Division pair becomes one Section with the **division's id** (ids preserved, so foreign keys keep pointing at the same record). The batch's admission year and expected end year move onto the section. A duplicate `(program, year, label)` gets a `-N` suffix and is listed in `needs_review`.
+3. Batch-only students get a `General` section. Batches without a program and free-text examination cohorts map to a `GENERAL` program, listed in `needs_review` for admin correction.
+4. Repoints students, mappings, attendance, assignments, plans, lecture sessions, offerings (adds `programId`/`admissionYear`/`sectionId`, rebuilds `scopeKey`), examinations (required `programId`/`admissionYear`) and thresholds (`BATCH` → `PROGRAM`).
+5. Guards raise an exception if anything is left unmapped. Old columns, the `batch`/`division` tables, the `BatchStatus` enum and `user_profile` batch/division text fields are dropped.
 
-## Programs migration (`20261214070237_universal_subjects`)
+Old audit rows still mention batches/divisions; that is history and is not rewritten.
 
-Adds `program` and a nullable `batch.programId`. Nothing is backfilled and no existing batch changes; programs are optional. See `docs/decisions/ADR-0002-universal-subjects-and-ia.md`.
+**Rollback:** `prisma/rollbacks/20261214140000_remove_batch_division.sql`. Run it manually with `psql` against the same database before removing the migration folder, then `DELETE FROM _prisma_migrations WHERE migration_name = '20261214140000_remove_batch_division';`. It restores `batch`/`division` from `legacy_structure`; sections created after the migration get a Division and a Batch per (program, admission year); program-wide thresholds without an admission year are expanded into one `BATCH` row per batch. Review `legacy_structure.needs_review` first and keep the archive schema until the rollback is verified. Back up (`pg_dump`) before deploying. The migration is covered by `tests/integration/migration-sections.test.ts`. Never edit an applied migration.

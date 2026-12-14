@@ -66,7 +66,6 @@ export function studentScopeFilter(actor: Actor, permission: Permission): Prisma
     if (scope === "self") clauses.push({ id: scoped.userId });
     else if (scope === "department") clauses.push({ profile: { departmentId: { in: scoped.departmentIds ?? [] } } });
     else if (scope === "assigned") clauses.push({ id: { in: scoped.assignedStudentIds ?? [] } });
-    // "batch" scope needs batch assignments, which do not exist yet: it reaches nothing.
   }
   return clauses.length ? { OR: clauses } : { id: { in: [] } };
 }

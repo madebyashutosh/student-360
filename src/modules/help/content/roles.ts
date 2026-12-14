@@ -33,7 +33,7 @@ export const ROLE_GUIDES: Record<Role, RoleGuideContent> = {
         steps: [
           "Open Users and select Add user.",
           "Enter the full name and institutional email, then pick one or more roles.",
-          "Set the department / school, batch, division, institutional ID, phone and account status where they apply.",
+          "Set the department / school, section, institutional ID, phone and account status where they apply.",
           "Save. No password is set: the user receives a link to choose one, valid for 72 hours.",
         ],
         screenshot: { title: "Add user", caption: "The Add user drawer on the Users page.", alt: "The Add user drawer with name, email, role and department fields" },
@@ -155,7 +155,7 @@ export const ROLE_GUIDES: Record<Role, RoleGuideContent> = {
       { title: "Open your dashboard and modules", steps: ["Sign in; you land on your role's dashboard.", "Open the modules listed there or in the sidebar."] },
       { title: "Check what you can access", steps: ["Open Help & documentation and choose My access.", "The Scope column shows how far each permission reaches."] },
       { title: "Find your students", moduleKey: "students", planned: "You will search students in Student Management, limited to your department." },
-      { title: "View academic information", moduleKey: "academics", steps: ["Open Academic Records for the cohort dashboard, or open a student and choose the Academics tab.", "Filter the dashboard by school, department, batch, division and semester.", "By default faculty can read results but not import, publish or edit them."] },
+      { title: "View academic information", moduleKey: "academics", steps: ["Open Academic Records for the dashboard, or open a student and choose the Academics tab.", "Filter the dashboard by school, department, program, section and semester.", "By default faculty can read results but not import, publish or edit them."] },
       { title: "Maintain attendance", moduleKey: "attendance", steps: ["Open Attendance > Mark attendance and choose the academic context, subject and date.", "Mark students, save a draft if needed, then review and submit.", "Correct a submitted session by opening it and choosing Correct with a reason; or use Bulk import.", "You can only record subjects assigned to you; see Marking attendance guide in Help."] },
       { title: "Follow student progress", moduleKey: "reports", planned: "You will see reports limited to your scope." },
     ],
@@ -240,7 +240,7 @@ export const ROLE_GUIDES: Record<Role, RoleGuideContent> = {
     workflows: [
       { title: "Open your dashboard and modules", steps: ["Sign in; you land on your role's dashboard.", "Open Academic Operations from the sidebar."] },
       { title: "Check what you can access", steps: ["Open Help & documentation and choose My access."] },
-      { title: "Plan and schedule a semester", moduleKey: "academic-operations", steps: ["Configure the semester calendar and weekly slot grid.", "Create a lecture plan for each subject and division.", "Generate a timetable, review the preview and publish it."] },
+      { title: "Plan and schedule a semester", moduleKey: "academic-operations", steps: ["Configure the semester calendar and weekly slot grid.", "Create a lecture plan for each subject and section.", "Generate a timetable, review the preview and publish it."] },
     ],
     faqs: [{ q: "Does generating a timetable overwrite the published one?", a: "No. It only places planned lectures that are not yet scheduled; the result stays a draft until you publish it." }],
     troubleshooting: [CANT_SEE],

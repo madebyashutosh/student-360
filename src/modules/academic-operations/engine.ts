@@ -49,7 +49,7 @@ export interface BusyInterval {
   startMinutes: number;
   endMinutes: number;
   facultyId?: string | null;
-  divisionId?: string | null;
+  sectionId?: string | null;
   roomId?: string | null;
 }
 
@@ -69,7 +69,7 @@ export interface PlanInput {
   planId: string;
   subjectId: string;
   subjectLabel: string;
-  divisionId: string;
+  sectionId: string;
   facultyId: string;
   theoryRoomId: string | null;
   practicalRoomId: string | null;
@@ -90,7 +90,7 @@ export interface Placement {
   endMinutes: number;
   roomId: string | null;
   facultyId: string;
-  divisionId: string;
+  sectionId: string;
 }
 
 export type UnscheduledReason = "NO_CAPACITY" | "SEQUENCE_BLOCKED";
@@ -104,7 +104,7 @@ export interface UnscheduledItem {
   message: string;
 }
 
-export type ConflictKind = "FACULTY" | "DIVISION" | "ROOM" | "HOLIDAY" | "CALENDAR" | "PATTERN";
+export type ConflictKind = "FACULTY" | "SECTION" | "ROOM" | "HOLIDAY" | "CALENDAR" | "PATTERN";
 
 export interface Conflict {
   kind: ConflictKind;
@@ -118,7 +118,7 @@ export interface SubjectDistribution {
   planId: string;
   subjectId: string;
   subjectLabel: string;
-  divisionId: string;
+  sectionId: string;
   required: number;
   scheduled: number;
   unscheduled: number;
@@ -149,7 +149,7 @@ export interface GenerationReport {
     excludedHolidayDates: number;
   };
   /** Candidate slots passed over because of an existing booking. */
-  skipped: { faculty: number; division: number; room: number };
+  skipped: { faculty: number; section: number; room: number };
   conflicts: Conflict[];
   unscheduled: UnscheduledItem[];
   perSubject: SubjectDistribution[];
@@ -246,7 +246,7 @@ export const patternAccepts = (pattern: SlotPatternValue, type: LectureTypeValue
 // Busy index
 // ---------------------------------------------------------------------------------------------
 
-export type BusyKind = "FACULTY" | "DIVISION" | "ROOM";
+export type BusyKind = "FACULTY" | "SECTION" | "ROOM";
 
 const overlaps = (a: { startMinutes: number; endMinutes: number }, b: { startMinutes: number; endMinutes: number }) =>
   a.startMinutes < b.endMinutes && b.startMinutes < a.endMinutes;
@@ -266,12 +266,12 @@ export class BusyIndex {
 
   /** First resource clash for the given booking, or null when it is free. */
   clash(
-    booking: { date: string; startMinutes: number; endMinutes: number; facultyId?: string | null; divisionId?: string | null; roomId?: string | null },
+    booking: { date: string; startMinutes: number; endMinutes: number; facultyId?: string | null; sectionId?: string | null; roomId?: string | null },
   ): BusyKind | null {
     for (const other of this.byDate.get(booking.date) ?? []) {
       if (!overlaps(booking, other)) continue;
       if (booking.facultyId && other.facultyId === booking.facultyId) return "FACULTY";
-      if (booking.divisionId && other.divisionId === booking.divisionId) return "DIVISION";
+      if (booking.sectionId && other.sectionId === booking.sectionId) return "SECTION";
       if (booking.roomId && other.roomId === booking.roomId) return "ROOM";
     }
     return null;
@@ -321,9 +321,9 @@ function makeFinder(instances: Instance[], busy: BusyIndex, skipped: GenerationR
         const inst = instances[i];
         if (before && cmp(inst, before) >= 0) return null;
         if (!patternAccepts(inst.pattern, type) || !isAfter(inst, prev)) continue;
-        const clash = busy.clash({ ...inst, facultyId: plan.facultyId, divisionId: plan.divisionId, roomId });
+        const clash = busy.clash({ ...inst, facultyId: plan.facultyId, sectionId: plan.sectionId, roomId });
         if (clash) {
-          skipped[clash === "FACULTY" ? "faculty" : clash === "DIVISION" ? "division" : "room"]++;
+          skipped[clash === "FACULTY" ? "faculty" : clash === "SECTION" ? "section" : "room"]++;
           continue;
         }
         return inst;
@@ -345,7 +345,7 @@ function toPlacement(plan: PlanInput, session: PlanSessionInput, inst: Instance)
     endMinutes: inst.endMinutes,
     roomId: roomFor(plan, session.type),
     facultyId: plan.facultyId,
-    divisionId: plan.divisionId,
+    sectionId: plan.sectionId,
   };
 }
 
@@ -372,7 +372,7 @@ interface PassResult {
 
 function runPass(input: GenerateInput, instances: Instance[], from: string, spread: boolean): PassResult {
   const busy = new BusyIndex(input.busy);
-  const skipped = { faculty: 0, division: 0, room: 0 };
+  const skipped = { faculty: 0, section: 0, room: 0 };
   const finder = makeFinder(instances, busy, skipped);
   const placements: Placement[] = [];
   const unscheduled: UnscheduledItem[] = [];
@@ -397,7 +397,7 @@ function runPass(input: GenerateInput, instances: Instance[], from: string, spre
         return;
       }
       const placement = toPlacement(plan, session, inst);
-      busy.add({ ...inst, facultyId: plan.facultyId, divisionId: plan.divisionId, roomId: placement.roomId });
+      busy.add({ ...inst, facultyId: plan.facultyId, sectionId: plan.sectionId, roomId: placement.roomId });
       placements.push(placement);
       prev = inst;
     });
@@ -408,7 +408,7 @@ function runPass(input: GenerateInput, instances: Instance[], from: string, spre
 /** Independent validation of placements against the calendar and each other. Used for previews and before publishing. */
 export function findConflicts(
   calendar: CalendarInput,
-  placements: Pick<Placement, "plannedSessionId" | "type" | "date" | "slotId" | "startMinutes" | "endMinutes" | "roomId" | "facultyId" | "divisionId">[],
+  placements: Pick<Placement, "plannedSessionId" | "type" | "date" | "slotId" | "startMinutes" | "endMinutes" | "roomId" | "facultyId" | "sectionId">[],
   busy: BusyInterval[] = [],
 ): Conflict[] {
   const conflicts: Conflict[] = [];
@@ -430,7 +430,7 @@ export function findConflicts(
     }
     const clash = index.clash(p);
     if (clash) {
-      const label = clash === "FACULTY" ? "Faculty" : clash === "DIVISION" ? "Division" : "Room / lab";
+      const label = clash === "FACULTY" ? "Faculty" : clash === "SECTION" ? "Section" : "Room / lab";
       conflicts.push({ ...base, kind: clash, message: `${label} is already booked on ${p.date} at ${minutesToTime(p.startMinutes)}` });
     }
     index.add(p);
@@ -448,7 +448,7 @@ function buildReport(input: GenerateInput, instances: Instance[], excluded: numb
       planId: plan.planId,
       subjectId: plan.subjectId,
       subjectLabel: plan.subjectLabel,
-      divisionId: plan.divisionId,
+      sectionId: plan.sectionId,
       required: plan.sessions.length,
       scheduled: placed.length,
       unscheduled: plan.sessions.length - placed.length,
@@ -502,7 +502,7 @@ function buildReport(input: GenerateInput, instances: Instance[], excluded: numb
 
 /**
  * Places every planned session of every plan. Sessions of one plan keep their sequence, avoid faculty,
- * division and room clashes, and are spread across the semester. If an even spread would leave more
+ * section and room clashes, and are spread across the semester. If an even spread would leave more
  * sessions unplaced than a compact one, the compact result wins: capacity is never traded for evenness.
  */
 export function generateTimetable(input: GenerateInput): GenerateResult {
@@ -560,12 +560,12 @@ function replanPass(input: ReplanInput, instances: Instance[], freeMovable: bool
   const plan: PlanInput = { ...input.plan, sessions: [] };
   const items = [...input.items].sort((a, b) => a.sequence - b.sequence);
   const busy = new BusyIndex(input.busy);
-  const skipped = { faculty: 0, division: 0, room: 0 };
+  const skipped = { faculty: 0, section: 0, room: 0 };
   const finder = makeFinder(instances, busy, skipped);
 
   const holdInPlace = (item: ReplanItem) => {
     const pos = item.position!;
-    busy.add({ ...pos, facultyId: plan.facultyId, divisionId: plan.divisionId, roomId: roomFor(plan, item.type) });
+    busy.add({ ...pos, facultyId: plan.facultyId, sectionId: plan.sectionId, roomId: roomFor(plan, item.type) });
   };
   for (const item of items) {
     const held = item.state === "FIXED" || (item.state === "MOVABLE" && !freeMovable);
@@ -612,7 +612,7 @@ function replanPass(input: ReplanInput, instances: Instance[], freeMovable: bool
       return;
     }
     const placement = toPlacement(plan, session, inst);
-    busy.add({ ...inst, facultyId: plan.facultyId, divisionId: plan.divisionId, roomId: placement.roomId });
+    busy.add({ ...inst, facultyId: plan.facultyId, sectionId: plan.sectionId, roomId: placement.roomId });
     changes.push({
       plannedSessionId: item.id,
       kind: item.state === "MOVABLE" ? "MOVED" : "NEW",
@@ -626,7 +626,7 @@ function replanPass(input: ReplanInput, instances: Instance[], freeMovable: bool
     changes,
     unplaced,
     shifted: changes.filter((c) => c.kind === "MOVED").length,
-    skipped: skipped.faculty + skipped.division + skipped.room,
+    skipped: skipped.faculty + skipped.section + skipped.room,
   };
 }
 
@@ -650,7 +650,7 @@ export function replanPlan(input: ReplanInput): ReplanResult {
 /** First free instance for a single booking, used to propose a replacement slot. */
 export function proposeSlot(
   calendar: CalendarInput,
-  booking: { type: LectureTypeValue; facultyId: string; divisionId: string; roomId: string | null },
+  booking: { type: LectureTypeValue; facultyId: string; sectionId: string; roomId: string | null },
   busy: BusyInterval[],
   fromDate: string,
   after?: Position | null,
@@ -658,13 +658,13 @@ export function proposeSlot(
 ): Instance | null {
   const { instances } = enumerateInstances(calendar);
   const usable = instances.filter((i) => i.date >= fromDate);
-  const skipped = { faculty: 0, division: 0, room: 0 };
+  const skipped = { faculty: 0, section: 0, room: 0 };
   const finder = makeFinder(usable, new BusyIndex(busy), skipped);
   const plan: PlanInput = {
     planId: "",
     subjectId: "",
     subjectLabel: "",
-    divisionId: booking.divisionId,
+    sectionId: booking.sectionId,
     facultyId: booking.facultyId,
     theoryRoomId: booking.roomId,
     practicalRoomId: booking.roomId,

@@ -85,18 +85,19 @@ async function main() {
       });
     }
 
-    // Demo-only batch / division / semesters for local development; the app manages the real structure.
+    // Demo-only program / section / semesters for local development; the app manages the real structure.
     async function ensureDemoPlacement() {
       const dept = await prisma.department.findUnique({ where: { code: "CSE" } });
       if (!dept) return null;
-      const batch = await prisma.batch.upsert({
-        where: { departmentId_name: { departmentId: dept.id, name: "2024-28" } },
-        create: { departmentId: dept.id, name: "2024-28", admissionYear: 2024, startYear: 2024, expectedEndYear: 2028 },
+      const program = await prisma.program.upsert({
+        where: { departmentId_code: { departmentId: dept.id, code: "BTECH-CSE" } },
+        create: { departmentId: dept.id, code: "BTECH-CSE", name: "B.Tech Computer Science" },
         update: {},
       });
-      const division = await prisma.division.upsert({
-        where: { batchId_name: { batchId: batch.id, name: "A" } },
-        create: { batchId: batch.id, name: "A" },
+      const admissionYear = new Date().getFullYear() - 1;
+      const section = await prisma.section.upsert({
+        where: { programId_admissionYear_name: { programId: program.id, admissionYear, name: "A" } },
+        create: { programId: program.id, admissionYear, expectedGraduationYear: admissionYear + 4, name: "A" },
         update: {},
       });
       for (let n = 1; n <= 8; n++) {
@@ -106,7 +107,7 @@ async function main() {
           update: {},
         });
       }
-      return { batch, division };
+      return { section };
     }
     const demoPlacement = process.env.SEED_DEMO_USERS === "true" ? await ensureDemoPlacement() : null;
 
@@ -140,10 +141,7 @@ async function main() {
             userId: user.id,
             admissionNumber: "ADM-DEMO-001",
             admissionYear: new Date().getFullYear() - 1,
-            batch: demoPlacement?.batch.name ?? null,
-            batchId: demoPlacement?.batch.id ?? null,
-            division: demoPlacement?.division.name ?? null,
-            divisionId: demoPlacement?.division.id ?? null,
+            sectionId: demoPlacement?.section.id ?? null,
             semester: demoPlacement ? 3 : null,
           },
           update: {},

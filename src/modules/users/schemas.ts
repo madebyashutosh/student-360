@@ -3,14 +3,6 @@ import { roleSchema } from "@/modules/access/schemas";
 
 const blankToNull = (v: string | null | undefined) => (v === undefined || v === null || v === "" ? null : v);
 
-const optionalText = (max: number) =>
-  z
-    .string()
-    .trim()
-    .max(max, `Must be ${max} characters or fewer`)
-    .nullish()
-    .transform(blankToNull);
-
 export const emailSchema = z
   .string()
   .trim()
@@ -36,8 +28,6 @@ const phoneSchema = z
 const profileFields = {
   institutionalId: institutionalIdSchema,
   departmentId: z.string().uuid().nullish().transform(blankToNull),
-  batch: optionalText(40),
-  division: optionalText(40),
   phone: phoneSchema,
 };
 

@@ -32,7 +32,9 @@ export function evaluateEligibility(attended: number, conducted: number, thresho
 export interface ThresholdCandidate {
   level: ThresholdLevel;
   departmentId: string | null;
-  batchId: string | null;
+  programId: string | null;
+  /** Narrows a program threshold to one admission year; null covers every year. */
+  admissionYear: number | null;
   subjectId: string | null;
   minPercent: number;
   effectiveFrom: Date;
@@ -41,18 +43,19 @@ export interface ThresholdCandidate {
 
 export interface ThresholdContext {
   departmentId?: string | null;
-  batchId?: string | null;
+  programId?: string | null;
+  admissionYear?: number | null;
   subjectId?: string | null;
 }
 
-const PRECEDENCE: ThresholdLevel[] = ["SUBJECT", "BATCH", "DEPARTMENT", "INSTITUTION"];
+const PRECEDENCE: ThresholdLevel[] = ["SUBJECT", "PROGRAM", "DEPARTMENT", "INSTITUTION"];
 
 const matches = (t: ThresholdCandidate, ctx: ThresholdContext): boolean => {
   switch (t.level) {
     case "SUBJECT":
       return !!ctx.subjectId && t.subjectId === ctx.subjectId;
-    case "BATCH":
-      return !!ctx.batchId && t.batchId === ctx.batchId;
+    case "PROGRAM":
+      return !!ctx.programId && t.programId === ctx.programId && (t.admissionYear === null || t.admissionYear === ctx.admissionYear);
     case "DEPARTMENT":
       return !!ctx.departmentId && t.departmentId === ctx.departmentId;
     case "INSTITUTION":
@@ -62,7 +65,7 @@ const matches = (t: ThresholdCandidate, ctx: ThresholdContext): boolean => {
 
 /**
  * The threshold in force on `asOf`: the most specific matching scope wins
- * (subject, then batch, then department, then institution).
+ * (subject, then program, then department, then institution).
  * Pass `levels` to exclude levels, e.g. semester totals ignore subject thresholds.
  */
 export function resolveThreshold(
@@ -75,7 +78,9 @@ export function resolveThreshold(
     (t) => levels.includes(t.level) && t.effectiveFrom <= asOf && (t.effectiveTo === null || t.effectiveTo > asOf) && matches(t, ctx),
   );
   for (const level of PRECEDENCE) {
-    const at = active.filter((t) => t.level === level).sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime());
+    const at = active
+      .filter((t) => t.level === level)
+      .sort((a, b) => Number(b.admissionYear !== null) - Number(a.admissionYear !== null) || b.effectiveFrom.getTime() - a.effectiveFrom.getTime());
     if (at[0]) return at[0];
   }
   return null;

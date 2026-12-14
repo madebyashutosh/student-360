@@ -7,8 +7,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { LECTURE_STATUSES, LECTURE_TYPES, STATUS_LABELS, TYPE_LABELS, type FilterOptions } from "@/modules/academic-operations/shared";
 
 const ALL = "__all__";
-export type OpsFilterKey = "calendarId" | "academicYear" | "dept" | "batch" | "division" | "semester" | "subject" | "faculty" | "type" | "status";
-const DOWNSTREAM: Partial<Record<OpsFilterKey, OpsFilterKey[]>> = { dept: ["batch", "division", "subject"], batch: ["division"], semester: ["subject"] };
+export type OpsFilterKey = "calendarId" | "academicYear" | "dept" | "program" | "section" | "semester" | "subject" | "faculty" | "type" | "status";
+const DOWNSTREAM: Partial<Record<OpsFilterKey, OpsFilterKey[]>> = { dept: ["program", "section", "subject"], program: ["section"], semester: ["subject"] };
 
 /** URL-driven filters, each narrowed by the ones before it. `keys` picks which controls appear. */
 export function OpsFilters({ options, keys, keep = [] }: { options: FilterOptions; keys: OpsFilterKey[]; keep?: string[] }) {
@@ -25,18 +25,18 @@ export function OpsFilters({ options, keys, keep = [] }: { options: FilterOption
   }
 
   const dept = params.get("dept");
-  const batch = params.get("batch");
+  const program = params.get("program");
   const semester = params.get("semester");
-  const batches = options.batches.filter((b) => !dept || b.departmentId === dept);
-  const divisions = options.divisions.filter((d) => (batch ? d.batchId === batch : batches.some((b) => b.id === d.batchId)));
+  const programs = options.programs.filter((p) => !dept || p.departmentId === dept);
+  const sections = options.sections.filter((s) => (program ? s.programId === program : programs.some((p) => p.id === s.programId)));
   const subjects = options.subjects.filter((s) => (!dept || s.departmentId === dept) && (!semester || s.semester === Number(semester)));
 
   const all: Record<OpsFilterKey, { label: string; plural: string; items: { value: string; label: string }[] }> = {
     calendarId: { label: "Calendar", plural: "calendars", items: options.calendars.map((c) => ({ value: c.id, label: `${c.departmentName} · ${c.academicYear} · Sem ${c.semester}` })) },
     academicYear: { label: "Academic year", plural: "academic years", items: options.academicYears.map((y) => ({ value: y, label: y })) },
     dept: { label: "Department", plural: "departments", items: options.departments.map((d) => ({ value: d.id, label: d.name })) },
-    batch: { label: "Batch", plural: "batches", items: batches.map((b) => ({ value: b.id, label: b.name })) },
-    division: { label: "Division", plural: "divisions", items: divisions.map((d) => ({ value: d.id, label: d.name })) },
+    program: { label: "Program", plural: "programs", items: programs.map((p) => ({ value: p.id, label: p.name })) },
+    section: { label: "Section", plural: "sections", items: sections.map((s) => ({ value: s.id, label: s.label })) },
     semester: { label: "Semester", plural: "semesters", items: options.semesters.map((n) => ({ value: String(n), label: `Semester ${n}` })) },
     subject: { label: "Subject", plural: "subjects", items: subjects.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` })) },
     faculty: { label: "Faculty", plural: "faculty", items: options.faculty.map((f) => ({ value: f.id, label: f.name })) },

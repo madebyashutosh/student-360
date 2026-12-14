@@ -61,8 +61,6 @@ export function UserFormSheet({
       ...(isStudent ? {} : { roles }),
       institutionalId: text("institutionalId"),
       departmentId: departmentId === NO_DEPARTMENT ? null : departmentId,
-      batch: text("batch"),
-      division: text("division"),
       phone: text("phone"),
     };
     setPending(true);
@@ -168,8 +166,6 @@ export function UserFormSheet({
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            {field("batch", "Batch", { defaultValue: user?.batch ?? "", placeholder: "e.g. 2024" })}
-            {field("division", "Division", { defaultValue: user?.division ?? "", placeholder: "e.g. A" })}
           </div>
             </>
           )}

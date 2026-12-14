@@ -14,7 +14,6 @@ export interface Actor {
   /** Set when the actor is a student. */
   studentId?: string;
   departmentIds?: string[];
-  batchIds?: string[];
   /** Students assigned to this actor as mentor. */
   assignedStudentIds?: string[];
 }
@@ -23,7 +22,6 @@ export interface Actor {
 export interface Resource {
   studentId?: string;
   departmentId?: string;
-  batchId?: string;
 }
 
 /** `resource:action`. Extend as modules are built. */
@@ -55,7 +53,7 @@ export type Permission =
   | "report:read";
 
 /** How far a grant reaches. */
-export type Scope = "all" | "department" | "batch" | "assigned" | "self";
+export type Scope = "all" | "department" | "assigned" | "self";
 
 export interface Grant {
   permission: Permission;

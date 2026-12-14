@@ -71,7 +71,7 @@ export default async function EligibilityPage({ searchParams }: { searchParams: 
       </div>
       {report.truncated && (
         <Alert variant="warning">
-          <AlertTitle>Showing part of this cohort</AlertTitle>
+          <AlertTitle>Showing part of these students</AlertTitle>
           <AlertDescription>The selection is very large. Narrow it with the filters to see every student.</AlertDescription>
         </Alert>
       )}
@@ -83,7 +83,7 @@ export default async function EligibilityPage({ searchParams }: { searchParams: 
             <TableHeader>
               <TableRow>
                 <TableHead>Student</TableHead>
-                <TableHead>Batch / division</TableHead>
+                <TableHead>Section</TableHead>
                 <TableHead>{view === "subject" ? "Subject" : "Semester"}</TableHead>
                 <TableHead className="text-right">Attended / conducted</TableHead>
                 <TableHead className="text-right">Attendance</TableHead>
@@ -98,7 +98,7 @@ export default async function EligibilityPage({ searchParams }: { searchParams: 
                     <Link href={`/attendance/students/${r.studentId}`} className="block truncate hover:underline">{r.name}</Link>
                     <span className="font-mono text-xs text-muted-foreground">{r.institutionalId ?? "—"}</span>
                   </TableCell>
-                  <TableCell>{r.batch ?? "—"} {r.division ? `· ${r.division}` : ""}</TableCell>
+                  <TableCell>{r.section ? `Section ${r.section} · ${r.program ?? ""} ${r.admissionYear}` : "—"}</TableCell>
                   <TableCell>{view === "subject" ? <span className="font-mono text-xs">{r.subjectCode}</span> : `Semester ${r.semester}`}</TableCell>
                   <TableCell className="text-right tabular-nums">{r.attended} / {r.conducted}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatPercent(r.percent)}</TableCell>

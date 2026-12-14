@@ -20,6 +20,7 @@ import {
   type ImportPreview,
   type ImportRowReport,
 } from "./shared";
+import { sectionTitle } from "@/modules/institution/shared";
 
 const STATUS_BY_NAME = new Map<string, AttendanceStatusValue>(ATTENDANCE_STATUSES.map((s) => [s.toLowerCase(), s]));
 
@@ -68,14 +69,12 @@ async function validate(actor: Actor, ctx: ImportContext, fileName: string, buff
   const mapping = mapHeaders(table.headers);
   const blocking = IMPORT_COLUMNS.filter((c) => c.required && mapping[c.key] === undefined).map((c) => `The file has no "${c.header}" column`);
 
-  const [batch, division] = await Promise.all([
-    prisma.batch.findUnique({ where: { id: ctx.batchId }, select: { departmentId: true, isActive: true, name: true } }),
-    prisma.division.findUnique({ where: { id: ctx.divisionId }, select: { batchId: true, isActive: true, name: true } }),
-  ]);
-  if (!batch) blocking.push("Batch not found");
-  else if (!batch.isActive) blocking.push("This batch is inactive and cannot receive new attendance");
-  if (!division || division.batchId !== ctx.batchId) blocking.push("The division does not belong to the selected batch");
-  else if (!division.isActive) blocking.push("This division is inactive and cannot receive new attendance");
+  const section = await prisma.section.findUnique({
+    where: { id: ctx.sectionId },
+    select: { programId: true, name: true, admissionYear: true, isActive: true, program: { select: { code: true, departmentId: true, isActive: true } } },
+  });
+  if (!section) blocking.push("Section not found");
+  else if (!section.isActive || !section.program.isActive) blocking.push("This section is inactive and cannot receive new attendance");
 
   const empty = (): Validated => ({
     preview: { fileName, fileHash, total: table.rows.length, valid: 0, invalid: 0, duplicates: 0, newSessions: 0, blocking, rows: [] },
@@ -83,7 +82,7 @@ async function validate(actor: Actor, ctx: ImportContext, fileName: string, buff
     fileHash,
     ctx,
   });
-  if (blocking.length || !batch) return empty();
+  if (blocking.length || !section) return empty();
 
   const [subjects, students] = await Promise.all([
     prisma.subject.findMany({
@@ -92,11 +91,12 @@ async function validate(actor: Actor, ctx: ImportContext, fileName: string, buff
         offerings: {
           some: {
             status: "ACTIVE",
-            departmentId: batch.departmentId,
+            departmentId: section.program.departmentId,
             semester: ctx.semester,
             AND: [
-              { OR: [{ batchId: null }, { batchId: ctx.batchId }] },
-              { OR: [{ divisionId: null }, { divisionId: ctx.divisionId }] },
+              { OR: [{ programId: null }, { programId: section.programId }] },
+              { OR: [{ admissionYear: null }, { admissionYear: section.admissionYear }] },
+              { OR: [{ sectionId: null }, { sectionId: ctx.sectionId }] },
               { OR: [{ academicYear: null }, { academicYear: ctx.academicYear }] },
             ],
           },
@@ -105,7 +105,7 @@ async function validate(actor: Actor, ctx: ImportContext, fileName: string, buff
       select: { id: true, code: true },
     }),
     prisma.studentProfile.findMany({
-      where: { divisionId: ctx.divisionId, academicStatus: "ACTIVE" },
+      where: { sectionId: ctx.sectionId, academicStatus: "ACTIVE" },
       select: { userId: true, admissionNumber: true, user: { select: { profile: { select: { institutionalId: true } } } }, allocations: { where: { semester: ctx.semester }, select: { subjectId: true } } },
     }),
   ]);
@@ -136,11 +136,11 @@ async function validate(actor: Actor, ctx: ImportContext, fileName: string, buff
 
     const student = studentById.get(studentCell.toLowerCase());
     if (!studentCell) errors.push("Student ID is empty");
-    else if (!student) errors.push(`Student "${studentCell}" is not an active student of ${batch.name} ${division?.name ?? ""}`.trim());
+    else if (!student) errors.push(`Student "${studentCell}" is not an active student of ${sectionTitle(section)}`);
 
     const subject = subjectByCode.get(subjectCell.toLowerCase());
     if (!subjectCell) errors.push("Subject Code is empty");
-    else if (!subject) errors.push(`Subject "${subjectCell}" is not offered to ${batch.name} ${division?.name ?? ""} in semester ${ctx.semester} for ${ctx.academicYear}`);
+    else if (!subject) errors.push(`Subject "${subjectCell}" is not offered to ${sectionTitle(section)} in semester ${ctx.semester} for ${ctx.academicYear}`);
     else if (student && !student.allocations.some((a) => a.subjectId === subject.id)) errors.push(`${student.user.profile?.institutionalId ?? studentCell} is not allocated ${subject.code} for semester ${ctx.semester}`);
 
     const date = parseDate(dateCell);
@@ -158,7 +158,7 @@ async function validate(actor: Actor, ctx: ImportContext, fileName: string, buff
 
     if (subject && !allowedSubject.has(subject.id)) {
       try {
-        await authorizeSessionWrite(actor, "CREATE", { subjectId: subject.id, departmentId: batch.departmentId, divisionId: ctx.divisionId, academicYear: ctx.academicYear });
+        await authorizeSessionWrite(actor, "CREATE", { subjectId: subject.id, departmentId: section.program.departmentId, sectionId: ctx.sectionId, academicYear: ctx.academicYear });
         allowedSubject.set(subject.id, null);
       } catch (err) {
         allowedSubject.set(subject.id, err instanceof AppError ? err.message : "Not permitted");
@@ -187,7 +187,7 @@ async function validate(actor: Actor, ctx: ImportContext, fileName: string, buff
   const keys = [...new Set(parsed.flatMap((p) => (p.sessionKey ? [p.sessionKey] : [])))];
   const existing = keys.length
     ? await prisma.attendanceSession.findMany({
-        where: { divisionId: ctx.divisionId, OR: keys.map((k) => { const [subjectId, date, slot] = k.split(":"); return { subjectId, sessionDate: new Date(`${date}T00:00:00.000Z`), slot: Number(slot) }; }) },
+        where: { sectionId: ctx.sectionId, OR: keys.map((k) => { const [subjectId, date, slot] = k.split(":"); return { subjectId, sessionDate: new Date(`${date}T00:00:00.000Z`), slot: Number(slot) }; }) },
         select: { subjectId: true, sessionDate: true, slot: true },
       })
     : [];
@@ -195,7 +195,7 @@ async function validate(actor: Actor, ctx: ImportContext, fileName: string, buff
   for (const p of parsed) {
     if (p.sessionKey && existingKeys.has(p.sessionKey)) {
       p.report.status = "duplicate";
-      p.report.errors.push("A session already exists for this subject, division, date and session number. Open it under Mark attendance, or correct it there.");
+      p.report.errors.push("A session already exists for this subject, section, date and session number. Open it under Mark attendance, or correct it there.");
       p.sessionKey = null;
     }
   }
@@ -224,7 +224,7 @@ async function validate(actor: Actor, ctx: ImportContext, fileName: string, buff
     sessions.push({
       key,
       subjectId,
-      departmentId: batch.departmentId,
+      departmentId: section.program.departmentId,
       date: group[0].date as string,
       slot: group[0].slot as number,
       marks: group.map((g) => ({ studentId: g.studentUserId as string, status: g.status as AttendanceStatusValue })),
@@ -253,7 +253,7 @@ export async function commitAttendanceImport(actor: Actor, ctx: ImportContext, f
   const v = await validate(actor, ctx, fileName, buffer);
   if (v.preview.blocking.length) throw AppError.validation(v.preview.blocking[0]);
   if (v.sessions.length === 0) throw AppError.validation("Nothing can be imported. Fix the reported rows or choose another file.");
-  const [batch] = await Promise.all([prisma.batch.findUnique({ where: { id: ctx.batchId }, select: { name: true } })]);
+  const section = await prisma.section.findUnique({ where: { id: ctx.sectionId }, select: { name: true, admissionYear: true, program: { select: { code: true } } } });
   try {
     await prisma.$transaction(
       async (tx) => {
@@ -262,8 +262,7 @@ export async function commitAttendanceImport(actor: Actor, ctx: ImportContext, f
           const session = await tx.attendanceSession.create({
             data: {
               subjectId: s.subjectId,
-              batchId: ctx.batchId,
-              divisionId: ctx.divisionId,
+              sectionId: ctx.sectionId,
               semester: ctx.semester,
               academicYear: ctx.academicYear,
               sessionDate: new Date(`${s.date}T00:00:00.000Z`),
@@ -281,7 +280,7 @@ export async function commitAttendanceImport(actor: Actor, ctx: ImportContext, f
           action: "ATTENDANCE_IMPORTED",
           targetType: "ATTENDANCE",
           targetLabel: fileName,
-          summary: `Imported attendance from ${fileName}: ${v.sessions.length} session(s) for ${batch?.name ?? "batch"}`,
+          summary: `Imported attendance from ${fileName}: ${v.sessions.length} session(s) for ${section ? sectionTitle(section) : "the section"}`,
           changes: { fileName, fileHash: v.fileHash, ...ctx, sessions: v.sessions.length, rowsImported: v.preview.valid, invalid: v.preview.invalid, duplicates: v.preview.duplicates },
         });
       },
@@ -312,7 +311,7 @@ export async function buildAttendanceTemplate(actor: Actor, format: "xlsx" | "cs
   }
   const body = await buildTemplate({
     columns: [
-      { key: "studentId", header: "Student ID", required: true, width: 18, description: "Institutional student ID (or admission number) of a student in the chosen division.", accepted: "Text. Must match a student exactly." },
+      { key: "studentId", header: "Student ID", required: true, width: 18, description: "Institutional student ID (or admission number) of a student in the chosen section.", accepted: "Text. Must match a student exactly." },
       { key: "subjectCode", header: "Subject Code", required: true, width: 16, description: "Code of an active subject of the department for the chosen semester.", accepted: "Text, for example CS301." },
       { key: "date", header: "Date", required: true, width: 14, description: "The day the class was held.", accepted: "YYYY-MM-DD, for example 2026-08-17. Not in the future." },
       { key: "status", header: "Status", required: true, width: 12, description: "Attendance status of the student.", accepted: "Present, Late, Absent or Excused.", list: { values: ["Present", "Late", "Absent", "Excused"], strict: true } },
@@ -321,8 +320,8 @@ export async function buildAttendanceTemplate(actor: Actor, format: "xlsx" | "cs
     examples: TEMPLATE_EXAMPLES,
     notes: [
       "Delete the two grey example rows before uploading.",
-      "Choose the academic year, semester, batch and division on the import screen; they are not columns.",
-      "Every student allocated the subject in the division must appear once per session. Incomplete sessions are not imported.",
+      "Choose the academic year, semester and section on the import screen; they are not columns.",
+      "Every student allocated the subject in the section must appear once per session. Incomplete sessions are not imported.",
       "Sessions that already exist are never changed by an import. Use a correction instead.",
     ],
   });

@@ -46,12 +46,9 @@ model StudentProfile {
   gender                Gender?
   /// Personal contact address. Never used to sign in; that is `User.email`.
   personalEmail         String?
-  batch                 String?
-  batchId               String?                  @db.Uuid
-  batchRef              Batch?                   @relation(fields: [batchId], references: [id], onDelete: Restrict)
-  division              String?
-  divisionId            String?                  @db.Uuid
-  divisionRef           Division?                @relation(fields: [divisionId], references: [id], onDelete: Restrict)
+  /// The student's section; the program is `section.programId`.
+  sectionId             String?                  @db.Uuid
+  section               Section?                 @relation(fields: [sectionId], references: [id], onDelete: Restrict)
   semester              Int?
   academicStatus        AcademicStatus           @default(ACTIVE)
   createdAt             DateTime                 @default(now())
@@ -65,8 +62,7 @@ model StudentProfile {
 
   @@index([academicStatus])
   @@index([admissionYear])
-  @@index([batch])
-  @@index([division])
+  @@index([sectionId])
   @@index([semester])
   @@map("student_profile")
 }

@@ -26,7 +26,7 @@ interface Props {
   lectures: LectureView[];
   calendar: CalendarSummary;
   slots: SlotView[];
-  options: Pick<FilterOptions, "batches" | "divisions" | "subjects" | "rooms"> & Partial<Pick<FilterOptions, "faculty">>;
+  options: Pick<FilterOptions, "sections" | "subjects" | "rooms"> & Partial<Pick<FilterOptions, "faculty">>;
   plans: PlanSummary[];
 }
 
@@ -36,9 +36,7 @@ export function ExtraClassesManager({ lectures, calendar, slots, options, plans 
   const [converting, setConverting] = useState<LectureView | null>(null);
 
   const subjects = options.subjects.filter((s) => s.departmentId === calendar.departmentId && s.semester === calendar.semester);
-  const batchIds = new Set(options.batches.filter((b) => b.departmentId === calendar.departmentId).map((b) => b.id));
-  const divisions = options.divisions.filter((d) => batchIds.has(d.batchId));
-  const batchName = (id: string) => options.batches.find((b) => b.id === id)?.name ?? "";
+  const sections = options.sections.filter((s) => s.departmentId === calendar.departmentId);
 
   return (
     <Section
@@ -55,7 +53,7 @@ export function ExtraClassesManager({ lectures, calendar, slots, options, plans 
                 <TableHead>Date</TableHead>
                 <TableHead>Time</TableHead>
                 <TableHead>Subject</TableHead>
-                <TableHead>Division</TableHead>
+                <TableHead>Section</TableHead>
                 <TableHead>Faculty</TableHead>
                 <TableHead>Reason</TableHead>
                 <TableHead>Status</TableHead>
@@ -68,7 +66,7 @@ export function ExtraClassesManager({ lectures, calendar, slots, options, plans 
                   <TableCell className="whitespace-nowrap text-xs">{formatDay(l.date)}</TableCell>
                   <TableCell className="font-mono text-xs">{timeRange(l.startMinutes, l.endMinutes)}</TableCell>
                   <TableCell className="max-w-56 truncate"><span className="font-mono text-xs">{l.subjectCode}</span> <TypeTag type={l.type} /> <ExtraTag /> {l.topic}</TableCell>
-                  <TableCell className="whitespace-nowrap">{l.batchName} {l.divisionName}</TableCell>
+                  <TableCell className="whitespace-nowrap">Section {l.sectionName} · {l.programLabel}</TableCell>
                   <TableCell className="max-w-40 truncate">{l.facultyName}</TableCell>
                   <TableCell className="max-w-48 truncate text-muted-foreground">{l.extraReason ?? "—"}</TableCell>
                   <TableCell><LectureStatusBadge status={l.status} /></TableCell>
@@ -96,7 +94,7 @@ export function ExtraClassesManager({ lectures, calendar, slots, options, plans 
         calendar={calendar}
         slots={slots}
         subjects={subjects}
-        divisions={divisions.map((d) => ({ id: d.id, label: `${batchName(d.batchId)} ${d.name}` }))}
+        sections={sections.map((d) => ({ id: d.id, label: d.label }))}
         rooms={options.rooms.filter((r) => r.isActive)}
       />
       <ConvertDialog lecture={converting} plans={plans} onClose={() => setConverting(null)} onDone={() => { setConverting(null); router.refresh(); }} />
@@ -111,14 +109,14 @@ interface CreateProps {
   calendar: CalendarSummary;
   slots: SlotView[];
   subjects: FilterOptions["subjects"];
-  divisions: { id: string; label: string }[];
+  sections: { id: string; label: string }[];
   rooms: FilterOptions["rooms"];
 }
 
-function CreateDialog({ open, onClose, onDone, calendar, slots, subjects, divisions, rooms }: CreateProps) {
+function CreateDialog({ open, onClose, onDone, calendar, slots, subjects, sections, rooms }: CreateProps) {
   const [busy, setBusy] = useState(false);
   const [subjectId, setSubjectId] = useState("");
-  const [divisionId, setDivisionId] = useState("");
+  const [sectionId, setSectionId] = useState("");
   const [type, setType] = useState<(typeof LECTURE_TYPES)[number]>("THEORY");
   const [topic, setTopic] = useState("");
   const [facultyId, setFacultyId] = useState("");
@@ -126,15 +124,15 @@ function CreateDialog({ open, onClose, onDone, calendar, slots, subjects, divisi
   const [slotId, setSlotId] = useState("");
   const [roomId, setRoomId] = useState(NO_ROOM);
   const [reason, setReason] = useState("");
-  const { faculty, loading: loadingFaculty } = useEligibleFaculty({ subjectId, divisionId, academicYear: calendar.academicYear });
-  const valid = subjectId && divisionId && facultyId && date && slotId && topic.trim().length >= 2 && reason.trim().length >= 3;
+  const { faculty, loading: loadingFaculty } = useEligibleFaculty({ subjectId, sectionId, academicYear: calendar.academicYear });
+  const valid = subjectId && sectionId && facultyId && date && slotId && topic.trim().length >= 2 && reason.trim().length >= 3;
 
   async function submit() {
     setBusy(true);
     try {
       await apiRequest(`${base}/lectures`, "POST", {
         subjectId,
-        divisionId,
+        sectionId,
         academicYear: calendar.academicYear,
         type,
         topic,
@@ -169,10 +167,10 @@ function CreateDialog({ open, onClose, onDone, calendar, slots, subjects, divisi
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="ex-division">Division</Label>
-            <Select value={divisionId} onValueChange={(v) => { setDivisionId(v); setFacultyId(""); }}>
-              <SelectTrigger id="ex-division" className="w-full"><SelectValue placeholder="Select division" /></SelectTrigger>
-              <SelectContent>{divisions.map((d) => <SelectItem key={d.id} value={d.id}>{d.label}</SelectItem>)}</SelectContent>
+            <Label htmlFor="ex-section">Section</Label>
+            <Select value={sectionId} onValueChange={(v) => { setSectionId(v); setFacultyId(""); }}>
+              <SelectTrigger id="ex-section" className="w-full"><SelectValue placeholder="Select section" /></SelectTrigger>
+              <SelectContent>{sections.map((d) => <SelectItem key={d.id} value={d.id}>{d.label}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           <div className="space-y-1.5">
@@ -185,10 +183,10 @@ function CreateDialog({ open, onClose, onDone, calendar, slots, subjects, divisi
           <div className="space-y-1.5">
             <Label htmlFor="ex-faculty">Faculty</Label>
             <Select value={facultyId} onValueChange={setFacultyId}>
-              <SelectTrigger id="ex-faculty" className="w-full" disabled={!subjectId || !divisionId}><SelectValue placeholder={!subjectId || !divisionId ? "Select subject and division first" : loadingFaculty ? "Loading…" : faculty.length ? "Select faculty" : "No faculty assigned"} /></SelectTrigger>
+              <SelectTrigger id="ex-faculty" className="w-full" disabled={!subjectId || !sectionId}><SelectValue placeholder={!subjectId || !sectionId ? "Select subject and section first" : loadingFaculty ? "Loading…" : faculty.length ? "Select faculty" : "No faculty assigned"} /></SelectTrigger>
               <SelectContent>{faculty.map((f) => <SelectItem key={f.id} value={f.id}>{f.name}</SelectItem>)}</SelectContent>
             </Select>
-            {subjectId && divisionId && !loadingFaculty && faculty.length === 0 && <p className="text-xs text-muted-foreground">Only faculty assigned to this subject and division can be selected. Assign them in Attendance first.</p>}
+            {subjectId && sectionId && !loadingFaculty && faculty.length === 0 && <p className="text-xs text-muted-foreground">Only faculty assigned to this subject and section can be selected. Assign them in Attendance first.</p>}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="ex-date">Date</Label>
@@ -250,7 +248,7 @@ interface ConvertFormProps {
 }
 
 function ConvertForm({ lecture, plans, busy, setBusy, onClose, onDone }: ConvertFormProps) {
-  const plan = plans.find((p) => p.subjectId === lecture.subjectId && p.divisionId === lecture.divisionId && p.academicYear === lecture.academicYear);
+  const plan = plans.find((p) => p.subjectId === lecture.subjectId && p.sectionId === lecture.sectionId && p.academicYear === lecture.academicYear);
   const [sessions, setSessions] = useState<PlanDetail["sessions"] | null>(plan ? null : []);
   const [plannedSessionId, setPlannedSessionId] = useState("");
   const [reason, setReason] = useState("");
@@ -292,11 +290,11 @@ function ConvertForm({ lecture, plans, busy, setBusy, onClose, onDone }: Convert
     <>
       <DialogHeader>
         <DialogTitle>Count as a planned session</DialogTitle>
-        <DialogDescription>{lecture.subjectCode} · {lecture.divisionName} · {formatDay(lecture.date)}</DialogDescription>
+        <DialogDescription>{lecture.subjectCode} · {lecture.sectionName} · {formatDay(lecture.date)}</DialogDescription>
       </DialogHeader>
       <div className="space-y-3">
         {!plan ? (
-          <p className="text-sm text-muted-foreground">There is no lecture plan for this subject and division.</p>
+          <p className="text-sm text-muted-foreground">There is no lecture plan for this subject and section.</p>
         ) : (
           <div className="space-y-1.5">
             <Label htmlFor="cv-session">Planned session</Label>

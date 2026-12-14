@@ -6,25 +6,21 @@ import { authorizeModule } from "@/modules/access";
 import { recordAudit, type AuditAction } from "@/modules/audit";
 import { assertDepartmentUsable } from "./resolve";
 import type {
-  BatchInput,
   ProgramInput,
   UpdateProgramInput,
   DepartmentInput,
-  DivisionInput,
   SchoolInput,
+  SectionInput,
   SemesterInput,
   StructureListQuery,
-  UpdateBatchInput,
+  UpdateSectionInput,
 } from "./schemas";
 import {
-  emptyTree,
-  type BatchRow,
-  type BatchStatus,
   type DepartmentRow,
-  type DivisionRow,
   type Page,
   type ProgramRow,
   type SchoolRow,
+  type SectionRow,
   type SemesterRow,
   type StructureKind,
   type StructureTree,
@@ -88,11 +84,12 @@ export async function listDepartments(actor: Actor, q: StructureListQuery): Prom
       orderBy: { name: "asc" },
       skip: (q.page - 1) * q.size,
       take: q.size,
-      include: { school: { select: { name: true } }, _count: { select: { batches: true, semesters: true, profiles: true } } },
+      include: { school: { select: { name: true } }, _count: { select: { programs: true, semesters: true, profiles: true } } },
     }),
   ]);
+  const sectionCounts = await Promise.all(rows.map((d) => prisma.section.count({ where: { program: { departmentId: d.id } } })));
   return page(
-    rows.map((d) => ({
+    rows.map((d, i) => ({
       id: d.id,
       code: d.code,
       name: d.name,
@@ -100,7 +97,8 @@ export async function listDepartments(actor: Actor, q: StructureListQuery): Prom
       isActive: d.isActive,
       schoolId: d.schoolId,
       schoolName: d.school?.name ?? null,
-      batches: d._count.batches,
+      programs: d._count.programs,
+      sections: sectionCounts[i],
       semesters: d._count.semesters,
       students: d._count.profiles,
     })),
@@ -124,87 +122,72 @@ export async function listPrograms(actor: Actor, q: StructureListQuery): Promise
       orderBy: [{ name: "asc" }, { id: "asc" }],
       skip: (q.page - 1) * q.size,
       take: q.size,
-      include: { department: { select: { name: true } }, _count: { select: { batches: true, offerings: true } } },
+      include: { department: { select: { name: true, schoolId: true, school: { select: { name: true } } } }, _count: { select: { offerings: true } } },
     }),
   ]);
-  return page(
-    rows.map((p) => ({ id: p.id, code: p.code, name: p.name, description: p.description, isActive: p.isActive, departmentId: p.departmentId, departmentName: p.department.name, batches: p._count.batches, offerings: p._count.offerings })),
-    total,
-    q,
+  const counts = await Promise.all(
+    rows.map((p) => Promise.all([prisma.section.count({ where: { programId: p.id } }), prisma.studentProfile.count({ where: { section: { programId: p.id } } })])),
   );
-}
-
-export async function listBatches(actor: Actor, q: StructureListQuery): Promise<Page<BatchRow>> {
-  await authorizeModule(actor, MODULE, "VIEW");
-  const where: Prisma.BatchWhereInput = {
-    ...activeFilter(q.status),
-    ...(q.departmentId ? { departmentId: q.departmentId } : {}),
-    ...(q.programId ? { programId: q.programId } : {}),
-    ...(q.schoolId ? { department: { schoolId: q.schoolId } } : {}),
-    ...(q.q ? { name: contains(q.q) } : {}),
-  };
-  const [total, rows] = await Promise.all([
-    prisma.batch.count({ where }),
-    prisma.batch.findMany({
-      where,
-      orderBy: [{ admissionYear: "desc" }, { name: "asc" }],
-      skip: (q.page - 1) * q.size,
-      take: q.size,
-      include: { department: { select: { name: true } }, program: { select: { name: true } }, _count: { select: { divisions: true, students: true } } },
-    }),
-  ]);
   return page(
-    rows.map((b) => ({
-      id: b.id,
-      departmentId: b.departmentId,
-      departmentName: b.department.name,
-      programId: b.programId,
-      programName: b.program?.name ?? null,
-      name: b.name,
-      admissionYear: b.admissionYear,
-      startYear: b.startYear,
-      expectedEndYear: b.expectedEndYear,
-      status: b.status,
-      isActive: b.isActive,
-      divisions: b._count.divisions,
-      students: b._count.students,
+    rows.map((p, i) => ({
+      id: p.id,
+      code: p.code,
+      name: p.name,
+      description: p.description,
+      isActive: p.isActive,
+      departmentId: p.departmentId,
+      departmentName: p.department.name,
+      schoolId: p.department.schoolId,
+      schoolName: p.department.school?.name ?? null,
+      sections: counts[i][0],
+      students: counts[i][1],
+      offerings: p._count.offerings,
     })),
     total,
     q,
   );
 }
 
-export async function listDivisions(actor: Actor, q: StructureListQuery): Promise<Page<DivisionRow>> {
+export async function listSections(actor: Actor, q: StructureListQuery): Promise<Page<SectionRow>> {
   await authorizeModule(actor, MODULE, "VIEW");
-  const where: Prisma.DivisionWhereInput = {
+  const where: Prisma.SectionWhereInput = {
     ...activeFilter(q.status),
-    ...(q.batchId ? { batchId: q.batchId } : {}),
-    ...(q.departmentId ? { batch: { departmentId: q.departmentId } } : {}),
+    ...(q.programId ? { programId: q.programId } : {}),
+    ...(q.departmentId || q.schoolId
+      ? { program: { ...(q.departmentId ? { departmentId: q.departmentId } : {}), ...(q.schoolId ? { department: { schoolId: q.schoolId } } : {}) } }
+      : {}),
+    ...(q.year ? { admissionYear: q.year } : {}),
     ...(q.q ? { name: contains(q.q) } : {}),
   };
   const [total, rows] = await Promise.all([
-    prisma.division.count({ where }),
-    prisma.division.findMany({
+    prisma.section.count({ where }),
+    prisma.section.findMany({
       where,
-      orderBy: [{ batch: { admissionYear: "desc" } }, { name: "asc" }],
+      orderBy: [{ program: { name: "asc" } }, { admissionYear: "desc" }, { name: "asc" }],
       skip: (q.page - 1) * q.size,
       take: q.size,
       include: {
-        batch: { select: { name: true, departmentId: true, department: { select: { name: true } } } },
+        program: { select: { id: true, code: true, name: true, departmentId: true, department: { select: { name: true, schoolId: true, school: { select: { name: true } } } } } },
         _count: { select: { students: true } },
       },
     }),
   ]);
   return page(
-    rows.map((d) => ({
-      id: d.id,
-      batchId: d.batchId,
-      batchName: d.batch.name,
-      departmentId: d.batch.departmentId,
-      departmentName: d.batch.department.name,
-      name: d.name,
-      isActive: d.isActive,
-      students: d._count.students,
+    rows.map((s) => ({
+      id: s.id,
+      name: s.name,
+      isActive: s.isActive,
+      status: s.status,
+      programId: s.program.id,
+      programCode: s.program.code,
+      programName: s.program.name,
+      departmentId: s.program.departmentId,
+      departmentName: s.program.department.name,
+      schoolId: s.program.department.schoolId,
+      schoolName: s.program.department.school?.name ?? null,
+      admissionYear: s.admissionYear,
+      expectedGraduationYear: s.expectedGraduationYear,
+      students: s._count.students,
     })),
     total,
     q,
@@ -242,31 +225,32 @@ export async function listSemesters(actor: Actor, q: StructureListQuery): Promis
  */
 export async function loadStructure(opts: { includeInactive: boolean; departmentIds?: string[] | null }): Promise<StructureTree> {
   const active = opts.includeInactive ? {} : { isActive: true };
-  const [schools, allDepartments, programs, batches, divisions, semesters] = await Promise.all([
+  const [schools, allDepartments, programs, sectionRows, semesters] = await Promise.all([
     prisma.school.findMany({ where: active, orderBy: { name: "asc" }, select: { id: true, code: true, name: true, isActive: true } }),
     prisma.department.findMany({ where: active, orderBy: { name: "asc" }, select: { id: true, code: true, name: true, schoolId: true, isActive: true } }),
     prisma.program.findMany({ where: active, orderBy: { name: "asc" }, select: { id: true, departmentId: true, code: true, name: true, isActive: true } }),
-    prisma.batch.findMany({
+    prisma.section.findMany({
       where: active,
       orderBy: [{ admissionYear: "desc" }, { name: "asc" }],
-      select: { id: true, departmentId: true, programId: true, name: true, admissionYear: true, status: true, isActive: true },
+      select: { id: true, programId: true, name: true, admissionYear: true, expectedGraduationYear: true, status: true, isActive: true },
     }),
-    prisma.division.findMany({ where: active, orderBy: { name: "asc" }, select: { id: true, batchId: true, name: true, isActive: true } }),
     prisma.semester.findMany({ where: active, orderBy: { number: "asc" }, select: { id: true, departmentId: true, number: true, name: true, isActive: true } }),
   ]);
-  if (!opts.departmentIds) return { ...emptyTree(), schools, departments: allDepartments, programs, batches, divisions, semesters };
-  const scope = new Set(opts.departmentIds);
-  const departments = allDepartments.filter((d) => scope.has(d.id));
+  const scope = opts.departmentIds ? new Set(opts.departmentIds) : null;
+  const departments = scope ? allDepartments.filter((d) => scope.has(d.id)) : allDepartments;
   const schoolIds = new Set(departments.map((d) => d.schoolId));
-  const scopedBatches = batches.filter((b) => scope.has(b.departmentId));
-  const batchIds = new Set(scopedBatches.map((b) => b.id));
+  const scopedPrograms = scope ? programs.filter((p) => scope.has(p.departmentId)) : programs;
+  const departmentOfProgram = new Map(scopedPrograms.map((p) => [p.id, p.departmentId]));
+  const sections = sectionRows.flatMap((s) => {
+    const departmentId = departmentOfProgram.get(s.programId);
+    return departmentId ? [{ ...s, departmentId }] : [];
+  });
   return {
-    schools: schools.filter((s) => schoolIds.has(s.id)),
+    schools: scope ? schools.filter((s) => schoolIds.has(s.id)) : schools,
     departments,
-    programs: programs.filter((p) => scope.has(p.departmentId)),
-    batches: scopedBatches,
-    divisions: divisions.filter((d) => batchIds.has(d.batchId)),
-    semesters: semesters.filter((m) => scope.has(m.departmentId)),
+    programs: scopedPrograms,
+    sections,
+    semesters: scope ? semesters.filter((m) => scope.has(m.departmentId)) : semesters,
   };
 }
 
@@ -367,13 +351,6 @@ export async function updateDepartment(actor: Actor, id: string, input: Departme
   }
 }
 
-async function assertProgramInDepartment(tx: Prisma.TransactionClient, programId: string | null | undefined, departmentId: string) {
-  if (!programId) return;
-  const program = await tx.program.findUnique({ where: { id: programId }, select: { departmentId: true, isActive: true } });
-  if (!program || program.departmentId !== departmentId) throw AppError.validation("The program does not belong to this department");
-  if (!program.isActive) throw AppError.validation("The program is inactive");
-}
-
 export async function createProgram(actor: Actor, input: ProgramInput) {
   await authorizeModule(actor, MODULE, "CREATE");
   try {
@@ -406,83 +383,53 @@ export async function updateProgram(actor: Actor, id: string, input: UpdateProgr
   }
 }
 
-export async function createBatch(actor: Actor, input: BatchInput) {
+const duplicateSection = (name: string) => `Section ${name} already exists for this program and admission year`;
+
+export async function createSection(actor: Actor, input: SectionInput) {
   await authorizeModule(actor, MODULE, "CREATE");
   try {
     return await prisma.$transaction(async (tx) => {
-      await assertDepartmentUsable(tx, input.departmentId);
-      await assertProgramInDepartment(tx, input.programId, input.departmentId);
-      const row = await tx.batch.create({ data: { ...input, programId: input.programId ?? null } });
-      await audit(tx, actor, "STRUCTURE_CREATED", "batches", row.id, row.name, `Created batch ${row.name} (admission ${row.admissionYear})`, {
-        departmentId: row.departmentId,
+      const program = await tx.program.findUnique({ where: { id: input.programId } });
+      if (!program) throw AppError.validation("Program not found");
+      if (!program.isActive) throw AppError.validation("The program is inactive; activate it before adding sections");
+      await assertDepartmentUsable(tx, program.departmentId);
+      const clash = await tx.section.findFirst({ where: { programId: program.id, admissionYear: input.admissionYear, name: { equals: input.name, mode: "insensitive" } } });
+      if (clash) throw AppError.conflict(duplicateSection(input.name));
+      const row = await tx.section.create({
+        data: { programId: program.id, name: input.name, admissionYear: input.admissionYear, expectedGraduationYear: input.expectedGraduationYear },
+      });
+      await audit(tx, actor, "STRUCTURE_CREATED", "sections", row.id, row.name, `Created section ${row.name} of ${program.name} (admission year ${input.admissionYear})`, {
+        programId: program.id,
+        admissionYear: input.admissionYear,
       });
       return row;
     });
   } catch (err) {
-    return mapConflict(err, `Batch "${input.name}" already exists in this department`);
+    return mapConflict(err, duplicateSection(input.name));
   }
 }
 
-export async function updateBatch(actor: Actor, id: string, input: UpdateBatchInput) {
+/** Renames a section and/or changes its expected graduation year. Program and admission year are fixed. */
+export async function updateSection(actor: Actor, id: string, input: UpdateSectionInput) {
   await authorizeModule(actor, MODULE, "EDIT");
   try {
     return await prisma.$transaction(async (tx) => {
-      const before = await tx.batch.findUnique({ where: { id } });
-      if (!before) throw AppError.notFound("Batch not found");
-      if (input.programId !== undefined) await assertProgramInDepartment(tx, input.programId, before.departmentId);
-      const row = await tx.batch.update({ where: { id }, data: input });
-      if (row.name !== before.name) {
-        // Label snapshots follow the rename; closed mapping history keeps the name it was recorded with.
-        await tx.studentProfile.updateMany({ where: { batchId: id }, data: { batch: row.name } });
-        await tx.examination.updateMany({ where: { batchId: id }, data: { batch: row.name } });
-        await tx.studentAcademicMapping.updateMany({ where: { batchId: id, effectiveTo: null }, data: { batch: row.name } });
+      const before = await tx.section.findUnique({ where: { id }, include: { program: true } });
+      if (!before) throw AppError.notFound("Section not found");
+      if (input.expectedGraduationYear !== null && input.expectedGraduationYear < before.admissionYear) throw AppError.validation("Graduation year cannot be before the admission year");
+      if (input.name.toLowerCase() !== before.name.toLowerCase()) {
+        const clash = await tx.section.findFirst({ where: { id: { not: id }, programId: before.programId, admissionYear: before.admissionYear, name: { equals: input.name, mode: "insensitive" } } });
+        if (clash) throw AppError.conflict(duplicateSection(input.name));
       }
-      await audit(tx, actor, "STRUCTURE_UPDATED", "batches", id, row.name, `Updated batch ${row.name}`, {
-        before: { name: before.name, admissionYear: before.admissionYear, status: before.status },
-        after: { name: row.name, admissionYear: row.admissionYear, status: row.status },
+      const row = await tx.section.update({ where: { id }, data: { name: input.name, expectedGraduationYear: input.expectedGraduationYear } });
+      await audit(tx, actor, "STRUCTURE_UPDATED", "sections", id, row.name, `Updated section ${before.name}${row.name !== before.name ? ` (now ${row.name})` : ""} of ${before.program.name}`, {
+        before: { name: before.name, expectedGraduationYear: before.expectedGraduationYear },
+        after: { name: row.name, expectedGraduationYear: input.expectedGraduationYear },
       });
       return row;
     });
   } catch (err) {
-    return mapConflict(err, `Batch "${input.name}" already exists in this department`);
-  }
-}
-
-export async function createDivision(actor: Actor, input: DivisionInput) {
-  await authorizeModule(actor, MODULE, "CREATE");
-  try {
-    return await prisma.$transaction(async (tx) => {
-      const batch = await tx.batch.findUnique({ where: { id: input.batchId } });
-      if (!batch) throw AppError.validation("Batch not found");
-      if (!batch.isActive) throw AppError.validation("The batch is inactive; activate it before adding divisions");
-      const row = await tx.division.create({ data: input });
-      await audit(tx, actor, "STRUCTURE_CREATED", "divisions", row.id, row.name, `Created division ${row.name} in batch ${batch.name}`, { batchId: batch.id });
-      return row;
-    });
-  } catch (err) {
-    return mapConflict(err, `Division "${input.name}" already exists in this batch`);
-  }
-}
-
-export async function updateDivision(actor: Actor, id: string, input: { name: string }) {
-  await authorizeModule(actor, MODULE, "EDIT");
-  try {
-    return await prisma.$transaction(async (tx) => {
-      const before = await tx.division.findUnique({ where: { id } });
-      if (!before) throw AppError.notFound("Division not found");
-      const row = await tx.division.update({ where: { id }, data: { name: input.name } });
-      if (row.name !== before.name) {
-        await tx.studentProfile.updateMany({ where: { divisionId: id }, data: { division: row.name } });
-        await tx.studentAcademicMapping.updateMany({ where: { divisionId: id, effectiveTo: null }, data: { division: row.name } });
-      }
-      await audit(tx, actor, "STRUCTURE_UPDATED", "divisions", id, row.name, `Renamed division ${before.name} to ${row.name}`, {
-        before: { name: before.name },
-        after: { name: row.name },
-      });
-      return row;
-    });
-  } catch (err) {
-    return mapConflict(err, `Division "${input.name}" already exists in this batch`);
+    return mapConflict(err, duplicateSection(input.name));
   }
 }
 
@@ -550,8 +497,8 @@ export async function setStructureActive(actor: Actor, kind: StructureKind, id: 
         const row = await tx.department.findUnique({ where: { id }, include: { school: true } });
         if (!row) throw AppError.notFound("Department not found");
         label = row.code;
-        if (!isActive && (await tx.batch.count({ where: { departmentId: id, isActive: true } })) > 0) {
-          throw AppError.conflict("Deactivate this department's active batches first");
+        if (!isActive && (await tx.program.count({ where: { departmentId: id, isActive: true } })) > 0) {
+          throw AppError.conflict("Deactivate this department's active programs first");
         }
         if (isActive && row.school && !row.school.isActive) throw AppError.conflict("Activate the school first");
         await tx.department.update({ where: { id }, data: { isActive } });
@@ -561,30 +508,19 @@ export async function setStructureActive(actor: Actor, kind: StructureKind, id: 
         const row = await tx.program.findUnique({ where: { id }, include: { department: true } });
         if (!row) throw AppError.notFound("Program not found");
         label = row.code;
-        if (!isActive && (await tx.batch.count({ where: { programId: id, isActive: true } })) > 0) {
-          throw AppError.conflict("Deactivate this program's active batches first");
+        if (!isActive && (await tx.section.count({ where: { isActive: true, programId: id } })) > 0) {
+          throw AppError.conflict("Archive this program's active sections first");
         }
         if (isActive && !row.department.isActive) throw AppError.conflict("Activate the department first");
         await tx.program.update({ where: { id }, data: { isActive } });
         break;
       }
-      case "batches": {
-        const row = await tx.batch.findUnique({ where: { id }, include: { department: true } });
-        if (!row) throw AppError.notFound("Batch not found");
+      case "sections": {
+        const row = await tx.section.findUnique({ where: { id }, include: { program: { include: { department: true } } } });
+        if (!row) throw AppError.notFound("Section not found");
         label = row.name;
-        if (!isActive && (await tx.division.count({ where: { batchId: id, isActive: true } })) > 0) {
-          throw AppError.conflict("Deactivate this batch's active divisions first");
-        }
-        if (isActive && !row.department.isActive) throw AppError.conflict("Activate the department first");
-        await tx.batch.update({ where: { id }, data: { isActive } });
-        break;
-      }
-      case "divisions": {
-        const row = await tx.division.findUnique({ where: { id }, include: { batch: true } });
-        if (!row) throw AppError.notFound("Division not found");
-        label = row.name;
-        if (isActive && !row.batch.isActive) throw AppError.conflict("Activate the batch first");
-        await tx.division.update({ where: { id }, data: { isActive } });
+        if (isActive && (!row.program.isActive || !row.program.department.isActive)) throw AppError.conflict("Activate the program first");
+        await tx.section.update({ where: { id }, data: { isActive } });
         break;
       }
       case "semesters": {
@@ -603,7 +539,7 @@ export async function setStructureActive(actor: Actor, kind: StructureKind, id: 
       kind,
       id,
       label,
-      `${isActive ? "Activated" : "Deactivated"} ${kind.slice(0, -1)} ${label}`,
+      `${isActive ? "Activated" : "Archived"} ${kind.slice(0, -1)} ${label}`,
     );
     return { id, isActive };
   });
@@ -630,15 +566,15 @@ export async function deleteStructure(actor: Actor, kind: StructureKind, id: str
           const row = await tx.department.findUnique({ where: { id } });
           if (!row) throw AppError.notFound("Department not found");
           label = row.code;
-          const [batches, subjects, exams, users, programs, offerings] = await Promise.all([
-            tx.batch.count({ where: { departmentId: id } }),
+          const [sections, subjects, exams, users, programs, offerings] = await Promise.all([
+            tx.section.count({ where: { program: { departmentId: id } } }),
             tx.subject.count({ where: { departmentId: id } }),
             tx.examination.count({ where: { departmentId: id } }),
             tx.userProfile.count({ where: { departmentId: id } }),
             tx.program.count({ where: { departmentId: id } }),
             tx.subjectOffering.count({ where: { departmentId: id } }),
           ]);
-          if (batches + subjects + exams + users + programs + offerings > 0) throw inUse();
+          if (sections + subjects + exams + users + programs + offerings > 0) throw inUse();
           await tx.semester.deleteMany({ where: { departmentId: id } });
           await tx.department.delete({ where: { id } });
           break;
@@ -647,37 +583,31 @@ export async function deleteStructure(actor: Actor, kind: StructureKind, id: str
           const row = await tx.program.findUnique({ where: { id } });
           if (!row) throw AppError.notFound("Program not found");
           label = row.code;
-          const [batches, offerings] = await Promise.all([tx.batch.count({ where: { programId: id } }), tx.subjectOffering.count({ where: { programId: id } })]);
-          if (batches + offerings > 0) throw inUse();
+          const [sections, offerings, exams, thresholds] = await Promise.all([
+            tx.section.count({ where: { programId: id } }),
+            tx.subjectOffering.count({ where: { programId: id } }),
+            tx.examination.count({ where: { programId: id } }),
+            tx.attendanceThreshold.count({ where: { programId: id } }),
+          ]);
+          if (sections + offerings + exams + thresholds > 0) throw inUse();
           await tx.program.delete({ where: { id } });
           break;
         }
-        case "batches": {
-          const row = await tx.batch.findUnique({ where: { id } });
-          if (!row) throw AppError.notFound("Batch not found");
+        case "sections": {
+          const row = await tx.section.findUnique({ where: { id } });
+          if (!row) throw AppError.notFound("Section not found");
           label = row.name;
-          const [divisions, students, mappings, exams, offerings] = await Promise.all([
-            tx.division.count({ where: { batchId: id } }),
-            tx.studentProfile.count({ where: { batchId: id } }),
-            tx.studentAcademicMapping.count({ where: { batchId: id } }),
-            tx.examination.count({ where: { batchId: id } }),
-            tx.subjectOffering.count({ where: { batchId: id } }),
+          const [students, mappings, offerings, sessions, plans, assignments, lectures] = await Promise.all([
+            tx.studentProfile.count({ where: { sectionId: id } }),
+            tx.studentAcademicMapping.count({ where: { sectionId: id } }),
+            tx.subjectOffering.count({ where: { sectionId: id } }),
+            tx.attendanceSession.count({ where: { sectionId: id } }),
+            tx.subjectLecturePlan.count({ where: { sectionId: id } }),
+            tx.facultySubjectAssignment.count({ where: { sectionId: id } }),
+            tx.lectureSession.count({ where: { sectionId: id } }),
           ]);
-          if (divisions + students + mappings + exams + offerings > 0) throw inUse();
-          await tx.batch.delete({ where: { id } });
-          break;
-        }
-        case "divisions": {
-          const row = await tx.division.findUnique({ where: { id } });
-          if (!row) throw AppError.notFound("Division not found");
-          label = row.name;
-          const [students, mappings, offerings] = await Promise.all([
-            tx.studentProfile.count({ where: { divisionId: id } }),
-            tx.studentAcademicMapping.count({ where: { divisionId: id } }),
-            tx.subjectOffering.count({ where: { divisionId: id } }),
-          ]);
-          if (students + mappings + offerings > 0) throw inUse();
-          await tx.division.delete({ where: { id } });
+          if (students + mappings + offerings + sessions + plans + assignments + lectures > 0) throw inUse();
+          await tx.section.delete({ where: { id } });
           break;
         }
         case "semesters": {
@@ -702,8 +632,6 @@ export async function deleteStructure(actor: Actor, kind: StructureKind, id: str
     return mapConflict(err, "This record is in use");
   }
 }
-
-export type { BatchStatus };
 
 /* ------------------------------ history & usage ----------------------------- */
 
@@ -731,20 +659,23 @@ export interface StructureOverview {
 export async function getStructureOverview(actor: Actor): Promise<StructureOverview> {
   await authorizeModule(actor, MODULE, "VIEW");
   const tree = await loadStructure({ includeInactive: true });
-  const counts = Object.fromEntries(
-    (Object.keys(tree) as StructureKind[]).map((k) => [k, { active: tree[k].filter((x) => x.isActive).length, total: tree[k].length }]),
-  ) as StructureOverview["counts"];
+  const tally = (rows: { isActive: boolean }[]) => ({ active: rows.filter((x) => x.isActive).length, total: rows.length });
+  const counts: StructureOverview["counts"] = {
+    schools: tally(tree.schools),
+    departments: tally(tree.departments),
+    programs: tally(tree.programs),
+    sections: tally(tree.sections),
+    semesters: tally(tree.semesters),
+  };
   const [students, activeOfferings] = await Promise.all([
     prisma.studentProfile.count(),
     prisma.subjectOffering.count({ where: { status: "ACTIVE" } }),
   ]);
   const deptWithoutSchool = tree.departments.filter((d) => d.isActive && !d.schoolId).length;
-  const batchWithoutProgram = tree.batches.filter((b) => b.isActive && !b.programId).length;
-  const batchWithoutDivision = tree.batches.filter((b) => b.isActive && !tree.divisions.some((d) => d.batchId === b.id && d.isActive)).length;
+  const programWithoutSection = tree.programs.filter((p) => p.isActive && !tree.sections.some((s) => s.programId === p.id && s.isActive)).length;
   const gaps = [
     { label: "department(s) are not assigned to a school", count: deptWithoutSchool, href: "/admin/structure?tab=hierarchy&kind=departments" },
-    { label: "active batch(es) have no program (optional, helps reporting)", count: batchWithoutProgram, href: "/admin/structure?tab=hierarchy&kind=batches" },
-    { label: "active batch(es) have no division", count: batchWithoutDivision, href: "/admin/structure?tab=hierarchy&kind=divisions" },
+    { label: "active program(s) have no section", count: programWithoutSection, href: "/admin/structure?tab=hierarchy&kind=sections" },
   ].filter((g) => g.count > 0);
   return { counts, students, activeOfferings, gaps };
 }

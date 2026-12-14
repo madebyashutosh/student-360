@@ -64,8 +64,8 @@ const COLUMN_LABELS: Record<string, string> = {
   student: "Student",
   admissionNumber: "Admission number",
   department: "Department",
-  batch: "Batch",
-  division: "Division",
+  program: "Program",
+  section: "Section",
   semester: "Semester",
   admissionYear: "Admission year",
   academicStatus: "Academic status",
@@ -74,7 +74,7 @@ const COLUMN_LABELS: Record<string, string> = {
 };
 
 const ALL = "all";
-const SINGLE_FILTERS = ["school", "dept", "batch", "division", "semester", "year"] as const;
+const SINGLE_FILTERS = ["school", "dept", "program", "year", "section", "semester"] as const;
 type SingleFilter = (typeof SINGLE_FILTERS)[number];
 
 interface Props {
@@ -223,8 +223,8 @@ export function StudentsTable({ result, options, sort, can }: Props) {
           header: () => "Department",
           cell: ({ row }) => <span className="block truncate">{row.original.department?.name ?? "—"}</span>,
         }),
-        helper.display({ id: "batch", size: 100, minSize: 80, maxSize: 200, header: () => "Batch", cell: ({ row }) => row.original.batch ?? "—" }),
-        helper.display({ id: "division", size: 100, minSize: 80, maxSize: 200, header: () => "Division", cell: ({ row }) => row.original.division ?? "—" }),
+        helper.display({ id: "program", size: 160, minSize: 100, maxSize: 260, header: () => "Program", cell: ({ row }) => <span className="block truncate">{row.original.program?.name ?? "—"}</span> }),
+        helper.display({ id: "section", size: 100, minSize: 80, maxSize: 200, header: () => "Section", cell: ({ row }) => row.original.section ?? "—" }),
         helper.display({
           id: "semester",
           size: 120,
@@ -353,7 +353,7 @@ export function StudentsTable({ result, options, sort, can }: Props) {
 
   const first = result.total === 0 ? 0 : (result.page - 1) * result.pageSize + 1;
   const last = Math.min(result.page * result.pageSize, result.total);
-  const narrowed = narrowStructure(options.structure, { school: params.get("school"), dept: params.get("dept"), batch: params.get("batch") });
+  const narrowed = narrowStructure(options.structure, { school: params.get("school"), dept: params.get("dept"), program: params.get("program"), year: params.get("year") });
 
   return (
     <div className="space-y-3">
@@ -368,10 +368,10 @@ export function StudentsTable({ result, options, sort, can }: Props) {
         />
         {selectFilter("school", "School", options.schools.map((s) => ({ value: s.id, label: s.name })))}
         {selectFilter("dept", "Department", narrowed.departments.map((d) => ({ value: d.id, label: d.name })))}
-        {selectFilter("batch", "Batch", narrowed.batches.map((b) => ({ value: b, label: b })))}
-        {selectFilter("division", "Division", narrowed.divisions.map((d) => ({ value: d, label: d })))}
+        {selectFilter("program", "Program", narrowed.programs.map((p) => ({ value: p.id, label: p.name })))}
+        {selectFilter("year", "Admission year", narrowed.years.map((y) => ({ value: String(y), label: String(y) })))}
+        {selectFilter("section", "Section", narrowed.sections)}
         {selectFilter("semester", "Semester", narrowed.semesters.map((s) => ({ value: String(s), label: String(s) })))}
-        {selectFilter("year", "Year", options.admissionYears.map((y) => ({ value: String(y), label: String(y) })))}
         <DataTableFacetedFilter
           title="Academic"
           selected={list("academic")}

@@ -25,9 +25,9 @@ The sidebar is generated from the module registry (`src/modules/access/registry.
 
 - **Academic Records** (`/academics`): dashboard with trends; `marks` (upload wizard, import history); `examinations` (create, review, publish, withdraw); `structure` ("Subjects & grading": subject CRUD, per-student subject allocation, grading schemes); `students/[id]` (a student's academic record). Student profile has an Academics tab.
 - **Attendance** (`/attendance`): dashboard; `mark` (sessions, marking, corrections); `students/[id]`; `eligibility`; `import`; `reports`; `settings` (thresholds, faculty-subject assignments).
-- **Academic Ops** (`/academic-operations`): overview (pace, alerts); `plans` and `plans/[id]` (lecture plans per subject + division + year, planned sessions); `calendar` (semester calendars, slots, weekly pattern, holidays, rooms); `timetable` (generation preview, publish, views); `schedule` (reschedule, cancel, shift, reassign); `extra-classes`; `my-lectures`; `progress`; `alerts`; `changes`.
+- **Academic Ops** (`/academic-operations`): overview (pace, alerts); `plans` and `plans/[id]` (lecture plans per subject + section + year, planned sessions); `calendar` (semester calendars, slots, weekly pattern, holidays, rooms); `timetable` (generation preview, publish, views); `schedule` (reschedule, cancel, shift, reassign); `extra-classes`; `my-lectures`; `progress`; `alerts`; `changes`.
 - **Users** (`/admin/users`, `/admin/users/[id]`): table with bulk actions, import/export, create/edit sheet, detail page with tabs (profile, access, sessions, activity).
-- **Structure** (`/admin/structure`): one tab per Schools, Departments, Batches, Divisions, Semesters; create/edit/activate/delete with safeguards.
+- **Structure** (`/admin/structure`): one tab per Schools, Departments, Programs, Sections, Semesters (updated by ADR-0004; earlier: Batches, Divisions; removed by ADR-0005); create/edit/activate/delete with safeguards.
 - **Modules & Permissions** (`/admin/modules`): permission matrix (role × module × action) and module registry (enable/disable).
 - **Roles** (`/admin/roles`): read-only role list with user and module counts.
 - **Audit Logs**, **Help Center** (guides per module, `HelpHint` in headers).
@@ -35,7 +35,7 @@ The sidebar is generated from the module registry (`src/modules/access/registry.
 ## 3. Database entities and relationships (before)
 
 ```
-School 1─* Department 1─* Batch 1─* Division
+School 1─* Department 1─* Program 1─* Section   (Section stored directly under Program with admissionYear; legacy Batch/Division removed, see ADR-0004/0005)
                     │  └─* Semester (per department, by number)
                     ├─* Subject (code unique per department; semester, credits on the subject)
                     ├─* Examination, SemesterCalendar, AcademicRoom, AttendanceThreshold
@@ -44,7 +44,7 @@ Role (enum, 9 fixed) ─* RolePermission(role, moduleKey, action) *─1 AppModul
 StudentProfile ─* StudentAcademicMapping (history), SubjectAllocation, SubjectResult, AttendanceRecord
 Subject ─* SubjectAllocation, SubjectResult, AttendanceSession, AttendanceThreshold,
           FacultySubjectAssignment, SubjectLecturePlan, LectureSession
-SubjectLecturePlan(subject, batch, division, academicYear, semester, facultyId)
+SubjectLecturePlan(subject, section, academicYear, semester, facultyId)
    ─* PlannedLectureSession ─* TimetableEntry / LectureSession ─* LectureChange
 AuditLog(actor, action, targetType, targetId, changes)
 ```
@@ -55,7 +55,7 @@ Observations: there is **no Program, no AcademicYear entity** (academic year is 
 
 - `Subject` is **department-scoped**: `@@unique([departmentId, code])`, `departmentId` required, `semester` and `credits` stored on the subject. The same course taught in two departments, or in another semester, would be a second row.
 - Everything that refers to a subject uses the subject id (results, allocations, attendance, faculty assignments, plans, lectures), so subject rows can not be merged without rewriting history.
-- `SubjectLecturePlan` is one **operational** plan per (subject, division, academicYear) with its faculty, rooms and ordered `PlannedLectureSession`s; the timetable engine, progress and alerts all read it. It has no versioning, status or ownership of reusable content.
+- `SubjectLecturePlan` is one **operational** plan per (subject, section, academicYear) with its faculty, rooms and ordered `PlannedLectureSession`s; the timetable engine, progress and alerts all read it. It has no versioning, status or ownership of reusable content.
 - Dev database: 1 subject, 0 plans, no duplicate codes. Production data is unknown, so the migration must not assume that.
 
 ## 5. References implementation (before)

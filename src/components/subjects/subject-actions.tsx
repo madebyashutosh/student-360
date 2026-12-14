@@ -20,8 +20,7 @@ const NONE = "__none__";
 export interface StructureOptions {
   departments: { id: string; name: string }[];
   programs: { id: string; name: string; departmentId: string }[];
-  batches: { id: string; name: string; departmentId: string; programId: string | null }[];
-  divisions: { id: string; name: string; batchId: string }[];
+  sections: { id: string; name: string; programId: string; admissionYear: number }[];
 }
 
 function Field({ id, label, error, children }: { id: string; label: string; error?: string; children: React.ReactNode }) {
@@ -123,7 +122,7 @@ interface UsageInfo { usage: SubjectUsage; archiveBlocker: string | null; delete
 
 const USAGE_LABELS: [keyof SubjectUsage, string][] = [
   ["activeOfferings", "active offerings"], ["allocations", "student allocations"], ["results", "results"], ["attendanceSessions", "attendance sessions"],
-  ["facultyAssignments", "faculty assignments"], ["divisionPlans", "division lecture plans"], ["lectures", "lectures"], ["planVersions", "lecture plan versions"], ["requiredBy", "subjects requiring it"],
+  ["facultyAssignments", "faculty assignments"], ["sectionPlans", "section lecture plans"], ["lectures", "lectures"], ["planVersions", "lecture plan versions"], ["requiredBy", "subjects requiring it"],
 ];
 
 /** Archive / restore / delete with the subject's real usage shown before anything changes. */
@@ -188,16 +187,17 @@ export function OfferingFormDialog({ subjectId, subjectOptions, options, trigger
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [f, setF] = useState({ subjectId: subjectId ?? "", departmentId: "", programId: "", batchId: "", divisionId: "", semester: "1", academicYear: "" });
+  const [f, setF] = useState({ subjectId: subjectId ?? "", departmentId: "", programId: "", admissionYear: "", sectionId: "", semester: "1", academicYear: "" });
   const programs = options.programs.filter((p) => p.departmentId === f.departmentId);
-  const batches = options.batches.filter((b) => b.departmentId === f.departmentId && (!f.programId || b.programId === f.programId));
-  const divisions = options.divisions.filter((d) => d.batchId === f.batchId);
+  const programSections = options.sections.filter((s) => s.programId === f.programId);
+  const years = [...new Set(programSections.map((s) => s.admissionYear))].sort((a, b) => b - a);
+  const sections = programSections.filter((s) => String(s.admissionYear) === f.admissionYear);
 
   const save = async () => {
     if (!f.subjectId) { setError("Select a subject."); return; }
     setBusy(true); setError(null);
     try {
-      await apiRequest(`/api/v1/subjects/${f.subjectId}/offerings`, "POST", { departmentId: f.departmentId, programId: f.programId, batchId: f.batchId, divisionId: f.divisionId, semester: f.semester, academicYear: f.academicYear });
+      await apiRequest(`/api/v1/subjects/${f.subjectId}/offerings`, "POST", { departmentId: f.departmentId, programId: f.programId, admissionYear: f.admissionYear, sectionId: f.sectionId, semester: f.semester, academicYear: f.academicYear });
       toast.success("Offering saved");
       setOpen(false);
       router.refresh();
@@ -212,17 +212,17 @@ export function OfferingFormDialog({ subjectId, subjectOptions, options, trigger
         <DialogContent>
           <DialogHeader>
             <DialogTitle>New offering</DialogTitle>
-            <DialogDescription>An offering says where a subject is taught. Leave program, batch and division empty to apply to all of them.</DialogDescription>
+            <DialogDescription>An offering says where a subject is taught. Leave program, admission year and section empty to apply to all of them.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 sm:grid-cols-2">
             {!subjectId && subjectOptions && (
               <div className="sm:col-span-2"><Field id="off-subject" label="Subject"><Choice id="off-subject" value={f.subjectId} onChange={(v) => setF((p) => ({ ...p, subjectId: v }))} options={subjectOptions.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} placeholder="Select subject" /></Field></div>
             )}
-            <Field id="off-dept" label="Department"><Choice id="off-dept" value={f.departmentId} onChange={(v) => setF((p) => ({ ...p, departmentId: v, programId: "", batchId: "", divisionId: "" }))} options={options.departments.map((d) => ({ value: d.id, label: d.name }))} placeholder="Select department" /></Field>
+            <Field id="off-dept" label="Department"><Choice id="off-dept" value={f.departmentId} onChange={(v) => setF((p) => ({ ...p, departmentId: v, programId: "", admissionYear: "", sectionId: "" }))} options={options.departments.map((d) => ({ value: d.id, label: d.name }))} placeholder="Select department" /></Field>
             <Field id="off-sem" label="Semester"><Input id="off-sem" inputMode="numeric" value={f.semester} onChange={(e) => setF((p) => ({ ...p, semester: e.target.value }))} /></Field>
-            <Field id="off-prog" label="Program (optional)"><Choice id="off-prog" value={f.programId} onChange={(v) => setF((p) => ({ ...p, programId: v, batchId: "", divisionId: "" }))} options={programs.map((p) => ({ value: p.id, label: p.name }))} placeholder="All programs" optional="All programs" /></Field>
-            <Field id="off-batch" label="Batch (optional)"><Choice id="off-batch" value={f.batchId} onChange={(v) => setF((p) => ({ ...p, batchId: v, divisionId: "" }))} options={batches.map((b) => ({ value: b.id, label: b.name }))} placeholder="All batches" optional="All batches" /></Field>
-            <Field id="off-div" label="Division (optional)"><Choice id="off-div" value={f.divisionId} onChange={(v) => setF((p) => ({ ...p, divisionId: v }))} options={divisions.map((d) => ({ value: d.id, label: d.name }))} placeholder="All divisions" optional="All divisions" /></Field>
+            <Field id="off-prog" label="Program (optional)"><Choice id="off-prog" value={f.programId} onChange={(v) => setF((p) => ({ ...p, programId: v, admissionYear: "", sectionId: "" }))} options={programs.map((p) => ({ value: p.id, label: p.name }))} placeholder="All programs" optional="All programs" /></Field>
+            <Field id="off-year-adm" label="Admission year (optional)"><Choice id="off-year-adm" value={f.admissionYear} onChange={(v) => setF((p) => ({ ...p, admissionYear: v, sectionId: "" }))} options={years.map((y) => ({ value: String(y), label: String(y) }))} placeholder="All admission years" optional="All admission years" /></Field>
+            <Field id="off-sec" label="Section (optional)"><Choice id="off-sec" value={f.sectionId} onChange={(v) => setF((p) => ({ ...p, sectionId: v }))} options={sections.map((d) => ({ value: d.id, label: `Section ${d.name}` }))} placeholder="All sections" optional="All sections" /></Field>
             <Field id="off-year" label="Academic year (optional)"><Input id="off-year" placeholder="2025-26" value={f.academicYear} onChange={(e) => setF((p) => ({ ...p, academicYear: e.target.value }))} /></Field>
           </div>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

@@ -22,6 +22,7 @@ import {
   type SubjectTab,
 } from "@/modules/subjects";
 import { parse } from "@/lib/errors/http";
+import { structureOptions } from "@/modules/institution/shared";
 
 export const metadata: Metadata = { title: "Subject · Subject Management · Student 360" };
 
@@ -73,7 +74,7 @@ export default async function SubjectPage({ params, searchParams }: { params: Pr
             <section className="rounded-lg border bg-card" aria-label="Where it is used">
               <h2 className="border-b px-4 py-2 text-sm font-semibold">Where it is used</h2>
               <dl className="divide-y text-sm">
-                {([["Active offerings", u.activeOfferings], ["Student allocations", u.allocations], ["Results", u.results], ["Attendance sessions", u.attendanceSessions], ["Division lecture plans", u.divisionPlans], ["Plan versions", u.planVersions]] as const).map(([k, v]) => (
+                {([["Active offerings", u.activeOfferings], ["Student allocations", u.allocations], ["Results", u.results], ["Attendance sessions", u.attendanceSessions], ["Section lecture plans", u.sectionPlans], ["Plan versions", u.planVersions]] as const).map(([k, v]) => (
                   <div key={k} className="flex justify-between px-4 py-2"><dt className="text-muted-foreground">{k}</dt><dd className="font-medium tabular-nums">{v}</dd></div>
                 ))}
               </dl>
@@ -85,7 +86,7 @@ export default async function SubjectPage({ params, searchParams }: { params: Pr
         const [page, tree] = await Promise.all([listOfferings(actor, parse(offeringListQuerySchema, { ...sp, subjectId: id, status: sp.status ?? "all" })), getStructureTree(actor)]);
         return (
           <div className="space-y-3">
-            {edit && subject.isActive && <div className="flex justify-end"><OfferingFormDialog subjectId={id} options={tree} trigger={<Button><Plus /> New offering</Button>} /></div>}
+            {edit && subject.isActive && <div className="flex justify-end"><OfferingFormDialog subjectId={id} options={structureOptions(tree)} trigger={<Button><Plus /> New offering</Button>} /></div>}
             <OfferingsTable page={page} params={{ ...sp }} pathname={base} canWrite={edit} showSubject={false} />
           </div>
         );

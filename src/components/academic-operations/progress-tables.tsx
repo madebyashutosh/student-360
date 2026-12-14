@@ -10,7 +10,7 @@ export function SubjectProgressTable({ subjects, linkPlans }: { subjects: Subjec
       <TableHeader>
         <TableRow>
           <TableHead>Subject</TableHead>
-          <TableHead>Division</TableHead>
+          <TableHead>Section</TableHead>
           <TableHead>Faculty</TableHead>
           <TableHead className="text-right">Theory</TableHead>
           <TableHead className="text-right">Practical</TableHead>
@@ -35,7 +35,7 @@ export function SubjectProgressTable({ subjects, linkPlans }: { subjects: Subjec
                   </>
                 )}
               </TableCell>
-              <TableCell className="whitespace-nowrap">{s.batchName} · {s.divisionName}</TableCell>
+              <TableCell className="whitespace-nowrap">Section {s.sectionName} · {s.programLabel}</TableCell>
               <TableCell className="max-w-40 truncate">{s.facultyName}</TableCell>
               <TableCell className="text-right tabular-nums">{theory.completed}/{theory.required}</TableCell>
               <TableCell className="text-right tabular-nums">{practical.completed}/{practical.required}</TableCell>
@@ -82,7 +82,7 @@ export function ChangesTable({ changes }: { changes: ChangeView[] }) {
             <TableCell className="whitespace-nowrap text-xs">{formatDateTime(c.createdAt)}</TableCell>
             <TableCell><ChangeActionBadge action={c.action} /></TableCell>
             <TableCell className="max-w-48 truncate">
-              <span className="font-mono text-xs">{c.subjectCode}</span> <TypeTag type={c.type} /> {c.divisionName}
+              <span className="font-mono text-xs">{c.subjectCode}</span> <TypeTag type={c.type} /> {c.sectionName}
             </TableCell>
             <TableCell className="max-w-72 text-xs">
               {c.fromDate && c.toDate && (

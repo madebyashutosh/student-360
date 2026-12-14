@@ -31,24 +31,24 @@ export const departmentSchema = z.object({ schoolId: uuid, code, name, descripti
 export const programSchema = z.object({ departmentId: uuid, code, name, description });
 export const updateProgramSchema = programSchema.omit({ departmentId: true });
 
-const batchFields = {
-  programId: z.preprocess((v) => (v === "" ? null : v), z.union([uuid, z.null()]).optional()),
-  name: z.string().trim().min(1, "Enter a batch name").max(40),
-  admissionYear: year,
-  startYear: optionalYear,
-  expectedEndYear: optionalYear,
-  status: z.enum(["ACTIVE", "COMPLETED"]).default("ACTIVE"),
-};
-const yearOrder = (v: { startYear: number | null; expectedEndYear: number | null }, ctx: z.RefinementCtx) => {
-  if (v.startYear !== null && v.expectedEndYear !== null && v.expectedEndYear < v.startYear) {
-    ctx.addIssue({ code: "custom", path: ["expectedEndYear"], message: "Completion year cannot be before the start year" });
+const sectionName = z
+  .string()
+  .trim()
+  .min(1, "Enter a section label")
+  .max(40)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9 ._-]*$/, "Use letters, numbers, space, dot, dash or underscore");
+const endYearOrder = (v: { admissionYear?: number; expectedGraduationYear: number | null }, ctx: z.RefinementCtx) => {
+  if (v.admissionYear !== undefined && v.expectedGraduationYear !== null && v.expectedGraduationYear < v.admissionYear) {
+    ctx.addIssue({ code: "custom", path: ["expectedGraduationYear"], message: "Graduation year cannot be before the admission year" });
   }
 };
-export const batchSchema = z.object({ departmentId: uuid, ...batchFields }).superRefine(yearOrder);
-export const updateBatchSchema = z.object(batchFields).superRefine(yearOrder);
 
-export const divisionSchema = z.object({ batchId: uuid, name: z.string().trim().min(1, "Enter a division name").max(40) });
-export const updateDivisionSchema = z.object({ name: divisionSchema.shape.name });
+/** A section is created under a program, for an admission year. */
+export const sectionSchema = z
+  .object({ programId: uuid, name: sectionName, admissionYear: year, expectedGraduationYear: optionalYear })
+  .superRefine(endYearOrder);
+/** Program and admission year are fixed once a section exists; only its label and graduation year change. */
+export const updateSectionSchema = z.object({ name: sectionName, expectedGraduationYear: optionalYear });
 
 export const semesterSchema = z
   .object({
@@ -67,7 +67,7 @@ export const listQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),
   schoolId: uuid.optional().catch(undefined),
   departmentId: uuid.optional().catch(undefined),
-  batchId: uuid.optional().catch(undefined),
+  year: z.coerce.number().int().optional().catch(undefined),
   programId: uuid.optional().catch(undefined),
   status: z.enum(["active", "inactive"]).optional().catch(undefined),
   page: z.coerce.number().int().min(1).default(1).catch(1),
@@ -78,8 +78,7 @@ export type SchoolInput = z.infer<typeof schoolSchema>;
 export type DepartmentInput = z.infer<typeof departmentSchema>;
 export type ProgramInput = z.infer<typeof programSchema>;
 export type UpdateProgramInput = z.infer<typeof updateProgramSchema>;
-export type BatchInput = z.infer<typeof batchSchema>;
-export type UpdateBatchInput = z.infer<typeof updateBatchSchema>;
-export type DivisionInput = z.infer<typeof divisionSchema>;
+export type SectionInput = z.infer<typeof sectionSchema>;
+export type UpdateSectionInput = z.infer<typeof updateSectionSchema>;
 export type SemesterInput = z.infer<typeof semesterSchema>;
 export type StructureListQuery = z.infer<typeof listQuerySchema>;

@@ -28,7 +28,7 @@ export function PlanDetailView({ initial, rooms, canManage }: { initial: PlanDet
   const [plan, setPlan] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [facultyId, setFacultyId] = useState(initial.facultyId);
-  const { faculty } = useEligibleFaculty({ subjectId: initial.subjectId, divisionId: initial.divisionId, academicYear: initial.academicYear });
+  const { faculty } = useEligibleFaculty({ subjectId: initial.subjectId, sectionId: initial.sectionId, academicYear: initial.academicYear });
   const [theoryRoom, setTheoryRoom] = useState(initial.theoryRoomId ?? NONE);
   const [practicalRoom, setPracticalRoom] = useState(initial.practicalRoomId ?? NONE);
   const [adding, setAdding] = useState(false);
@@ -128,7 +128,7 @@ export function PlanDetailView({ initial, rooms, canManage }: { initial: PlanDet
           { label: "Total sessions", value: String(plan.sessions.length) },
           { label: "Unscheduled", value: String(plan.unscheduled), hint: "No live lecture yet" },
           { label: "Faculty", value: plan.facultyName },
-          { label: "Division", value: `${plan.batchName} · ${plan.divisionName}`, hint: `${plan.academicYear} · Semester ${plan.semester}` },
+          { label: "Section", value: `Section ${plan.sectionName} · ${plan.programLabel}`, hint: `${plan.academicYear} · Semester ${plan.semester}` },
         ]}
       />
       {canManage && (

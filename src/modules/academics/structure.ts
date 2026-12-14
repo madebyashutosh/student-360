@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db/prisma";
 import { AppError } from "@/lib/errors/app-error";
 import type { Actor } from "@/lib/permissions/types";
 import { recordAudit } from "@/modules/audit";
-import { assertDepartmentUsable, assertSemesterConfigured, findBatch } from "@/modules/institution";
+import { assertDepartmentUsable, assertSemesterConfigured } from "@/modules/institution";
 import { validateBands } from "./calc";
 import { listSchemes } from "./facts";
 import type { AllocateSubjectsInput, ExaminationInput, GradingSchemeInput, SubjectInput, UpdateSubjectInput } from "./schemas";
@@ -123,7 +123,7 @@ export async function allocateSubjects(actor: Actor, input: AllocateSubjectsInpu
   const subjects = await prisma.subject.findMany({ where: { id: { in: input.subjectIds } }, select: { id: true, code: true, departmentId: true, isActive: true } });
   if (subjects.length !== new Set(input.subjectIds).size) throw AppError.validation("One or more subjects were not found");
   if (subjects.some((s) => !s.isActive)) throw AppError.validation("Inactive subjects cannot be allocated");
-  // The department is the cohort's, not the subject's: a universal subject is allocated wherever it is offered.
+  // The department is the section's, not the subject's: a universal subject is allocated wherever it is offered.
   let departmentId = input.departmentId;
   if (input.studentIds?.length) {
     const owners = await prisma.userProfile.findMany({ where: { userId: { in: input.studentIds } }, select: { departmentId: true } });
@@ -131,7 +131,7 @@ export async function allocateSubjects(actor: Actor, input: AllocateSubjectsInpu
     if (found.size !== 1 || owners.length !== new Set(input.studentIds).size) throw AppError.validation("Allocate to students of one department at a time");
     departmentId = [...found][0] ?? undefined;
   }
-  if (!departmentId) throw AppError.validation("Choose students, or a department and batch");
+  if (!departmentId) throw AppError.validation("Choose students, or a department, program and admission year");
 
   await authorizeAcademics(actor, "EDIT", "academics:write", { departmentId });
 
@@ -142,18 +142,22 @@ export async function allocateSubjects(actor: Actor, input: AllocateSubjectsInpu
     });
     if (!offered) throw AppError.validation(`${subject.code} is not offered in this department for semester ${input.semester}. Add an offering first`);
   }
-  const batchName = input.studentIds?.length ? null : (await findBatch(prisma, departmentId, input.batch ?? "")).name;
-  if (batchName && input.division) {
-    const batch = await findBatch(prisma, departmentId, batchName);
-    if (!(await prisma.division.count({ where: { batchId: batch.id, name: { equals: input.division, mode: "insensitive" } } }))) {
-      throw AppError.validation(`Division "${input.division}" does not exist in batch ${batch.name}`);
+  // A section is only valid inside its own program and admission year.
+  if (!input.studentIds?.length) {
+    const program = await prisma.program.findUnique({ where: { id: input.programId ?? "" }, select: { departmentId: true } });
+    if (!program || program.departmentId !== departmentId) throw AppError.validation("The program does not belong to this department");
+    if (input.sectionId) {
+      const section = await prisma.section.findUnique({ where: { id: input.sectionId }, select: { programId: true, admissionYear: true } });
+      if (!section || section.programId !== input.programId || section.admissionYear !== input.admissionYear) {
+        throw AppError.validation("The section does not belong to the selected program and admission year");
+      }
     }
   }
 
   const students = await prisma.studentProfile.findMany({
     where: input.studentIds?.length
       ? { userId: { in: input.studentIds }, user: { profile: { departmentId } } }
-      : { batch: batchName ?? undefined, ...(input.division ? { division: { equals: input.division, mode: "insensitive" as const } } : {}), user: { profile: { departmentId } } },
+      : { admissionYear: input.admissionYear, section: { programId: input.programId }, ...(input.sectionId ? { sectionId: input.sectionId } : {}), user: { profile: { departmentId } } },
     select: { userId: true },
     take: 2000,
   });
@@ -257,6 +261,7 @@ export async function saveGradingScheme(actor: Actor, input: GradingSchemeInput,
 const examInclude = {
   department: { select: { name: true, schoolId: true } },
   gradingScheme: { select: { name: true } },
+  program: { select: { name: true } },
 } satisfies Prisma.ExaminationInclude;
 
 async function toExamViews(rows: Prisma.ExaminationGetPayload<{ include: typeof examInclude }>[]): Promise<ExaminationView[]> {
@@ -275,7 +280,9 @@ async function toExamViews(rows: Prisma.ExaminationGetPayload<{ include: typeof 
     departmentId: e.departmentId,
     departmentName: e.department.name,
     schoolId: e.department.schoolId,
-    batch: e.batch,
+    programId: e.programId,
+    programName: e.program.name,
+    admissionYear: e.admissionYear,
     gradingSchemeId: e.gradingSchemeId,
     gradingSchemeName: e.gradingScheme.name,
     defaultMaxMarks: toNumber(e.defaultMaxMarks),
@@ -284,14 +291,14 @@ async function toExamViews(rows: Prisma.ExaminationGetPayload<{ include: typeof 
   }));
 }
 
-export async function listExaminations(actor: Actor, filter: { departmentId?: string; batch?: string; semester?: number } = {}): Promise<ExaminationView[]> {
+export async function listExaminations(actor: Actor, filter: { departmentId?: string; programId?: string; admissionYear?: number; semester?: number } = {}): Promise<ExaminationView[]> {
   await authorizeAcademics(actor, "VIEW", "academics:read", {});
   const scope = departmentScope(actor, "academics:read");
   const rows = await prisma.examination.findMany({
     where: {
       ...(scope ? { departmentId: { in: scope } } : {}),
       ...(filter.departmentId ? { departmentId: filter.departmentId } : {}),
-      ...(filter.batch ? { batch: filter.batch } : {}),
+      ...(filter.programId || filter.admissionYear ? { ...(filter.programId ? { programId: filter.programId } : {}), ...(filter.admissionYear ? { admissionYear: filter.admissionYear } : {}) } : {}),
       ...(filter.semester ? { semester: filter.semester } : {}),
     },
     include: examInclude,
@@ -319,15 +326,19 @@ export async function createExamination(actor: Actor, input: ExaminationInput): 
     return await prisma.$transaction(async (tx) => {
       await assertDepartmentUsable(tx, input.departmentId);
       await assertSemesterConfigured(tx, input.departmentId, input.semester);
-      const batch = await findBatch(tx, input.departmentId, input.batch);
+      const program = await tx.program.findUnique({ where: { id: input.programId } });
+      if (!program || program.departmentId !== input.departmentId) throw AppError.validation("The program does not belong to this department");
+      if (!program.isActive) throw AppError.validation("The program is archived; it cannot be used for new examinations");
+      const sections = await tx.section.count({ where: { programId: program.id, admissionYear: input.admissionYear, isActive: true } });
+      if (!sections) throw AppError.validation("No active section exists for this program and admission year. Create a section under Administration → Institutional Structure first");
       const exam = await tx.examination.create({
         data: {
           name: input.name,
           academicYear: input.academicYear,
           semester: input.semester,
           departmentId: input.departmentId,
-          batch: batch.name,
-          batchId: batch.id,
+          programId: program.id,
+          admissionYear: input.admissionYear,
           gradingSchemeId: scheme.id,
           defaultMaxMarks: input.defaultMaxMarks,
           createdById: actor.userId,
@@ -339,14 +350,14 @@ export async function createExamination(actor: Actor, input: ExaminationInput): 
         action: "EXAMINATION_CREATED",
         targetType: "EXAMINATION",
         targetId: exam.id,
-        targetLabel: `${exam.name} · Sem ${exam.semester} · ${exam.batch}`,
-        summary: `Created examination ${exam.name} (semester ${exam.semester}, batch ${exam.batch}, ${exam.academicYear})`,
-        changes: { departmentId: exam.departmentId, batch: exam.batch, semester: exam.semester, gradingScheme: scheme.code },
+        targetLabel: `${exam.name} · Sem ${exam.semester} · ${exam.admissionYear}`,
+        summary: `Created examination ${exam.name} (semester ${exam.semester}, admission year ${exam.admissionYear}, ${exam.academicYear})`,
+        changes: { departmentId: exam.departmentId, programId: exam.programId, admissionYear: exam.admissionYear, semester: exam.semester, gradingScheme: scheme.code },
       });
       const [view] = await toExamViews([exam]);
       return view;
     });
   } catch (err) {
-    return conflict(err, "This examination already exists for the department, batch, semester and year");
+    return conflict(err, "This examination already exists for the program, admission year, semester and year");
   }
 }

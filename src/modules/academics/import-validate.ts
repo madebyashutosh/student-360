@@ -107,7 +107,7 @@ export function validateRows(
         flag(
           "missing_student",
           ctx.elsewhere.has(studentRef.toLowerCase())
-            ? `Student ${studentRef} does not belong to the selected department and batch`
+            ? `Student ${studentRef} does not belong to the examination's program`
             : `Student ${studentRef} was not found`,
         );
       }

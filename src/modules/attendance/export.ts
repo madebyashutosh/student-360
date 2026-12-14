@@ -36,8 +36,8 @@ export async function exportEligibilityCsv(actor: Actor, filters: AttendanceFilt
   const report = await getEligibilityReport(actor, filters, view);
   await audit(actor, `${view}-wise eligibility`, filters, report.rows.length);
   const body = toCsv(
-    ["Student ID", "Name", "Batch", "Division", "Semester", ...(view === "subject" ? ["Subject"] : []), "Attended", "Conducted", "Percentage", "Threshold", "Eligibility"],
-    report.rows.map((r) => [r.institutionalId, r.name, r.batch, r.division, r.semester, ...(view === "subject" ? [r.subjectCode] : []), r.attended, r.conducted, pct(r.percent), pct(r.threshold), ELIGIBILITY_LABELS[r.status]]),
+    ["Student ID", "Name", "Program", "Admission year", "Section", "Semester", ...(view === "subject" ? ["Subject"] : []), "Attended", "Conducted", "Percentage", "Threshold", "Eligibility"],
+    report.rows.map((r) => [r.institutionalId, r.name, r.program, r.admissionYear, r.section, r.semester, ...(view === "subject" ? [r.subjectCode] : []), r.attended, r.conducted, pct(r.percent), pct(r.threshold), ELIGIBILITY_LABELS[r.status]]),
   );
   return { fileName: `attendance-eligibility-${view}.csv`, body };
 }

@@ -12,12 +12,12 @@ async function signIn(page: Page, email: string) {
 }
 
 const PAGES = [
-  { path: "/academic-operations", title: /overview|academic operations/i },
+  { path: "/academic-operations", title: /overview|lecture planning/i },
   { path: "/academic-operations/plans", title: /lecture plans/i },
-  { path: "/academic-operations/calendar", title: /semester calendar/i },
+  { path: "/academic-operations/calendar", title: /academic calendar/i },
   { path: "/academic-operations/timetable", title: /timetable/i },
-  { path: "/academic-operations/schedule", title: /schedule/i },
-  { path: "/academic-operations/extra-classes", title: /extra classes/i },
+  { path: "/academic-operations/schedule", title: /schedule management/i },
+  { path: "/academic-operations/extra-classes", title: /extra classes?/i },
   { path: "/academic-operations/progress", title: /progress/i },
   { path: "/academic-operations/alerts", title: /alerts/i },
   { path: "/academic-operations/changes", title: /change history/i },
@@ -64,7 +64,7 @@ test.describe("academic coordinator", () => {
 
 test.describe("student", () => {
   test("can read but not change the schedule", async ({ page }) => {
-    await signIn(page, process.env.E2E_STUDENT_EMAIL ?? "e2e-student@example.edu");
+    await signIn(page, process.env.E2E_STUDENT_EMAIL ?? "student@example.edu");
     await page.goto("/academic-operations/timetable");
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
 
@@ -78,7 +78,7 @@ test.describe("student", () => {
 
 test.describe("faculty", () => {
   test("cannot create plans or calendars", async ({ page }) => {
-    await signIn(page, process.env.E2E_FACULTY_EMAIL ?? "e2e-faculty@example.edu");
+    await signIn(page, process.env.E2E_FACULTY_EMAIL ?? "faculty@example.edu");
     const plan = await page.request.post("/api/v1/academic-operations/plans", { data: {} });
     expect([400, 403]).toContain(plan.status());
     const room = await page.request.post("/api/v1/academic-operations/rooms", { data: { code: "X1", name: "Room X", kind: "CLASSROOM" } });

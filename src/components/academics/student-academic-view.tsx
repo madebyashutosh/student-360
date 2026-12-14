@@ -300,7 +300,7 @@ export function StudentAcademicView({ record, subjects = [] }: { record: Student
         <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Stat label="Student" value={s.name} hint={s.institutionalId ?? undefined} />
           <Stat label="School / department" value={s.department ?? "—"} hint={s.school ?? undefined} />
-          <Stat label="Batch / division" value={`${s.batch ?? "—"} / ${s.division ?? "—"}`} />
+          <Stat label="Program / section" value={s.program ?? "—"} hint={s.section ? `Section ${s.section}${s.admissionYear ? ` · ${s.admissionYear}` : ""}` : undefined} />
           <Stat label="Current semester" value={s.currentSemester ?? "—"} />
           <Stat label="Semesters completed" value={overview.semestersCompleted} />
           <Stat label="Overall CGPA" value={fmt(overview.cgpa)} hint={`out of ${overview.maxGradePoint}`} />
@@ -396,15 +396,16 @@ export function StudentAcademicView({ record, subjects = [] }: { record: Student
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Department</TableHead><TableHead>Batch</TableHead><TableHead>Division</TableHead><TableHead>Semester</TableHead><TableHead>From</TableHead><TableHead>To</TableHead>
+                <TableHead>Department</TableHead><TableHead>Program</TableHead><TableHead>Admission year</TableHead><TableHead>Section</TableHead><TableHead>Semester</TableHead><TableHead>From</TableHead><TableHead>To</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {record.mappings.map((m) => (
                 <TableRow key={m.id}>
                   <TableCell>{m.department ?? "—"}</TableCell>
-                  <TableCell>{m.batch ?? "—"}</TableCell>
-                  <TableCell>{m.division ?? "—"}</TableCell>
+                  <TableCell>{m.program ?? "—"}</TableCell>
+                  <TableCell>{m.admissionYear ?? "—"}</TableCell>
+                  <TableCell>{m.section ?? "—"}</TableCell>
                   <TableCell>{m.semester ?? "—"}</TableCell>
                   <TableCell>{formatDate(m.from)}</TableCell>
                   <TableCell>{m.to ? formatDate(m.to) : <StatusBadge status="info">Current</StatusBadge>}</TableCell>
@@ -413,7 +414,7 @@ export function StudentAcademicView({ record, subjects = [] }: { record: Student
             </TableBody>
           </Table>
         </div>
-        <p className="mt-2 text-xs text-muted-foreground">Every move between batch, division or semester is kept as a new row; earlier mappings are never overwritten.</p>
+        <p className="mt-2 text-xs text-muted-foreground">Every move between program, section or semester is kept as a new row; earlier mappings are never overwritten.</p>
       </TabsContent>
 
       <EditResultDialog result={editing} onClose={() => setEditing(null)} />

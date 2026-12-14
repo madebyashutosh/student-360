@@ -32,7 +32,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
         breadcrumbs={[{ label: "Lecture Planning", href: "/academic-operations" }, { label: "Alerts" }]}
         actions={<HelpHint to="aoAlerts" />}
       />
-      <OpsFilters options={options} keys={["academicYear", "dept", "batch", "division", "semester", "faculty"]} />
+      <OpsFilters options={options} keys={["academicYear", "dept", "program", "section", "semester", "faculty"]} />
       {flagged.length === 0 ? (
         <EmptyState icon={BellRing} title="No alerts" description="Every subject in this selection is on track." />
       ) : (
@@ -42,7 +42,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
               <TableHeader>
                 <TableRow>
                   <TableHead>Subject</TableHead>
-                  <TableHead>Division</TableHead>
+                  <TableHead>Section</TableHead>
                   <TableHead>Faculty</TableHead>
                   <TableHead>Pace</TableHead>
                   <TableHead className="text-right">Behind (points)</TableHead>
@@ -56,7 +56,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
                 {flagged.map((s) => (
                   <TableRow key={s.planId}>
                     <TableCell className="max-w-56 truncate"><span className="font-mono text-xs">{s.subjectCode}</span> {s.subjectName}</TableCell>
-                    <TableCell className="whitespace-nowrap">{s.batchName} · {s.divisionName}</TableCell>
+                    <TableCell className="whitespace-nowrap">{s.programLabel} · Section {s.sectionName}</TableCell>
                     <TableCell className="max-w-40 truncate">{s.facultyName}</TableCell>
                     <TableCell><HealthBadge status={s.health.status} /></TableCell>
                     <TableCell className="text-right tabular-nums">{s.health.behindPercent}</TableCell>

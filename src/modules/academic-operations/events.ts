@@ -16,7 +16,7 @@ export interface ScheduleEvent {
   /** Lecture ids affected; empty for calendar-wide events. */
   lectureIds: string[];
   facultyIds: string[];
-  divisionIds: string[];
+  sectionIds: string[];
   summary: string;
 }
 

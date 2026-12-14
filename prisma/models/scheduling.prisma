@@ -1,5 +1,5 @@
 // Academic operations: lecture plans, semester calendars, timetables and lecture tracking.
-// Department, Subject, Batch and Division are owned elsewhere and referenced, never duplicated; faculty
+// Department, Subject and Section are owned elsewhere and referenced, never duplicated; faculty
 // are users referenced by id (assignments live in FacultySubjectAssignment). Actor columns are plain ids
 // without foreign keys so history survives user removal. The planned curriculum (PlannedLectureSession)
 // is separate from what happened (LectureSession). Progress figures are derived and never stored.
@@ -154,18 +154,16 @@ model AcademicHoliday {
   @@map("academic_holiday")
 }
 
-/// The curriculum of one subject for one division in one semester.
+/// The curriculum of one subject for one section in one semester.
 model SubjectLecturePlan {
   id              String                  @id @default(uuid()) @db.Uuid
   subjectId       String                  @db.Uuid
   subject         Subject                 @relation(fields: [subjectId], references: [id], onDelete: Restrict)
-  batchId         String                  @db.Uuid
-  batch           Batch                   @relation(fields: [batchId], references: [id], onDelete: Restrict)
-  divisionId      String                  @db.Uuid
-  division        Division                @relation(fields: [divisionId], references: [id], onDelete: Restrict)
+  sectionId       String                  @db.Uuid
+  section         Section                 @relation(fields: [sectionId], references: [id], onDelete: Restrict)
   academicYear    String
   semester        Int
-  /// Version of the subject's lecture plan this division plan was started from; null for plans created without one.
+  /// Version of the subject's lecture plan this section plan was started from; null for plans created without one.
   versionId       String?                 @db.Uuid
   version         LecturePlanVersion?     @relation(fields: [versionId], references: [id], onDelete: Restrict)
   /// Validated against FacultySubjectAssignment; the assignment stays the source of truth for teaching rights.
@@ -179,8 +177,8 @@ model SubjectLecturePlan {
   sessions        PlannedLectureSession[]
   lectures        LectureSession[]
 
-  @@unique([subjectId, divisionId, academicYear])
-  @@index([batchId, divisionId, semester])
+  @@unique([subjectId, sectionId, academicYear])
+  @@index([sectionId, semester])
   @@index([facultyId])
   @@index([versionId])
   @@map("subject_lecture_plan")
@@ -258,9 +256,8 @@ model LectureSession {
   generation          TimetableGeneration?   @relation(fields: [generationId], references: [id], onDelete: SetNull)
   subjectId           String                 @db.Uuid
   subject             Subject                @relation(fields: [subjectId], references: [id], onDelete: Restrict)
-  batchId             String                 @db.Uuid
-  divisionId          String                 @db.Uuid
-  division            Division               @relation(fields: [divisionId], references: [id], onDelete: Restrict)
+  sectionId           String                 @db.Uuid
+  section             Section                @relation(fields: [sectionId], references: [id], onDelete: Restrict)
   semester            Int
   academicYear        String
   facultyId           String
@@ -295,9 +292,9 @@ model LectureSession {
 
   @@index([calendarId, date])
   @@index([facultyId, date])
-  @@index([divisionId, date])
+  @@index([sectionId, date])
   @@index([roomId, date])
-  @@index([subjectId, divisionId, semester])
+  @@index([subjectId, sectionId, semester])
   @@index([plannedSessionId, status])
   @@index([planId, status])
   @@map("lecture_session")
