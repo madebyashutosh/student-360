@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { DatePicker } from "@/components/shared/date-picker";
 import { FormMessage } from "@/components/shared/form-message";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -21,17 +22,31 @@ import {
   SLOT_PATTERNS,
   WEEKDAY_LABELS,
   type CalendarView,
+  type DateImpact,
+  type FilterOptions,
   type HolidayKindValue,
+  type SectionDatesView,
   type SlotKindValue,
 } from "@/modules/academic-operations/shared";
 import { Section, apiMessage, dateToIso, isoToDate } from "./ops-ui";
+import { ImpactDialog, SectionDatesPanel, isImpact } from "./section-dates-panel";
 
 interface SlotDraft { number: number; label: string; kind: SlotKindValue; start: string; end: string }
 interface HolidayDraft { name: string; kind: HolidayKindValue; startDate: string; endDate: string }
 const NO_PATTERN = "__none__";
 const cellKey = (weekday: number, slot: number) => `${weekday}|${slot}`;
 
-export function CalendarEditor({ initial, departments }: { initial: CalendarView | null; departments: { id: string; name: string }[] }) {
+export function CalendarEditor({
+  initial,
+  departments,
+  sections,
+  sectionDates,
+}: {
+  initial: CalendarView | null;
+  departments: { id: string; name: string }[];
+  sections: FilterOptions["sections"];
+  sectionDates: SectionDatesView | null;
+}) {
   const router = useRouter();
   const [departmentId, setDepartmentId] = useState(initial?.departmentId ?? "");
   const [academicYear, setAcademicYear] = useState(initial?.academicYear ?? "");
@@ -43,9 +58,12 @@ export function CalendarEditor({ initial, departments }: { initial: CalendarView
   const [slots, setSlots] = useState<SlotDraft[]>(initial?.slots.map((s) => ({ number: s.number, label: s.label ?? "", kind: s.kind, start: minutesToTime(s.startMinutes), end: minutesToTime(s.endMinutes) })) ?? []);
   const [weekly, setWeekly] = useState<Record<string, SlotPatternValue>>(() => Object.fromEntries((initial?.weekly ?? []).map((w) => [cellKey(w.weekday, w.slotNumber), w.pattern])));
   const [holidays, setHolidays] = useState<HolidayDraft[]>(initial?.holidays.map((h) => ({ name: h.name, kind: h.kind, startDate: h.startDate, endDate: h.endDate })) ?? []);
+  const [sectionIds, setSectionIds] = useState<string[]>([]);
+  const [impact, setImpact] = useState<DateImpact | null>(null);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  const departmentSections = sections.filter((s) => s.departmentId === departmentId);
   const lectureSlots = slots.filter((s) => s.kind === "LECTURE");
   const patch = <T,>(list: T[], i: number, change: Partial<T>) => list.map((item, idx) => (idx === i ? { ...item, ...change } : item));
 
@@ -54,7 +72,7 @@ export function CalendarEditor({ initial, departments }: { initial: CalendarView
     setSlots([...slots, { number: (last?.number ?? 0) + 1, label: "", kind: "LECTURE", start: last?.end ?? "", end: "" }]);
   }
 
-  async function save() {
+  async function save(acknowledgeImpact = false) {
     setBusy(true);
     setErrors({});
     try {
@@ -77,13 +95,20 @@ export function CalendarEditor({ initial, departments }: { initial: CalendarView
             return { weekday, slotNumber, pattern };
           }),
         holidays,
+        sectionIds: initial ? [] : sectionIds,
+        acknowledgeImpact,
       });
+      setImpact(null);
       toast.success("Semester calendar saved");
       router.push(`/academic-operations/calendar?id=${saved.id}`);
       router.refresh();
     } catch (err) {
-      if (err instanceof ApiClientError && Object.keys(err.fieldErrors).length) setErrors(err.fieldErrors);
-      toast.error(apiMessage(err, "The calendar could not be saved"));
+      if (err instanceof ApiClientError && err.status === 409 && isImpact(err.details)) {
+        setImpact(err.details.impact);
+      } else {
+        if (err instanceof ApiClientError && Object.keys(err.fieldErrors).length) setErrors(err.fieldErrors);
+        toast.error(apiMessage(err, "The calendar could not be saved"));
+      }
     } finally {
       setBusy(false);
     }
@@ -144,6 +169,27 @@ export function CalendarEditor({ initial, departments }: { initial: CalendarView
           </fieldset>
         </div>
       </Section>
+
+      {sectionDates ? (
+        <SectionDatesPanel initial={sectionDates} />
+      ) : (
+        <Section title="Sections">
+          <div className="space-y-2 p-4">
+            <p className="text-sm text-muted-foreground">Choose the sections that follow this calendar. They all inherit the start and end dates above; dates can be adjusted per section after saving.</p>
+            {!departmentId ? <p className="text-sm text-muted-foreground">Select a department to list its sections.</p> : departmentSections.length === 0 ? <p className="text-sm text-muted-foreground">This department has no sections yet.</p> : (
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {departmentSections.map((s) => (
+                  <Label key={s.id} htmlFor={`cal-sec-${s.id}`} className="flex items-center gap-2 rounded-md border px-3 py-2 font-normal">
+                    <Checkbox id={`cal-sec-${s.id}`} checked={sectionIds.includes(s.id)} onCheckedChange={(on) => setSectionIds(on === true ? [...sectionIds, s.id] : sectionIds.filter((id) => id !== s.id))} />
+                    {s.label}
+                  </Label>
+                ))}
+              </div>
+            )}
+            <FormMessage>{errors.sectionIds}</FormMessage>
+          </div>
+        </Section>
+      )}
 
       <Section title="Time slots" actions={<Button size="sm" variant="outline" onClick={addSlot}><Plus /> Add slot</Button>}>
         <div className="space-y-2 p-4">
@@ -241,9 +287,10 @@ export function CalendarEditor({ initial, departments }: { initial: CalendarView
       </Section>
 
       <div className="flex gap-2">
-        <Button onClick={save} disabled={busy || !departmentId || !startDate || !endDate}>{busy && <Loader2 className="animate-spin" />} Save calendar</Button>
+        <Button onClick={() => save()} disabled={busy || !departmentId || !startDate || !endDate}>{busy && <Loader2 className="animate-spin" />} Save calendar</Button>
         <Button variant="outline" onClick={() => router.push("/academic-operations/calendar")} disabled={busy}>Cancel</Button>
       </div>
+      <ImpactDialog pending={impact ? { impact } : null} busy={busy} onCancel={() => setImpact(null)} onConfirm={() => save(true)} />
     </div>
   );
 }

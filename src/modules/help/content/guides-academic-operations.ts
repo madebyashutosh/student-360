@@ -107,7 +107,14 @@ export const ACADEMIC_OPERATIONS_GUIDES: GuideContent[] = [
       { type: "list", items: [
         "Define numbered time slots. A slot is a Lecture, Break or Lunch slot; only Lecture slots host lectures. Slots must end after they start and must not overlap.",
         "In the weekly pattern, place a lecture slot on a working weekday and choose Any, Theory or Practical. A Theory slot only accepts Theory sessions, a Practical slot only Practical, and Any accepts both.",
-        "A slot that already hosts lectures cannot be removed, and its times and kind cannot change. Dates cannot be changed so that scheduled lectures fall outside them.",
+        "A slot that already hosts lectures cannot be removed, and its times and kind cannot change.",
+      ] },
+      { type: "h2", text: "Section start and end dates" },
+      { type: "list", items: [
+        "Pick the sections when you create the calendar; they all inherit the calendar's start and end dates. Nothing more is needed unless a section runs on different dates.",
+        "When editing the calendar, the Sections table shows each section's effective dates as Default or Custom. Use Edit dates to override the start, the end or both, select several sections to apply the same dates at once, and Reset to default to inherit again.",
+        "Changing the calendar's default dates updates inherited sections and keeps custom ones. Working days, slots, weekly pattern and holidays are always shared.",
+        "If a date change leaves scheduled lectures outside a range, you see how many and must confirm. Those lectures are not moved or cancelled; reschedule them yourself.",
       ] },
       { type: "h2", text: "Holidays and vacations" },
       { type: "p", text: "Add holidays, vacations or non-working periods with a start and end date. No lecture can be generated or scheduled on those dates." },
@@ -145,7 +152,7 @@ export const ACADEMIC_OPERATIONS_GUIDES: GuideContent[] = [
         "Faculty, section and room: the faculty member, the section or the room is already booked at an overlapping time, across calendars.",
       ] },
       { type: "callout", variant: "info", title: "Faculty availability", text: "Availability means existing bookings only. There is no separate availability, leave or preference model, so a faculty member is only treated as busy when they already have a lecture at that time." },
-      { type: "p", text: "Sessions that cannot be placed are listed as unscheduled with a warning; add slots, extend the semester or reduce the plan." },
+      { type: "p", text: "Sessions that cannot be placed are listed as unscheduled with a warning; add slots, extend the semester or reduce the plan. Each section is scheduled only within its own effective start and end dates, while holidays, working days and the weekly pattern come from the shared calendar." },
     ],
   },
   {

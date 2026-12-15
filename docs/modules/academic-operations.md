@@ -1,10 +1,10 @@
 # Module: Academic Operations (`src/modules/academic-operations`)
 
 **Purpose:** lecture planning, semester calendar, auto-fill timetable (preview → publish), rescheduling / cancellation / extra classes, completion tracking, progress and pace alerts.
-**Owns:** `Room`, `AcademicCalendar` (+ slots, weekly pattern, holidays), `SubjectLecturePlan`, `PlannedSession`, `TimetableGeneration` (+ entries), `LectureSession`, `LectureChange`, `AlertConfig` — `prisma/models/scheduling.prisma`.
+**Owns:** `Room`, `AcademicCalendar` (+ slots, weekly pattern, holidays, `SectionCalendarAssignment`), `SubjectLecturePlan`, `PlannedSession`, `TimetableGeneration` (+ entries), `LectureSession`, `LectureChange`, `AlertConfig` — `prisma/models/scheduling.prisma`.
 **Roles:** new institutional role `ACADEMIC_COORDINATOR` (seed: `coordinator@example.edu`); Administrator has full access; Faculty complete their own lectures; students read their own section.
-**Permissions:** `schedule:read`, `schedule:write` (department scope), `schedule:complete` (own lectures); module actions VIEW / CREATE / EDIT / MANAGE. Sensitive operations are audited (16 `SCHEDULE_*` actions).
-**API:** `/api/v1/academic-operations/*` (rooms, calendars, plans, generation, lectures, overview, changes, options, alert-config).
+**Permissions:** `schedule:read`, `schedule:write` (department scope), `schedule:complete` (own lectures); module actions VIEW / CREATE / EDIT / MANAGE. Sensitive operations are audited (19 `SCHEDULE_*` actions, incl. `SCHEDULE_SECTION_DATES_CREATED/_UPDATED/_RESET`).
+**API:** `/api/v1/academic-operations/*` (rooms, calendars, `calendars/[id]/sections`, plans, generation, lectures, overview, changes, options, alert-config).
 **Depends on:** institution, academics (subjects), attendance (faculty assignments, eligibility report), students, access, audit.
 
 ## Rules
@@ -18,11 +18,22 @@
 - Progress, health and attendance-risk figures are derived from persisted rows; thresholds come from `AlertConfig` (department → institution → documented defaults). No mock data.
 - Notifications: schedule events are emitted in-process (`onScheduleEvent`); no delivery channel is implemented yet.
 
+## Section date overrides
+
+One calendar serves every section of its department/year/semester. `SectionCalendarAssignment` (unique per calendar + section, migration `section_calendar_dates`) optionally overrides **only** the start and/or end date; slots, working days, weekly pattern and holidays stay shared.
+
+- **Inheritance:** effective start/end = section override, otherwise the calendar default. A section with no row, or a row with both overrides null, inherits. Editing the calendar defaults moves inherited sections and leaves custom dates alone. Overrides may extend beyond the defaults; a range must have start ≤ end and span ≤ 366 days.
+- **Setup:** creating a calendar accepts `sectionIds` (inherit-only rows). Editing a calendar shows a section table (Default/Custom, Edit dates, Reset to default, bulk apply, add section). API: `GET/PUT /calendars/[id]/sections` (PUT with `startDate`/`endDate` null resets that bound).
+- **Generation:** each section's sessions are spread across and restricted to its effective window; `findConflicts` (generate, publish re-validation, reschedule, replan, suggestions) flags dates outside it as `CALENDAR` conflicts. Faculty/room/section clash checks remain global across sections and calendars. Progress capacity shortfall counts only free slots inside the section window.
+- **Safety:** changing dates (section or calendar defaults) never moves, cancels or deletes lectures. If `SCHEDULED` lectures fall outside the new range the API returns 409 with `details.impact`; the coordinator must resubmit with `acknowledgeImpact: true` after reviewing the preview. Completed lectures are reported but never touched. Writes take the schedule advisory lock and are audited per section.
+- **Authorization:** `authorizeDepartmentWrite` (Administrator or the department's Academic Coordinator); sections must belong to the calendar's department.
+
 ## Known limitations / deviations
 
 - Faculty availability is limited to existing bookings; no separate availability model.
 - Faculty cannot set a "Rescheduled" status; rescheduling is a coordinator action. Faculty use Completed / Not conducted / issue report.
 - Capacity shortfall is computed per plan and ignores competition from other subjects (conservative approximation).
+- Section date overrides have no separate impact-preview endpoint (the 409 carries it); lectures already outside a new window stay until the coordinator reschedules them. Unscheduled-session messages say "semester" generically.
 - Attendance-risk in the overview is limited to 25 plans with completed lectures and needs attendance access.
 
 ## Help and References

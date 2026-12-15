@@ -29,23 +29,24 @@ enum SectionStatus {
 /// and Section A of the 2026 admission year are different rows. The same label may repeat across programs and
 /// admission years. Its department is `program.departmentId`.
 model Section {
-  id                     String                     @id @default(uuid()) @db.Uuid
-  programId              String                     @db.Uuid
-  program                Program                    @relation(fields: [programId], references: [id], onDelete: Restrict)
+  id                     String                      @id @default(uuid()) @db.Uuid
+  programId              String                      @db.Uuid
+  program                Program                     @relation(fields: [programId], references: [id], onDelete: Restrict)
   name                   String
   admissionYear          Int
   expectedGraduationYear Int?
-  status                 SectionStatus              @default(ACTIVE)
+  status                 SectionStatus               @default(ACTIVE)
   /// Inactive sections stay visible in history but cannot be chosen for new assignments.
-  isActive               Boolean                    @default(true)
-  createdAt              DateTime                   @default(now())
-  updatedAt              DateTime                   @updatedAt
+  isActive               Boolean                     @default(true)
+  createdAt              DateTime                    @default(now())
+  updatedAt              DateTime                    @updatedAt
   students               StudentProfile[]
   mappings               StudentAcademicMapping[]
   attendanceSessions     AttendanceSession[]
   facultyAssignments     FacultySubjectAssignment[]
   lecturePlans           SubjectLecturePlan[]
   lectureSessions        LectureSession[]
+  calendarAssignments    SectionCalendarAssignment[]
   offerings              SubjectOffering[]
 
   @@unique([programId, admissionYear, name])

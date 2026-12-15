@@ -3,6 +3,8 @@ export class ApiClientError extends Error {
     message: string,
     readonly status: number,
     readonly fieldErrors: Record<string, string> = {},
+    /** Raw `error.details` of the response, e.g. the impact of a date change that needs confirmation. */
+    readonly details?: unknown,
   ) {
     super(message);
   }
@@ -29,7 +31,7 @@ async function unwrap<T>(response: Response): Promise<T> {
         if (key && issue.message && !(key in fieldErrors)) fieldErrors[key] = issue.message;
       }
     }
-    throw new ApiClientError(error?.message ?? "Request failed", response.status, fieldErrors);
+    throw new ApiClientError(error?.message ?? "Request failed", response.status, fieldErrors, error?.details);
   }
   return (json as { data: T }).data;
 }

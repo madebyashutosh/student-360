@@ -14,24 +14,46 @@ export async function lockSchedule(tx: Prisma.TransactionClient): Promise<void> 
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('academic-operations:schedule'))`;
 }
 
-type CalendarRow = Prisma.SemesterCalendarGetPayload<{ include: { slots: true; weekly: true; holidays: true } }>;
+type CalendarRow = Prisma.SemesterCalendarGetPayload<{ include: { slots: true; weekly: true; holidays: true; sections: true } }>;
+
+/** A section's effective dates: each side falls back to the calendar default when not overridden. */
+export function effectiveDates(
+  defaults: { startDate: Date; endDate: Date },
+  override?: { startDateOverride: Date | null; endDateOverride: Date | null } | null,
+): { startDate: string; endDate: string; custom: boolean } {
+  const start = override?.startDateOverride ?? null;
+  const end = override?.endDateOverride ?? null;
+  return { startDate: isoDate(start ?? defaults.startDate), endDate: isoDate(end ?? defaults.endDate), custom: !!start || !!end };
+}
 
 export async function loadCalendarRow(db: Db, id: string): Promise<CalendarRow> {
   const row = await db.semesterCalendar.findUnique({
     where: { id },
-    include: { slots: { orderBy: { number: "asc" } }, weekly: true, holidays: { orderBy: { startDate: "asc" } } },
+    include: { slots: { orderBy: { number: "asc" } }, weekly: true, holidays: { orderBy: { startDate: "asc" } }, sections: true },
   });
   if (!row) throw AppError.notFound("Semester calendar not found");
   return row;
 }
 
-/** Engine input for a calendar; only lecture slots take part in scheduling. */
+/**
+ * Engine input for a calendar; only lecture slots take part in scheduling. The outer date bounds cover the
+ * defaults and every section override; sections are confined to their own effective dates by the engine.
+ */
 export function toCalendarInput(row: CalendarRow): CalendarInput {
   const lectureSlots = row.slots.filter((s) => s.kind === "LECTURE");
   const ids = new Set(lectureSlots.map((s) => s.id));
+  const defaultRange = { startDate: isoDate(row.startDate), endDate: isoDate(row.endDate) };
+  const sectionWindows: Record<string, { startDate: string; endDate: string }> = {};
+  for (const a of row.sections) {
+    const { startDate, endDate, custom } = effectiveDates(row, a);
+    if (custom) sectionWindows[a.sectionId] = { startDate, endDate };
+  }
+  const windows = Object.values(sectionWindows);
   return {
-    startDate: isoDate(row.startDate),
-    endDate: isoDate(row.endDate),
+    startDate: [defaultRange.startDate, ...windows.map((w) => w.startDate)].sort()[0],
+    endDate: [defaultRange.endDate, ...windows.map((w) => w.endDate)].sort().at(-1) ?? defaultRange.endDate,
+    defaultRange,
+    sectionWindows,
     workingDays: row.workingDays,
     slots: lectureSlots.map((s) => ({ id: s.id, startMinutes: s.startMinutes, endMinutes: s.endMinutes })),
     weekly: row.weekly.filter((w) => ids.has(w.slotId)).map((w) => ({ weekday: w.weekday, slotId: w.slotId, pattern: w.pattern })),

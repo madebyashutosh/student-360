@@ -7,7 +7,8 @@ import type { CalendarInputValues, RoomInput } from "./schemas";
 import { timeToMinutes } from "./engine";
 import { isoDate, toDbDate, type CalendarSummary, type CalendarView, type RoomView } from "./shared";
 import { auditActor, authorizeDepartmentWrite, authorizeSchedule, departmentScope } from "./scope";
-import { loadCalendarRow, lockSchedule } from "./data";
+import { effectiveDates, loadCalendarRow, lockSchedule } from "./data";
+import { addSectionsToCalendar, computeImpact, impactError, validateRange } from "./sections";
 
 const toRoomView = (r: { id: string; code: string; name: string; kind: RoomView["kind"]; departmentId: string | null; isActive: boolean }): RoomView => ({
   id: r.id,
@@ -125,11 +126,20 @@ export async function saveCalendar(actor: Actor, input: CalendarInputValues): Pr
         });
 
     if (existing) {
-      const outside = await tx.lectureSession.count({
-        where: { calendarId: existing.id, OR: [{ date: { lt: data.startDate } }, { date: { gt: data.endDate } }] },
-      });
-      if (outside > 0) throw AppError.conflict(`${outside} scheduled lecture(s) fall outside the new semester dates`);
+      // Sections that override a date keep it; the rest inherit the new defaults and must still fit their lectures.
+      const assignments = await tx.sectionCalendarAssignment.findMany({ where: { calendarId: existing.id }, include: { section: { select: { name: true } } } });
+      const ranges = new Map<string, { startDate: string; endDate: string }>();
+      for (const a of assignments) {
+        const dates = effectiveDates(data, a);
+        validateRange(dates.startDate, dates.endDate, `Section ${a.section.name}`);
+        ranges.set(a.sectionId, dates);
+      }
+      const lectureSections = await tx.lectureSession.groupBy({ by: ["sectionId"], where: { calendarId: existing.id } });
+      for (const { sectionId } of lectureSections) if (!ranges.has(sectionId)) ranges.set(sectionId, { startDate: input.startDate, endDate: input.endDate });
+      const impact = await computeImpact(tx, existing.id, ranges);
+      if (impact.scheduled > 0 && !input.acknowledgeImpact) throw impactError(impact);
     }
+    await addSectionsToCalendar(tx, actor, calendar, input.sectionIds);
 
     const inUse = new Map<string, number>();
     if (existing) {

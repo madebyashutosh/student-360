@@ -103,6 +103,39 @@ export interface CalendarSummary {
   scheduledLectures: number;
 }
 
+export interface SectionDatesRow {
+  sectionId: string;
+  sectionName: string;
+  programLabel: string;
+  /** Effective dates: the override when set, otherwise the calendar default. */
+  startDate: string;
+  endDate: string;
+  startOverride: string | null;
+  endOverride: string | null;
+  custom: boolean;
+}
+
+export interface SectionDatesView {
+  calendarId: string;
+  defaultStartDate: string;
+  defaultEndDate: string;
+  sections: SectionDatesRow[];
+  /** Active sections of the department that are not on this calendar yet. */
+  available: { sectionId: string; label: string }[];
+}
+
+/** Lectures that would sit outside a section's new semester dates. They are never changed automatically. */
+export interface DateImpact {
+  scheduled: number;
+  completed: number;
+  sections: { sectionId: string; sectionName: string; scheduled: number; completed: number; earliest: string; latest: string }[];
+}
+
+export interface SectionDatesResult {
+  view: SectionDatesView;
+  impact: DateImpact;
+}
+
 export interface PlannedSessionView {
   id: string;
   sequence: number;

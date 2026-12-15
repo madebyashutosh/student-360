@@ -59,6 +59,10 @@ export const calendarSchema = z
     holidays: z
       .array(z.object({ name: z.string().trim().min(2, "Enter a name").max(100), kind: z.enum(HOLIDAY_KINDS).default("HOLIDAY"), startDate: dateOnly, endDate: dateOnly }))
       .max(200),
+    /** Sections put on this calendar; they inherit the default dates. Existing overrides are never touched. */
+    sectionIds: z.array(uuid).max(200).default([]),
+    /** Proceed even though scheduled lectures of inheriting sections fall outside the new default dates. */
+    acknowledgeImpact: z.boolean().default(false),
   })
   .superRefine((value, ctx) => {
     if (value.endDate < value.startDate) ctx.addIssue({ code: "custom", path: ["endDate"], message: "End date must not be before the start date" });
@@ -85,6 +89,15 @@ export const calendarSchema = z
     }
   });
 export type CalendarInputValues = z.infer<typeof calendarSchema>;
+
+/** Same dates for every listed section; a null date inherits the calendar default, so both null resets. */
+export const sectionDatesSchema = z.object({
+  sectionIds: z.array(uuid).min(1, "Select at least one section").max(200),
+  startDate: dateOnly.nullable().default(null),
+  endDate: dateOnly.nullable().default(null),
+  acknowledgeImpact: z.boolean().default(false),
+});
+export type SectionDatesInput = z.infer<typeof sectionDatesSchema>;
 
 // Plans ---------------------------------------------------------------------------------------
 

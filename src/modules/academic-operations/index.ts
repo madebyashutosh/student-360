@@ -2,6 +2,7 @@ export * from "./schemas";
 export * from "./shared";
 export { DEFAULT_ALERT_CONFIG, HEALTH_LABELS } from "./calc";
 export type { AlertConfigValues, HealthStatus } from "./calc";
+export { getSectionDates, saveSectionDates } from "./sections";
 export { getCalendar, listCalendars, listRooms, saveCalendar, saveRoom } from "./calendar";
 export { addPlannedSessions, createPlan, deletePlan, getPlan, listEligibleFaculty, listPlans, removePlannedSession, reorderPlannedSessions, updatePlan, updatePlannedSession } from "./plans";
 export { discardDraft, generateDraft, getDraft, publishDraft } from "./generation";

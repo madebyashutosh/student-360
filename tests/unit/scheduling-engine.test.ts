@@ -6,6 +6,7 @@ import {
   generateTimetable,
   proposeSlot,
   replanPlan,
+  sectionRange,
   type CalendarInput,
   type PlanInput,
   type ReplanItem,
@@ -267,5 +268,65 @@ describe("re-planning after a change", () => {
     const busy = [{ date: "2025-01-06", startMinutes: 540, endMinutes: 600, facultyId: "fac-a" }];
     const slot = proposeSlot(cal, { type: "THEORY", facultyId: "fac-a", sectionId: "d", roomId: null }, busy, "2025-01-06");
     expect(slot).toMatchObject({ date: "2025-01-07", slotId: "s1" });
+  });
+});
+
+describe("section date windows", () => {
+  const sectioned = (windows: CalendarInput["sectionWindows"] = {}) =>
+    calendar({
+      startDate: "2025-01-06",
+      endDate: "2025-02-28",
+      defaultRange: { startDate: "2025-01-06", endDate: "2025-02-02" },
+      sectionWindows: windows,
+      holidays: [{ startDate: "2025-01-22", endDate: "2025-01-22", name: "Fest" }],
+    });
+
+  it("inherits defaults and applies start-only, end-only and both overrides", () => {
+    const cal = sectioned({
+      s: { startDate: "2025-01-20", endDate: "2025-02-02" },
+      e: { startDate: "2025-01-06", endDate: "2025-02-20" },
+      b: { startDate: "2025-01-20", endDate: "2025-02-20" },
+    });
+    expect(sectionRange(cal, "none")).toEqual({ startDate: "2025-01-06", endDate: "2025-02-02" });
+    expect(sectionRange(cal, "s").startDate).toBe("2025-01-20");
+    expect(sectionRange(cal, "e").endDate).toBe("2025-02-20");
+    expect(sectionRange(cal, "b")).toEqual({ startDate: "2025-01-20", endDate: "2025-02-20" });
+    expect(sectionRange(calendar(), "x")).toEqual({ startDate: "2025-01-06", endDate: "2025-02-02" });
+  });
+
+  it("never schedules outside a section's window while sharing one calendar", () => {
+    const cal = sectioned({ "div-b": { startDate: "2025-01-20", endDate: "2025-02-20" } });
+    const result = generateTimetable({
+      calendar: cal,
+      plans: [plan("a", Array(8).fill("THEORY")), plan("b", Array(8).fill("THEORY"))],
+      busy: [],
+    });
+    expect(result.unscheduled).toEqual([]);
+    const dates = (section: string) => result.placements.filter((p) => p.sectionId === section).map((p) => p.date).sort();
+    expect(dates("div-a")[0] >= "2025-01-06" && dates("div-a").at(-1)! <= "2025-02-02").toBe(true);
+    expect(dates("div-b")[0] >= "2025-01-20" && dates("div-b").at(-1)! <= "2025-02-20").toBe(true);
+    expect(dates("div-b").at(-1)! > "2025-02-02").toBe(true);
+    expect(result.placements.some((p) => p.date === "2025-01-22")).toBe(false);
+  });
+
+  it("leaves sessions unscheduled when a narrow window has no room, and flags out-of-window dates", () => {
+    const cal = sectioned({ "div-a": { startDate: "2025-01-06", endDate: "2025-01-07" } });
+    const result = generateTimetable({ calendar: cal, plans: [plan("a", Array(4).fill("THEORY"))], busy: [] });
+    expect(result.placements.every((p) => p.date <= "2025-01-07")).toBe(true);
+    expect(result.unscheduled.length).toBeGreaterThan(0);
+
+    const placement = { plannedSessionId: "x", date: "2025-01-13", slotId: "s1", startMinutes: 540, endMinutes: 600, type: "THEORY" as const, facultyId: "f", sectionId: "div-a", roomId: null };
+    expect(findConflicts(cal, [placement], []).map((c) => c.kind)).toContain("CALENDAR");
+  });
+
+  it("still detects faculty conflicts across sections with different windows", () => {
+    const cal = sectioned({ "div-b": { startDate: "2025-01-06", endDate: "2025-02-20" } });
+    const result = generateTimetable({
+      calendar: cal,
+      plans: [plan("a", ["THEORY"], { facultyId: "shared" }), plan("b", ["THEORY"], { facultyId: "shared" })],
+      busy: [],
+    });
+    const keys = result.placements.map((p) => `${p.date}|${p.startMinutes}`);
+    expect(new Set(keys).size).toBe(keys.length);
   });
 });

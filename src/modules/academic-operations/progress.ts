@@ -16,7 +16,7 @@ import {
   type SessionFact,
   type WeekPoint,
 } from "./calc";
-import { BusyIndex, enumerateInstances } from "./engine";
+import { BusyIndex, enumerateInstances, sectionRange, type CalendarInput } from "./engine";
 import { loadBusy, loadCalendarRow, loadLectureViews, toCalendarInput, userNames } from "./data";
 import type { AlertConfigInput } from "./schemas";
 import { auditActor, authorizeDepartmentWrite, authorizeSchedule, departmentScope, holdsWide, isStudentOnly, studentPlacement, sectionFilter } from "./scope";
@@ -203,12 +203,12 @@ export async function getOverview(actor: Actor, filter: LectureFilter): Promise<
     where: { OR: plans.map((p) => ({ departmentId: p.subject.departmentId, academicYear: p.academicYear, semester: p.semester })) },
     select: { id: true, departmentId: true, academicYear: true, semester: true },
   });
-  const calendars = new Map<string, { id: string; start: string; end: string; instances: ReturnType<typeof enumerateInstances>["instances"]; busy: BusyIndex }>();
+  const calendars = new Map<string, { id: string; input: CalendarInput; start: string; end: string; instances: ReturnType<typeof enumerateInstances>["instances"]; busy: BusyIndex }>();
   for (const c of calendarRows) {
     const row = await loadCalendarRow(prisma, c.id);
     const input = toCalendarInput(row);
     const busy = new BusyIndex(await loadBusy(prisma, { start: input.startDate, end: input.endDate }));
-    calendars.set(`${c.departmentId}|${c.academicYear}|${c.semester}`, { id: c.id, start: input.startDate, end: input.endDate, instances: enumerateInstances(input).instances.filter((i) => i.date >= today), busy });
+    calendars.set(`${c.departmentId}|${c.academicYear}|${c.semester}`, { id: c.id, input, start: input.startDate, end: input.endDate, instances: enumerateInstances(input).instances.filter((i) => i.date >= today), busy });
   }
 
   const subjects: SubjectProgress[] = [];
@@ -232,7 +232,10 @@ export async function getOverview(actor: Actor, filter: LectureFilter): Promise<
     const cal = calendars.get(`${plan.subject.departmentId}|${plan.academicYear}|${plan.semester}`);
     if (cal && progress.total.unscheduled > 0) {
       const free = { theoryOnly: 0, practicalOnly: 0, any: 0 };
+      // Capacity counts only the slots inside the section's own semester dates.
+      const range = sectionRange(cal.input, plan.sectionId);
       for (const inst of cal.instances) {
+        if (inst.date < range.startDate || inst.date > range.endDate) continue;
         if (cal.busy.clash({ date: inst.date, startMinutes: inst.startMinutes, endMinutes: inst.endMinutes, facultyId: plan.facultyId, sectionId: plan.sectionId }) !== null) continue;
         if (inst.pattern === "THEORY") free.theoryOnly++;
         else if (inst.pattern === "PRACTICAL") free.practicalOnly++;

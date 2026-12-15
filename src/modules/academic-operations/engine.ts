@@ -25,9 +25,19 @@ export interface HolidayDef {
   endDate: string;
 }
 
-export interface CalendarInput {
+export interface DateRange {
   startDate: string;
   endDate: string;
+}
+
+export interface CalendarInput {
+  /** Outer bounds: every date any section may use. Equals the default dates when no section overrides them. */
+  startDate: string;
+  endDate: string;
+  /** The calendar's own default dates. Sections without a window are limited to these; absent means the outer bounds. */
+  defaultRange?: DateRange;
+  /** Effective dates of sections that override the defaults, by section id. */
+  sectionWindows?: Record<string, DateRange>;
   /** 0 = Sunday ... 6 = Saturday. */
   workingDays: number[];
   slots: SlotDef[];
@@ -205,6 +215,11 @@ export function isHoliday(calendar: Pick<CalendarInput, "holidays">, date: strin
   return calendar.holidays.find((h) => h.startDate <= date && date <= h.endDate);
 }
 
+/** Effective semester dates of a section: its own window, otherwise the calendar default. */
+export function sectionRange(calendar: Pick<CalendarInput, "startDate" | "endDate" | "defaultRange" | "sectionWindows">, sectionId: string | null | undefined): DateRange {
+  return (sectionId ? calendar.sectionWindows?.[sectionId] : undefined) ?? calendar.defaultRange ?? { startDate: calendar.startDate, endDate: calendar.endDate };
+}
+
 /** Why a date cannot host lectures, or null when it can. */
 export function dateBlockReason(calendar: CalendarInput, date: string): string | null {
   if (date < calendar.startDate || date > calendar.endDate) return "Outside the semester dates";
@@ -296,7 +311,7 @@ export function isAfter(instance: { date: string; startMinutes: number }, prev: 
 const roomFor = (plan: PlanInput, type: LectureTypeValue) => (type === "THEORY" ? plan.theoryRoomId : plan.practicalRoomId);
 
 interface Finder {
-  /** Earliest instance on/after `minDate`, after `prev`, optionally before `before`, free of clashes. */
+  /** Earliest instance on/after `minDate`, after `prev`, optionally before `before`, free of clashes, inside the plan's section dates. */
   find(plan: PlanInput, type: LectureTypeValue, prev: Position | null, minDate: string, before?: Position | null): Instance | null;
 }
 
@@ -312,13 +327,16 @@ function lowerBound(instances: Instance[], date: string): number {
   return lo;
 }
 
-function makeFinder(instances: Instance[], busy: BusyIndex, skipped: GenerationReport["skipped"]): Finder {
+function makeFinder(calendar: CalendarInput, instances: Instance[], busy: BusyIndex, skipped: GenerationReport["skipped"]): Finder {
   return {
     find(plan, type, prev, minDate, before) {
-      const start = lowerBound(instances, prev && prev.date > minDate ? prev.date : minDate);
+      const range = sectionRange(calendar, plan.sectionId);
+      const earliest = prev && prev.date > minDate ? prev.date : minDate;
+      const start = lowerBound(instances, earliest > range.startDate ? earliest : range.startDate);
       const roomId = roomFor(plan, type);
       for (let i = start; i < instances.length; i++) {
         const inst = instances[i];
+        if (inst.date > range.endDate) return null;
         if (before && cmp(inst, before) >= 0) return null;
         if (!patternAccepts(inst.pattern, type) || !isAfter(inst, prev)) continue;
         const clash = busy.clash({ ...inst, facultyId: plan.facultyId, sectionId: plan.sectionId, roomId });
@@ -373,12 +391,15 @@ interface PassResult {
 function runPass(input: GenerateInput, instances: Instance[], from: string, spread: boolean): PassResult {
   const busy = new BusyIndex(input.busy);
   const skipped = { faculty: 0, section: 0, room: 0 };
-  const finder = makeFinder(instances, busy, skipped);
+  const finder = makeFinder(input.calendar, instances, busy, skipped);
   const placements: Placement[] = [];
   const unscheduled: UnscheduledItem[] = [];
-  const spanDays = Math.max(diffDays(from, input.calendar.endDate), 1);
 
   for (const plan of [...input.plans].sort(planOrder)) {
+    // Each section spreads its sessions over its own semester window.
+    const range = sectionRange(input.calendar, plan.sectionId);
+    const planFrom = from > range.startDate ? from : range.startDate;
+    const spanDays = Math.max(diffDays(planFrom, range.endDate), 1);
     const sessions = [...plan.sessions].sort((a, b) => a.sequence - b.sequence);
     let prev: Position | null = plan.after ?? null;
     let blocked = false;
@@ -387,10 +408,10 @@ function runPass(input: GenerateInput, instances: Instance[], from: string, spre
         unscheduled.push(unscheduledItem(plan, session, "SEQUENCE_BLOCKED"));
         return;
       }
-      const target = spread ? addDays(from, Math.floor((index * spanDays) / sessions.length)) : from;
+      const target = spread ? addDays(planFrom, Math.floor((index * spanDays) / sessions.length)) : planFrom;
       let inst = finder.find(plan, session.type, prev, target);
       // The even spread is a preference; capacity always wins.
-      if (!inst && spread) inst = finder.find(plan, session.type, prev, from);
+      if (!inst && spread) inst = finder.find(plan, session.type, prev, planFrom);
       if (!inst) {
         unscheduled.push(unscheduledItem(plan, session, "NO_CAPACITY"));
         blocked = true;
@@ -417,8 +438,10 @@ export function findConflicts(
   const sorted = [...placements].sort((a, b) => cmp(a, b) || a.plannedSessionId.localeCompare(b.plannedSessionId));
   for (const p of sorted) {
     const base = { date: p.date, startMinutes: p.startMinutes, plannedSessionId: p.plannedSessionId };
-    if (p.date < calendar.startDate || p.date > calendar.endDate) {
-      conflicts.push({ ...base, kind: "CALENDAR", message: `${p.date} is outside the semester dates` });
+    const range = sectionRange(calendar, p.sectionId);
+    if (p.date < range.startDate || p.date > range.endDate) {
+      const own = p.sectionId && calendar.sectionWindows?.[p.sectionId];
+      conflicts.push({ ...base, kind: "CALENDAR", message: own ? `${p.date} is outside this section's semester dates (${range.startDate} to ${range.endDate})` : `${p.date} is outside the semester dates` });
     } else if (!calendar.workingDays.includes(weekdayOf(p.date))) {
       conflicts.push({ ...base, kind: "CALENDAR", message: `${p.date} is not a working day` });
     }
@@ -561,7 +584,7 @@ function replanPass(input: ReplanInput, instances: Instance[], freeMovable: bool
   const items = [...input.items].sort((a, b) => a.sequence - b.sequence);
   const busy = new BusyIndex(input.busy);
   const skipped = { faculty: 0, section: 0, room: 0 };
-  const finder = makeFinder(instances, busy, skipped);
+  const finder = makeFinder(input.calendar, instances, busy, skipped);
 
   const holdInPlace = (item: ReplanItem) => {
     const pos = item.position!;
@@ -659,7 +682,7 @@ export function proposeSlot(
   const { instances } = enumerateInstances(calendar);
   const usable = instances.filter((i) => i.date >= fromDate);
   const skipped = { faculty: 0, section: 0, room: 0 };
-  const finder = makeFinder(usable, new BusyIndex(busy), skipped);
+  const finder = makeFinder(calendar, usable, new BusyIndex(busy), skipped);
   const plan: PlanInput = {
     planId: "",
     subjectId: "",

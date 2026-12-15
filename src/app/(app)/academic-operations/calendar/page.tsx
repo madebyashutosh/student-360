@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SectionTabs } from "@/components/shared/section-tabs";
 import { canAccessModule, requireModulePage } from "@/modules/access";
-import { getCalendar, getFilterOptions } from "@/modules/academic-operations";
+import { getCalendar, getFilterOptions, getSectionDates } from "@/modules/academic-operations";
 import { getCaps } from "../caps";
 
 export const metadata: Metadata = { title: "Academic Calendar · Student 360" };
@@ -23,6 +23,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const { id, new: isNew } = await searchParams;
   const options = await getFilterOptions(actor);
   const editing = caps.manage && id ? await getCalendar(actor, id) : null;
+  const sectionDates = editing ? await getSectionDates(actor, editing.id) : null;
   const crumbs = [{ label: "Academic Calendar", href: "/academic-operations/calendar" }];
   const structureAllowed = await canAccessModule(actor, "institution-structure", "VIEW");
 
@@ -35,7 +36,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           breadcrumbs={[...crumbs, { label: editing ? "Edit" : "New" }]}
           actions={<HelpHint to="aoSlotPattern" />}
         />
-        <CalendarEditor key={editing?.id ?? "new"} initial={editing} departments={options.departments} />
+        <CalendarEditor key={editing?.id ?? "new"} initial={editing} departments={options.departments} sections={options.sections} sectionDates={sectionDates} />
         <HelpReferences actor={actor} to={["aoCalendar", "aoSlotPattern", "aoTimetable", "aoPlans"]} />
       </>
     );

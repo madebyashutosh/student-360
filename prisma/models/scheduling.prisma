@@ -84,18 +84,18 @@ model AcademicRoom {
 
 /// One semester of one department in one academic year: its dates, working days and slot grid.
 model SemesterCalendar {
-  id             String                   @id @default(uuid()) @db.Uuid
-  departmentId   String                   @db.Uuid
-  department     Department               @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  id             String                      @id @default(uuid()) @db.Uuid
+  departmentId   String                      @db.Uuid
+  department     Department                  @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   academicYear   String
   semester       Int
-  startDate      DateTime                 @db.Date
-  endDate        DateTime                 @db.Date
+  startDate      DateTime                    @db.Date
+  endDate        DateTime                    @db.Date
   /// Days of the week lectures run, 0 = Sunday ... 6 = Saturday.
   workingDays    Int[]
-  lectureMinutes Int                      @default(60)
-  createdAt      DateTime                 @default(now())
-  updatedAt      DateTime                 @updatedAt
+  lectureMinutes Int                         @default(60)
+  createdAt      DateTime                    @default(now())
+  updatedAt      DateTime                    @updatedAt
   createdById    String
   updatedById    String?
   slots          AcademicTimeSlot[]
@@ -103,9 +103,29 @@ model SemesterCalendar {
   holidays       AcademicHoliday[]
   generations    TimetableGeneration[]
   sessions       LectureSession[]
+  sections       SectionCalendarAssignment[]
 
   @@unique([departmentId, academicYear, semester])
   @@map("semester_calendar")
+}
+
+/// Puts a section on a semester calendar and optionally narrows or shifts its semester dates. A null date inherits
+/// the calendar's default, so editing the calendar moves every inheriting section. Slots, working days, weekly
+/// pattern and holidays are never overridden per section. A section without a row follows the calendar defaults.
+model SectionCalendarAssignment {
+  id                String           @id @default(uuid()) @db.Uuid
+  calendarId        String           @db.Uuid
+  calendar          SemesterCalendar @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+  sectionId         String           @db.Uuid
+  section           Section          @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  startDateOverride DateTime?        @db.Date
+  endDateOverride   DateTime?        @db.Date
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@unique([calendarId, sectionId])
+  @@index([sectionId])
+  @@map("section_calendar_assignment")
 }
 
 /// A period of the day. BREAK and LUNCH rows document the gaps and are never used for lectures.
