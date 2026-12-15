@@ -1,5 +1,17 @@
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import {
+  assertDeletionConfirmed,
+  buildDeletionPreview,
+  cascadeAuditChanges,
+  compositeId,
+  inDeletionTransaction,
+  lockRow,
+  type DeletionBlocker,
+  type DeletionConfirmation,
+  type DeletionPreview,
+  type DeletionTarget,
+} from "@/lib/deletion";
 import { AppError } from "@/lib/errors/app-error";
 import type { Actor } from "@/lib/permissions/types";
 import { assertDepartmentUsable, assertSemesterConfigured, type Page } from "@/modules/institution";
@@ -298,19 +310,80 @@ export async function restoreSubject(actor: Actor, id: string): Promise<SubjectD
   return getSubjectDetail(actor, id);
 }
 
-/** Hard delete, only for subjects nothing refers to (e.g. created by mistake). Unpublished drafts and offerings go with it. */
-export async function deleteSubject(actor: Actor, id: string): Promise<void> {
-  const existing = await prisma.subject.findUnique({ where: { id }, select: { departmentId: true, code: true, name: true } });
+/** What deleting the subject removes with it, and what refuses the delete. Only unpublished drafts can go along. */
+async function subjectDeletionTarget(db: Db | typeof prisma, id: string): Promise<DeletionTarget & { departmentId: string; code: string; title: string }> {
+  const existing = await db.subject.findUnique({ where: { id }, select: { departmentId: true, code: true, name: true } });
+  if (!existing) throw AppError.notFound("Subject not found");
+  const [usage, nonDraft, versions, topics, offerings, prerequisites] = await Promise.all([
+    getSubjectUsage(db, id),
+    db.lecturePlanVersion.count({ where: { subjectId: id, status: { not: "DRAFT" } } }),
+    db.lecturePlanVersion.findMany({ where: { subjectId: id }, select: { id: true } }),
+    db.lecturePlanVersionTopic.findMany({ where: { version: { subjectId: id } }, select: { id: true } }),
+    db.subjectOffering.findMany({ where: { subjectId: id }, select: { id: true } }),
+    db.subjectPrerequisite.findMany({ where: { subjectId: id }, select: { prerequisiteId: true } }),
+  ]);
+  const blockers: DeletionBlocker[] = [
+    { label: "Student allocations", count: usage.allocations },
+    { label: "Results", count: usage.results },
+    { label: "Attendance sessions", count: usage.attendanceSessions },
+    { label: "Faculty assignments", count: usage.facultyAssignments },
+    { label: "Attendance thresholds", count: usage.attendanceThresholds },
+    { label: "Section lecture plans", count: usage.sectionPlans },
+    { label: "Lectures", count: usage.lectures },
+    { label: "Subjects that require it", count: usage.requiredBy },
+    { label: "Published or archived lecture plan versions", count: nonDraft },
+  ];
+  return {
+    type: "subject",
+    id,
+    name: existing.code,
+    departmentId: existing.departmentId,
+    code: existing.code,
+    title: existing.name,
+    blockers,
+    cascade: [
+      { resourceType: "lecture_plan_version", label: "Draft lecture plan versions", ids: versions.map((v) => v.id) },
+      { resourceType: "lecture_plan_topic", label: "Lecture plan topics", ids: topics.map((t) => t.id) },
+      { resourceType: "subject_offering", label: "Subject offerings", ids: offerings.map((o) => o.id) },
+      { resourceType: "subject_prerequisite", label: "Prerequisite links", ids: prerequisites.map((p) => compositeId(id, p.prerequisiteId)) },
+    ],
+  };
+}
+
+export async function previewSubjectDeletion(actor: Actor, id: string): Promise<DeletionPreview> {
+  const existing = await prisma.subject.findUnique({ where: { id }, select: { departmentId: true } });
   if (!existing) throw AppError.notFound("Subject not found");
   await authorizeCatalogueWrite(actor, "DELETE", existing.departmentId);
-  await prisma.$transaction(async (tx) => {
+  return buildDeletionPreview(await subjectDeletionTarget(prisma, id));
+}
+
+/**
+ * Hard delete, only for subjects nothing refers to (e.g. created by mistake). Unpublished drafts, offerings and
+ * prerequisite links go with it, which needs the confirmation from `previewSubjectDeletion`.
+ */
+export async function deleteSubject(actor: Actor, id: string, confirmation?: DeletionConfirmation): Promise<void> {
+  const existing = await prisma.subject.findUnique({ where: { id }, select: { departmentId: true } });
+  if (!existing) throw AppError.notFound("Subject not found");
+  await authorizeCatalogueWrite(actor, "DELETE", existing.departmentId);
+  await inDeletionTransaction(async (tx) => {
+    await lockRow(tx, "subject", id);
+    const target = await subjectDeletionTarget(tx, id);
     const [usage, nonDraft] = await Promise.all([getSubjectUsage(tx, id), tx.lecturePlanVersion.count({ where: { subjectId: id, status: { not: "DRAFT" } } })]);
     const blocker = deleteBlocker(usage, nonDraft);
     if (blocker) throw AppError.conflict(blocker);
+    assertDeletionConfirmed(target, confirmation);
     await tx.lecturePlanVersion.deleteMany({ where: { subjectId: id } });
     await tx.subjectOffering.deleteMany({ where: { subjectId: id } });
     await tx.subject.delete({ where: { id } });
-    await recordAudit(tx, { actor: auditActor(actor), action: "SUBJECT_DELETED", targetType: "SUBJECT", targetId: id, targetLabel: existing.code, summary: `Deleted unused subject ${existing.code} ${existing.name}` });
+    await recordAudit(tx, {
+      actor: auditActor(actor),
+      action: "SUBJECT_DELETED",
+      targetType: "SUBJECT",
+      targetId: id,
+      targetLabel: target.code,
+      summary: `Deleted unused subject ${target.code} ${target.title}`,
+      changes: target.cascade.some((g) => g.ids.length) ? cascadeAuditChanges(target) : undefined,
+    });
   });
 }
 

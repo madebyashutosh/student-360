@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, Loader2, Pencil, Plus, Trash2 } from "lucide-react"
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { DeleteImpactDialog } from "@/components/shared/delete-impact-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
@@ -88,31 +88,11 @@ export function PlanDetailView({ initial, rooms, canManage }: { initial: PlanDet
     }
   }
 
-  async function remove() {
-    if (!removing) return;
-    const next = await run(() => apiRequest<PlanDetail>(`${base}/${plan.id}/sessions/${removing.id}`, "DELETE"), "Session removed", "The session could not be removed");
-    if (next) setPlan(next);
-    setRemoving(null);
-  }
-
   async function move(index: number, delta: -1 | 1) {
     const order = plan.sessions.map((s) => s.id);
     [order[index], order[index + delta]] = [order[index + delta], order[index]];
     const next = await run(() => apiRequest<PlanDetail>(`${base}/${plan.id}/sessions`, "PUT", { order }), "Order updated", "The order could not be changed");
     if (next) setPlan(next);
-  }
-
-  async function deletePlan() {
-    setBusy(true);
-    try {
-      await apiRequest(`${base}/${plan.id}`, "DELETE");
-      toast.success("Plan deleted");
-      router.push("/academic-operations/plans");
-    } catch (err) {
-      toast.error(apiMessage(err, "The plan could not be deleted"));
-      setBusy(false);
-      setDeleting(false);
-    }
   }
 
   const classrooms = rooms.filter((r) => r.isActive && r.kind === "CLASSROOM");
@@ -292,8 +272,28 @@ export function PlanDetailView({ initial, rooms, canManage }: { initial: PlanDet
         </DialogContent>
       </Dialog>
 
-      <ConfirmDialog open={!!removing} onOpenChange={(v) => !v && setRemoving(null)} title="Remove this session?" description={`Session ${removing?.sequence} (“${removing?.topic}”) leaves the plan and any lecture scheduled for it is removed.`} confirmLabel="Remove session" destructive pending={busy} onConfirm={remove} />
-      <ConfirmDialog open={deleting} onOpenChange={setDeleting} title="Delete this plan?" description="The plan, its planned sessions and scheduled lectures are removed. Completed lectures may block deletion." confirmLabel="Delete plan" destructive pending={busy} onConfirm={deletePlan} />
+      {removing && (
+        <DeleteImpactDialog<PlanDetail>
+          open
+          onOpenChange={(v) => !v && setRemoving(null)}
+          target={{ type: "planned_session", id: removing.id, parentId: plan.id, kindLabel: "Session", name: `session ${removing.sequence} (“${removing.topic}”)` }}
+          deleteUrl={`${base}/${plan.id}/sessions/${removing.id}`}
+          successMessage="Session removed"
+          simpleDescription={`Session ${removing.sequence} (“${removing.topic}”) leaves the plan. Sessions that were already taught cannot be removed.`}
+          onDeleted={(next) => setPlan(next)}
+        />
+      )}
+      {deleting && (
+        <DeleteImpactDialog
+          open
+          onOpenChange={(v) => !v && setDeleting(false)}
+          target={{ type: "lecture_plan", id: plan.id, kindLabel: "Plan", name: `${plan.subjectCode} · ${plan.sectionName}` }}
+          deleteUrl={`${base}/${plan.id}`}
+          successMessage="Plan deleted"
+          simpleDescription="The plan is deleted. Plans with scheduled or completed lectures cannot be deleted."
+          onDeleted={() => router.push("/academic-operations/plans")}
+        />
+      )}
     </div>
   );
 }

@@ -56,3 +56,7 @@ Keep these guides in step with the behaviour described above; document only impl
 ## Relationship to Subject Management
 
 Reusable, versioned lecture plans belong to the **subject** (`docs/modules/subjects.md`). The `SubjectLecturePlan` described above is the per-section plan (a section belongs to one program and admission year, so same-label sections of other admission years are never mixed): `createPlan` accepts an optional `versionId` of a **published** version and copies its topics into the plan; later versions do not change existing section plans. Plans without `versionId` (all pre-existing ones) behave as before. The Academic Calendar page (`/academic-operations/calendar`) has its own sidebar entry; the Calendar tab was removed from this module's tab bar. Navigation: `docs/architecture/information-architecture.md`.
+
+## Deletion
+
+Deleting a section lecture plan removes its planned sessions and the timetable entries beneath them; removing a planned session removes its entries. Both show the impact confirmation; conducted lectures block the delete. See `docs/architecture/cascade-deletion.md`.

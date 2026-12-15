@@ -52,3 +52,7 @@ Put reusable, domain-agnostic UI in `src/components/shared` (e.g. `PageHeader`, 
 ## `/design-system`
 
 Toasts are Sonner, top-right, compact, with a semantic accent strip and dismiss button (`src/components/ui/sonner.tsx`). Dark surfaces are warm charcoal (background 0.17, sidebar 0.15, card 0.20, elevated 0.245, hue 85) and primary buttons are near-white; periwinkle marks info, active navigation and focus. Public page showing every themed component with working interactions (theme switching, Select, date picker, dialogs, toast, tabs, menus) and illustrative sample data (no database). Review new or changed UI there in Light and Dark before finishing. Playwright coverage: `tests/e2e/design-system.spec.ts`.
+
+## Delete impact dialog
+
+`DeleteImpactDialog` (`src/components/shared/delete-impact-dialog.tsx`) is the only dialog for deletes with dependants: server preview table, acknowledgement checkbox, exact `DELETE` input, stale-preview refresh. Use `ConfirmDialog` for deletes without dependants only.

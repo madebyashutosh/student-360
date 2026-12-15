@@ -1,3 +1,4 @@
+import { readDeletionConfirmation } from "@/lib/deletion";
 import { z } from "zod";
 import { requireActor } from "@/lib/auth/session";
 import { handle, ok, parse, readJson } from "@/lib/errors/http";
@@ -42,9 +43,9 @@ export const PATCH = handle(async (request: Request, ctx: RouteContext<"/api/v1/
   return ok({ id });
 });
 
-export const DELETE = handle(async (_request: Request, ctx: RouteContext<"/api/v1/admin/structure/[kind]/[id]">) => {
+export const DELETE = handle(async (request: Request, ctx: RouteContext<"/api/v1/admin/structure/[kind]/[id]">) => {
   const actor = await requireActor();
   const { kind, id } = parse(paramsSchema, await ctx.params);
-  await deleteStructure(actor, kind, id);
+  await deleteStructure(actor, kind, id, await readDeletionConfirmation(request));
   return ok({ id });
 });

@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { DeleteImpactDialog } from "@/components/shared/delete-impact-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SearchInput } from "@/components/shared/search-input";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -20,6 +21,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiClientError, apiRequest } from "@/lib/api/client";
+import type { DeletionResourceType } from "@/lib/deletion";
 import {
   SECTION_STATUS_LABELS,
   admissionYearLabel,
@@ -51,6 +53,7 @@ const KIND_META: Record<StructureKind, { label: string; singular: string; empty:
   semesters: { label: "Semesters", singular: "semester", empty: "Define the semester structure each department follows." },
 };
 const TAB_HELP = { schools: "structureSchools", departments: "structureSchools", programs: "structurePrograms", sections: "structureSections", semesters: "structureSemesters" } as const;
+const DELETION_TYPE = { schools: "school", departments: "department", programs: "program", sections: "section", semesters: "semester" } as const satisfies Record<StructureKind, DeletionResourceType>;
 const ALL_KINDS = Object.keys(KIND_META) as StructureKind[];
 
 const ALL = "__all__";
@@ -101,7 +104,8 @@ function EntityPanel({ kind, tree, can }: { kind: StructureKind; tree: Structure
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
   const [form, setForm] = useState<{ open: boolean; row: Row | null }>({ open: false, row: null });
-  const [confirm, setConfirm] = useState<{ row: Row; action: "toggle" | "delete" } | null>(null);
+  const [confirm, setConfirm] = useState<{ row: Row; action: "toggle" } | null>(null);
+  const [deleting, setDeleting] = useState<Row | null>(null);
   const [pending, setPending] = useState(false);
 
   useEffect(() => {
@@ -130,14 +134,9 @@ function EntityPanel({ kind, tree, can }: { kind: StructureKind; tree: Structure
     if (!confirm) return;
     setPending(true);
     try {
-      const { row, action } = confirm;
-      if (action === "delete") {
-        await apiRequest(`/api/v1/admin/structure/${kind}/${row.id}`, "DELETE");
-        toast.success(`${capital(meta.singular)} deleted`);
-      } else {
-        await apiRequest(`/api/v1/admin/structure/${kind}/${row.id}/active`, "PUT", { isActive: !row.isActive });
-        toast.success(row.isActive ? (archiveWord ? "Archived" : "Deactivated") : (archiveWord ? "Restored" : "Activated"));
-      }
+      const { row } = confirm;
+      await apiRequest(`/api/v1/admin/structure/${kind}/${row.id}/active`, "PUT", { isActive: !row.isActive });
+      toast.success(row.isActive ? (archiveWord ? "Archived" : "Deactivated") : (archiveWord ? "Restored" : "Activated"));
       setConfirm(null);
       refresh();
     } catch (e) {
@@ -201,7 +200,7 @@ function EntityPanel({ kind, tree, can }: { kind: StructureKind; tree: Structure
                           <Button size="icon-sm" variant="ghost" aria-label={`${row.isActive ? (archiveWord ? "Archive" : "Deactivate") : (archiveWord ? "Restore" : "Activate")} ${rowName(row)}`} onClick={() => setConfirm({ row, action: "toggle" })}><Power /></Button>
                         </>
                       )}
-                      {can.manage && <Button size="icon-sm" variant="ghost" aria-label={`Delete ${rowName(row)}`} onClick={() => setConfirm({ row, action: "delete" })}><Trash2 /></Button>}
+                      {can.manage && <Button size="icon-sm" variant="ghost" aria-label={`Delete ${rowName(row)}`} onClick={() => setDeleting(row)}><Trash2 /></Button>}
                     </div>
                   </TableCell>
                 </TableRow>
@@ -225,18 +224,27 @@ function EntityPanel({ kind, tree, can }: { kind: StructureKind; tree: Structure
         open={!!confirm}
         onOpenChange={(o) => !o && setConfirm(null)}
         pending={pending}
-        destructive={confirm?.action === "delete" || confirm?.row.isActive}
-        title={confirm?.action === "delete" ? `Delete ${meta.singular}?` : confirm?.row.isActive ? `${archiveWord ? "Archive" : "Deactivate"} ${meta.singular}?` : `${archiveWord ? "Restore" : "Activate"} ${meta.singular}?`}
+        destructive={confirm?.row.isActive}
+        title={confirm?.row.isActive ? `${archiveWord ? "Archive" : "Deactivate"} ${meta.singular}?` : `${archiveWord ? "Restore" : "Activate"} ${meta.singular}?`}
         description={
-          confirm?.action === "delete"
-            ? `${target} will be permanently deleted. This only works when nothing references it; otherwise deactivate it instead.`
-            : confirm?.row.isActive
+          confirm?.row.isActive
               ? <>{target} can no longer be selected for new assignments. Existing students, results and history keep their records. <HelpHint to="structureSafeguards" /></>
               : `${target} becomes selectable for new assignments again.`
         }
-        confirmLabel={confirm?.action === "delete" ? "Delete" : confirm?.row.isActive ? (archiveWord ? "Archive" : "Deactivate") : (archiveWord ? "Restore" : "Activate")}
+        confirmLabel={confirm?.row.isActive ? (archiveWord ? "Archive" : "Deactivate") : (archiveWord ? "Restore" : "Activate")}
         onConfirm={submitConfirm}
       />
+
+      {deleting && (
+        <DeleteImpactDialog
+          open
+          onOpenChange={(o) => !o && setDeleting(null)}
+          target={{ type: DELETION_TYPE[kind], id: deleting.id, kindLabel: capital(meta.singular), name: rowName(deleting) }}
+          deleteUrl={`/api/v1/admin/structure/${kind}/${deleting.id}`}
+          simpleDescription={`"${rowName(deleting)}" will be permanently deleted. Nothing else is deleted with it.`}
+          onDeleted={refresh}
+        />
+      )}
     </section>
   );
 }

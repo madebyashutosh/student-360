@@ -38,3 +38,7 @@ Target type `SUBJECT`: `SUBJECT_*`, `SUBJECT_OFFERING_*`, `LECTURE_PLAN_VERSION_
 ## Tests
 
 `tests/unit/navigation-integrity.test.ts` (helpers), `tests/integration/subjects.test.ts` (needs the local DB).
+
+## Deletion
+
+Deleting a subject also deletes its draft versions, topics, offerings and prerequisite links; discarding a draft deletes its topics. Both use the impact confirmation (`docs/architecture/cascade-deletion.md`). Usage and published history block the delete.

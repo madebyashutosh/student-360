@@ -1,5 +1,15 @@
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import {
+  assertDeletionConfirmed,
+  buildDeletionPreview,
+  cascadeAuditChanges,
+  inDeletionTransaction,
+  lockRow,
+  type DeletionConfirmation,
+  type DeletionPreview,
+  type DeletionTarget,
+} from "@/lib/deletion";
 import { AppError } from "@/lib/errors/app-error";
 import type { Actor } from "@/lib/permissions/types";
 import { recordAudit } from "@/modules/audit/record";
@@ -242,16 +252,51 @@ export async function archiveVersion(actor: Actor, versionId: string): Promise<V
   return getVersion(actor, versionId);
 }
 
-/** Deletes an unpublished draft. Published and archived versions are history and are never deleted. */
-export async function discardDraft(actor: Actor, versionId: string): Promise<void> {
+async function draftDeletionTarget(db: Prisma.TransactionClient | typeof prisma, versionId: string): Promise<DeletionTarget> {
+  const v = await db.lecturePlanVersion.findUnique({
+    where: { id: versionId },
+    select: { version: true, status: true, subject: { select: { code: true } }, topics: { select: { id: true } }, _count: { select: { plans: true } } },
+  });
+  if (!v) throw AppError.notFound("Lecture plan version not found");
+  return {
+    type: "lecture_plan_version",
+    id: versionId,
+    name: `${v.subject.code} version ${v.version}`,
+    cascade: [{ resourceType: "lecture_plan_topic", label: "Lecture plan topics", ids: v.topics.map((t) => t.id) }],
+    blockers: [
+      { label: "Section lecture plans using this draft", count: v._count.plans },
+      { label: "Published or archived versions (kept as history)", count: v.status === "DRAFT" ? 0 : 1 },
+    ],
+  };
+}
+
+export async function previewDraftDeletion(actor: Actor, versionId: string): Promise<DeletionPreview> {
   const v = await loadForWrite(versionId);
   await authorizePlanWrite(actor, "DELETE", v.subject.departmentId);
-  await prisma.$transaction(async (tx) => {
+  return buildDeletionPreview(await draftDeletionTarget(prisma, versionId));
+}
+
+/** Deletes an unpublished draft and its topics (confirmed via `previewDraftDeletion`). Published and archived versions are history and are never deleted. */
+export async function discardDraft(actor: Actor, versionId: string, confirmation?: DeletionConfirmation): Promise<void> {
+  const v = await loadForWrite(versionId);
+  await authorizePlanWrite(actor, "DELETE", v.subject.departmentId);
+  await inDeletionTransaction(async (tx) => {
+    await lockRow(tx, "lecture_plan_version", versionId);
     const draft = await tx.lecturePlanVersion.findFirst({ where: { id: versionId, status: "DRAFT" }, select: { _count: { select: { plans: true } } } });
     if (!draft) throw AppError.conflict("Only a draft can be discarded; published and archived versions are kept as history");
     if (draft._count.plans > 0) throw AppError.conflict("Section plans already use this draft");
+    const target = await draftDeletionTarget(tx, versionId);
+    assertDeletionConfirmed(target, confirmation);
     await tx.lecturePlanVersion.delete({ where: { id: versionId } });
-    await recordAudit(tx, { actor: auditActor(actor), action: "LECTURE_PLAN_VERSION_DISCARDED", targetType: "SUBJECT", targetId: v.subjectId, targetLabel: v.subject.code, summary: `Discarded draft version ${v.version} of the ${v.subject.code} lecture plan`, changes: { versionId } });
+    await recordAudit(tx, {
+      actor: auditActor(actor),
+      action: "LECTURE_PLAN_VERSION_DISCARDED",
+      targetType: "SUBJECT",
+      targetId: v.subjectId,
+      targetLabel: v.subject.code,
+      summary: `Discarded draft version ${v.version} of the ${v.subject.code} lecture plan`,
+      changes: { versionId, ...cascadeAuditChanges(target) },
+    });
   });
 }
 

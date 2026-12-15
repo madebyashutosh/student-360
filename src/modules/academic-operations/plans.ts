@@ -1,6 +1,16 @@
 import { getPublishedTopics } from "@/modules/subjects";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import {
+  assertDeletionConfirmed,
+  buildDeletionPreview,
+  cascadeAuditChanges,
+  inDeletionTransaction,
+  lockRow,
+  type DeletionConfirmation,
+  type DeletionPreview,
+  type DeletionTarget,
+} from "@/lib/deletion";
 import { AppError } from "@/lib/errors/app-error";
 import type { Actor } from "@/lib/permissions/types";
 import { recordAudit } from "@/modules/audit/record";
@@ -236,15 +246,49 @@ export async function updatePlan(actor: Actor, id: string, input: UpdatePlanInpu
   return getPlan(actor, id);
 }
 
-/** Plans with any lecture history cannot be deleted; cancel or archive instead. */
-export async function deletePlan(actor: Actor, id: string): Promise<void> {
+async function planDeletionTarget(db: Db, id: string): Promise<DeletionTarget> {
+  const row = await loadPlanRow(db, id);
+  const [entries, lectures] = await Promise.all([
+    db.timetableEntry.findMany({ where: { plannedSession: { planId: id } }, select: { id: true } }),
+    db.lectureSession.count({ where: { planId: id } }),
+  ]);
+  return {
+    type: "lecture_plan",
+    id,
+    name: `${row.subject.code} · ${row.section.name} · ${row.academicYear}`,
+    cascade: [
+      { resourceType: "planned_session", label: "Planned sessions", ids: row.sessions.map((s) => s.id) },
+      { resourceType: "timetable_entry", label: "Timetable draft entries", ids: entries.map((e) => e.id) },
+    ],
+    blockers: [{ label: "Scheduled or recorded lectures", count: lectures }],
+  };
+}
+
+export async function previewPlanDeletion(actor: Actor, id: string): Promise<DeletionPreview> {
   const row = await loadPlanRow(prisma, id);
   await authorizeDepartmentWrite(actor, "EDIT", row.subject.departmentId);
-  await prisma.$transaction(async (tx) => {
+  return buildDeletionPreview(await planDeletionTarget(prisma, id));
+}
+
+/** Plans with any lecture history cannot be deleted; cancel or archive instead. Its planned sessions go with it (confirmed via `previewPlanDeletion`). */
+export async function deletePlan(actor: Actor, id: string, confirmation?: DeletionConfirmation): Promise<void> {
+  const row = await loadPlanRow(prisma, id);
+  await authorizeDepartmentWrite(actor, "EDIT", row.subject.departmentId);
+  await inDeletionTransaction(async (tx) => {
     await lockSchedule(tx);
-    if ((await tx.lectureSession.count({ where: { planId: id } })) > 0) throw AppError.conflict("This plan has scheduled or recorded lectures and cannot be deleted");
+    await lockRow(tx, "subject_lecture_plan", id);
+    const target = await planDeletionTarget(tx, id);
+    if (target.blockers.some((b) => b.count > 0)) throw AppError.conflict("This plan has scheduled or recorded lectures and cannot be deleted");
+    assertDeletionConfirmed(target, confirmation);
     await tx.subjectLecturePlan.delete({ where: { id } });
-    await recordAudit(tx, { actor: auditActor(actor), action: "SCHEDULE_PLAN_DELETED", targetType: "SCHEDULE", targetId: id, summary: `Deleted the lecture plan for ${row.subject.code}` });
+    await recordAudit(tx, {
+      actor: auditActor(actor),
+      action: "SCHEDULE_PLAN_DELETED",
+      targetType: "SCHEDULE",
+      targetId: id,
+      summary: `Deleted the lecture plan for ${row.subject.code}`,
+      changes: cascadeAuditChanges(target),
+    });
   });
 }
 
@@ -298,18 +342,49 @@ export async function updatePlannedSession(actor: Actor, planId: string, session
   return getPlan(actor, planId);
 }
 
-export async function removePlannedSession(actor: Actor, planId: string, sessionId: string): Promise<PlanDetail> {
+async function sessionDeletionTarget(db: Db, planId: string, sessionId: string): Promise<DeletionTarget> {
+  const session = await db.plannedLectureSession.findFirst({ where: { id: sessionId, planId }, select: { sequence: true, plan: { select: { subject: { select: { code: true } } } } } });
+  if (!session) throw AppError.notFound("Planned session not found");
+  const [entries, lectures] = await Promise.all([
+    db.timetableEntry.findMany({ where: { plannedSessionId: sessionId }, select: { id: true } }),
+    db.lectureSession.count({ where: { plannedSessionId: sessionId } }),
+  ]);
+  return {
+    type: "planned_session",
+    id: sessionId,
+    name: `${session.plan.subject.code} · session ${session.sequence}`,
+    cascade: [{ resourceType: "timetable_entry", label: "Timetable draft entries", ids: entries.map((e) => e.id) }],
+    blockers: [{ label: "Scheduled or recorded lectures", count: lectures }],
+  };
+}
+
+export async function previewSessionRemoval(actor: Actor, planId: string, sessionId: string): Promise<DeletionPreview> {
   const row = await loadPlanRow(prisma, planId);
   await authorizeDepartmentWrite(actor, "EDIT", row.subject.departmentId);
-  await prisma.$transaction(async (tx) => {
+  return buildDeletionPreview(await sessionDeletionTarget(prisma, planId, sessionId));
+}
+
+export async function removePlannedSession(actor: Actor, planId: string, sessionId: string, confirmation?: DeletionConfirmation): Promise<PlanDetail> {
+  const row = await loadPlanRow(prisma, planId);
+  await authorizeDepartmentWrite(actor, "EDIT", row.subject.departmentId);
+  await inDeletionTransaction(async (tx) => {
     await lockSchedule(tx);
+    await lockRow(tx, "planned_lecture_session", sessionId);
     if ((await lecturedIds(tx, planId)).has(sessionId)) throw AppError.conflict("This session has a lecture history and cannot be removed");
-    const session = await tx.plannedLectureSession.findFirst({ where: { id: sessionId, planId } });
-    if (!session) throw AppError.notFound("Planned session not found");
+    const target = await sessionDeletionTarget(tx, planId, sessionId);
+    assertDeletionConfirmed(target, confirmation);
+    const session = await tx.plannedLectureSession.findFirstOrThrow({ where: { id: sessionId, planId }, select: { sequence: true } });
     await tx.plannedLectureSession.delete({ where: { id: sessionId } });
     const rest = await tx.plannedLectureSession.findMany({ where: { planId }, orderBy: { sequence: "asc" }, select: { id: true } });
     await resequence(tx, rest.map((r) => r.id));
-    await recordAudit(tx, { actor: auditActor(actor), action: "SCHEDULE_PLAN_SAVED", targetType: "SCHEDULE", targetId: planId, summary: `Removed planned session ${session.sequence}` });
+    await recordAudit(tx, {
+      actor: auditActor(actor),
+      action: "SCHEDULE_PLAN_SAVED",
+      targetType: "SCHEDULE",
+      targetId: planId,
+      summary: `Removed planned session ${session.sequence}`,
+      changes: target.cascade.some((g) => g.ids.length) ? cascadeAuditChanges(target) : undefined,
+    });
   });
   return getPlan(actor, planId);
 }

@@ -1,9 +1,19 @@
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import {
+  assertDeletionConfirmed,
+  buildDeletionPreview,
+  cascadeAuditChanges,
+  inDeletionTransaction,
+  lockRow,
+  type DeletionConfirmation,
+  type DeletionPreview,
+} from "@/lib/deletion";
 import { AppError } from "@/lib/errors/app-error";
 import type { Actor } from "@/lib/permissions/types";
 import { authorizeModule } from "@/modules/access";
 import { recordAudit, type AuditAction } from "@/modules/audit";
+import { structureDeletionTarget } from "./deletion";
 import { assertDepartmentUsable } from "./resolve";
 import type {
   ProgramInput,
@@ -547,86 +557,39 @@ export async function setStructureActive(actor: Actor, kind: StructureKind, id: 
 
 const inUse = () => AppError.conflict("This record has associated data and cannot be deleted. Deactivate it instead.");
 
-/** Hard delete, only for entries nothing refers to (e.g. created by mistake). */
-export async function deleteStructure(actor: Actor, kind: StructureKind, id: string) {
+/** Impact of a hard delete, shown before anything is removed. Authorized like the delete itself. */
+export async function previewStructureDeletion(actor: Actor, kind: StructureKind, id: string): Promise<DeletionPreview> {
   await authorizeModule(actor, MODULE, "MANAGE");
+  return buildDeletionPreview(await structureDeletionTarget(prisma, kind, id));
+}
+
+const DELETE_STATEMENTS = {
+  schools: (tx: Prisma.TransactionClient, id: string) => tx.school.delete({ where: { id } }),
+  programs: (tx: Prisma.TransactionClient, id: string) => tx.program.delete({ where: { id } }),
+  sections: (tx: Prisma.TransactionClient, id: string) => tx.section.delete({ where: { id } }),
+  semesters: (tx: Prisma.TransactionClient, id: string) => tx.semester.delete({ where: { id } }),
+} as const;
+
+/**
+ * Hard delete, only for entries nothing restrictive refers to (e.g. created by mistake). A department takes its
+ * semesters and alert thresholds with it, which needs the confirmation from `previewStructureDeletion`.
+ */
+export async function deleteStructure(actor: Actor, kind: StructureKind, id: string, confirmation?: DeletionConfirmation) {
+  await authorizeModule(actor, MODULE, "MANAGE");
+  const table = { schools: "school", departments: "department", programs: "program", sections: "section", semesters: "semester" } as const;
   try {
-    await prisma.$transaction(async (tx) => {
-      let label: string;
-      switch (kind) {
-        case "schools": {
-          const row = await tx.school.findUnique({ where: { id } });
-          if (!row) throw AppError.notFound("School not found");
-          label = row.code;
-          if ((await tx.department.count({ where: { schoolId: id } })) > 0) throw inUse();
-          await tx.school.delete({ where: { id } });
-          break;
-        }
-        case "departments": {
-          const row = await tx.department.findUnique({ where: { id } });
-          if (!row) throw AppError.notFound("Department not found");
-          label = row.code;
-          const [sections, subjects, exams, users, programs, offerings] = await Promise.all([
-            tx.section.count({ where: { program: { departmentId: id } } }),
-            tx.subject.count({ where: { departmentId: id } }),
-            tx.examination.count({ where: { departmentId: id } }),
-            tx.userProfile.count({ where: { departmentId: id } }),
-            tx.program.count({ where: { departmentId: id } }),
-            tx.subjectOffering.count({ where: { departmentId: id } }),
-          ]);
-          if (sections + subjects + exams + users + programs + offerings > 0) throw inUse();
-          await tx.semester.deleteMany({ where: { departmentId: id } });
-          await tx.department.delete({ where: { id } });
-          break;
-        }
-        case "programs": {
-          const row = await tx.program.findUnique({ where: { id } });
-          if (!row) throw AppError.notFound("Program not found");
-          label = row.code;
-          const [sections, offerings, exams, thresholds] = await Promise.all([
-            tx.section.count({ where: { programId: id } }),
-            tx.subjectOffering.count({ where: { programId: id } }),
-            tx.examination.count({ where: { programId: id } }),
-            tx.attendanceThreshold.count({ where: { programId: id } }),
-          ]);
-          if (sections + offerings + exams + thresholds > 0) throw inUse();
-          await tx.program.delete({ where: { id } });
-          break;
-        }
-        case "sections": {
-          const row = await tx.section.findUnique({ where: { id } });
-          if (!row) throw AppError.notFound("Section not found");
-          label = row.name;
-          const [students, mappings, offerings, sessions, plans, assignments, lectures] = await Promise.all([
-            tx.studentProfile.count({ where: { sectionId: id } }),
-            tx.studentAcademicMapping.count({ where: { sectionId: id } }),
-            tx.subjectOffering.count({ where: { sectionId: id } }),
-            tx.attendanceSession.count({ where: { sectionId: id } }),
-            tx.subjectLecturePlan.count({ where: { sectionId: id } }),
-            tx.facultySubjectAssignment.count({ where: { sectionId: id } }),
-            tx.lectureSession.count({ where: { sectionId: id } }),
-          ]);
-          if (students + mappings + offerings + sessions + plans + assignments + lectures > 0) throw inUse();
-          await tx.section.delete({ where: { id } });
-          break;
-        }
-        case "semesters": {
-          const row = await tx.semester.findUnique({ where: { id } });
-          if (!row) throw AppError.notFound("Semester not found");
-          label = row.name;
-          const where = { departmentId: row.departmentId, semester: row.number };
-          const [subjects, exams, allocations, students] = await Promise.all([
-            tx.subject.count({ where }),
-            tx.examination.count({ where }),
-            tx.subjectAllocation.count({ where: { semester: row.number, subject: { departmentId: row.departmentId } } }),
-            tx.studentProfile.count({ where: { semester: row.number, user: { profile: { departmentId: row.departmentId } } } }),
-          ]);
-          if (subjects + exams + allocations + students > 0) throw inUse();
-          await tx.semester.delete({ where: { id } });
-          break;
-        }
+    await inDeletionTransaction(async (tx) => {
+      await lockRow(tx, table[kind], id);
+      const target = await structureDeletionTarget(tx, kind, id);
+      if (target.blockers.some((b) => b.count > 0)) throw inUse();
+      assertDeletionConfirmed(target, confirmation);
+      if (kind === "departments") {
+        await tx.semester.deleteMany({ where: { departmentId: id } });
+        await tx.department.delete({ where: { id } });
+      } else {
+        await DELETE_STATEMENTS[kind](tx, id);
       }
-      await audit(tx, actor, "STRUCTURE_DELETED", kind, id, label, `Deleted ${kind.slice(0, -1)} ${label}`);
+      await audit(tx, actor, "STRUCTURE_DELETED", kind, id, target.code, `Deleted ${kind.slice(0, -1)} ${target.code}`, target.cascade.length ? cascadeAuditChanges(target) : undefined);
     });
   } catch (err) {
     return mapConflict(err, "This record is in use");

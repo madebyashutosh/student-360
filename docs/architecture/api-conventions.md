@@ -21,3 +21,7 @@ Existing: `GET /api/v1/health`.
 - `/api/v1/admin/structure/programs[/{id}]`: program CRUD, same contract as other structure kinds.
 - Changed contract: `planSchema` (academic-operations plans) accepts optional `versionId`. No existing field was removed.
 - Unchanged but moved in the UI: `/api/v1/admin/permissions*`, `/api/v1/admin/modules/{key}` (now used from `/admin/access`).
+
+## Cascade-protected deletes
+
+`GET /api/v1/deletion-impact/{type}/{id}` returns the server-calculated impact. `DELETE` endpoints for departments, subjects, draft versions, lecture plans and planned sessions accept an optional JSON body `{ acknowledged, confirmation: "DELETE", impactToken }` and answer `409` with `details.reason` `CONFIRMATION_REQUIRED` or `IMPACT_CHANGED` (plus `details.preview`). See `cascade-deletion.md`.

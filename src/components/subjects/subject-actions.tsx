@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { DeleteImpactDialog } from "@/components/shared/delete-impact-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -128,11 +129,12 @@ const USAGE_LABELS: [keyof SubjectUsage, string][] = [
 /** Archive / restore / delete with the subject's real usage shown before anything changes. */
 export function SubjectLifecycleButtons({ subject, can, redirectTo }: { subject: Pick<SubjectRow, "id" | "code" | "isActive">; can: { archive: boolean; remove: boolean }; redirectTo?: string }) {
   const router = useRouter();
-  const [action, setAction] = useState<"archive" | "delete" | "restore" | null>(null);
+  const [action, setAction] = useState<"archive" | "restore" | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [info, setInfo] = useState<UsageInfo | null>(null);
   const [pending, setPending] = useState(false);
 
-  const start = async (a: "archive" | "delete" | "restore") => {
+  const start = async (a: "archive" | "restore") => {
     setAction(a); setInfo(null);
     if (a === "restore") return;
     try { setInfo(await apiRequest<UsageInfo>(`/api/v1/subjects/${subject.id}/usage`, "GET")); }
@@ -143,40 +145,48 @@ export function SubjectLifecycleButtons({ subject, can, redirectTo }: { subject:
     if (!action) return;
     setPending(true);
     try {
-      if (action === "delete") await apiRequest(`/api/v1/subjects/${subject.id}`, "DELETE");
-      else await apiRequest(`/api/v1/subjects/${subject.id}/${action}`, "POST");
-      toast.success(action === "delete" ? "Subject deleted" : action === "archive" ? "Subject archived" : "Subject restored");
+      await apiRequest(`/api/v1/subjects/${subject.id}/${action}`, "POST");
+      toast.success(action === "archive" ? "Subject archived" : "Subject restored");
       setAction(null);
-      if (action === "delete" && redirectTo) router.push(redirectTo); else router.refresh();
+      router.refresh();
     } catch (e) { toast.error(errorOf(e, "The change could not be saved.")); setAction(null); }
     finally { setPending(false); }
   };
 
-  const blocker = action === "archive" ? info?.archiveBlocker : action === "delete" ? info?.deleteBlocker : null;
+  const blocker = action === "archive" ? info?.archiveBlocker : null;
   const used = info ? USAGE_LABELS.filter(([k]) => info.usage[k] > 0).map(([k, l]) => `${info.usage[k]} ${l}`) : [];
   return (
     <>
       {subject.isActive && can.archive && <Button size="sm" variant="outline" onClick={() => start("archive")}><Archive /> Archive</Button>}
       {!subject.isActive && can.archive && <Button size="sm" variant="outline" onClick={() => start("restore")}><ArchiveRestore /> Restore</Button>}
-      {can.remove && <Button size="sm" variant="outline" onClick={() => start("delete")}><Trash2 /> Delete</Button>}
+      {can.remove && <Button size="sm" variant="outline" onClick={() => setDeleting(true)}><Trash2 /> Delete</Button>}
       <ConfirmDialog
         open={!!action && (action === "restore" || !!info)}
         onOpenChange={(o) => !o && setAction(null)}
         pending={pending}
-        destructive={action !== "restore"}
-        title={action === "delete" ? `Delete ${subject.code}?` : action === "archive" ? `Archive ${subject.code}?` : `Restore ${subject.code}?`}
+        destructive={action === "archive"}
+        title={action === "archive" ? `Archive ${subject.code}?` : `Restore ${subject.code}?`}
         description={
           action === "restore" ? "The subject becomes selectable again. Its offerings stay archived until re-activated." : (
             <span className="block space-y-2">
-              <span className="block">{action === "archive" ? "Archived subjects keep all history but can no longer be chosen for new offerings, allocations or plans." : "Deleting is permanent and only possible when nothing uses the subject."}</span>
+              <span className="block">Archived subjects keep all history but can no longer be chosen for new offerings, allocations or plans.</span>
               <span className="block">{used.length ? `Currently used by ${used.join(", ")}.` : "Nothing currently uses this subject."}</span>
               {blocker && <span role="alert" className="block font-medium text-destructive">{blocker}</span>}
             </span>
           )
         }
-        confirmLabel={blocker ? "Not allowed" : action === "delete" ? "Delete" : action === "archive" ? "Archive" : "Restore"}
+        confirmLabel={blocker ? "Not allowed" : action === "archive" ? "Archive" : "Restore"}
         onConfirm={() => { if (!blocker) void confirm(); }}
       />
+      {deleting && (
+        <DeleteImpactDialog
+          open
+          onOpenChange={(o) => !o && setDeleting(false)}
+          target={{ type: "subject", id: subject.id, kindLabel: "Subject", name: subject.code }}
+          deleteUrl={`/api/v1/subjects/${subject.id}`}
+          onDeleted={() => { if (redirectTo) router.push(redirectTo); else router.refresh(); }}
+        />
+      )}
     </>
   );
 }

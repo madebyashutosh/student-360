@@ -6,8 +6,10 @@ import { ensureRegistry, listRoleAssignments } from "@/modules/access";
 import { getRoleReferences, getStructureReferences, getSubjectReferences } from "@/modules/references";
 import {
   archiveOffering, archiveSubject, archiveVersion, createSubject, createSubjectSchema, createVersion, createVersionSchema, versionContentSchema, deleteSubject, discardDraft, getPublishedTopics,
-  getSubjectUsage, listOfferings, listVersions, offeringListQuerySchema, publishVersion, restoreSubject, saveOffering, updateVersion,
+  getSubjectUsage, previewDraftDeletion, previewSubjectDeletion, listOfferings, listVersions, offeringListQuerySchema, publishVersion, restoreSubject, saveOffering, updateVersion,
 } from "@/modules/subjects";
+
+const confirmed = (impactToken: string) => ({ acknowledged: true as const, confirmation: "DELETE" as const, impactToken });
 
 const configured = !!process.env.DATABASE_URL && !!process.env.STORAGE_ENDPOINT;
 const tag = `sj-${randomUUID().slice(0, 8)}`;
@@ -105,10 +107,10 @@ describe.skipIf(!configured)("universal subjects (database)", () => {
     const draft = await createVersion(admin, subjectId, createVersionSchema.parse({ title: "Plan v3" }));
     const visible = await listVersions(coordB, subjectId);
     expect(visible.every((v) => v.status === "PUBLISHED")).toBe(true);
-    await discardDraft(admin, draft.id);
+    await discardDraft(admin, draft.id, confirmed((await previewDraftDeletion(admin, draft.id)).impactToken));
     const next = await createVersion(admin, subjectId, createVersionSchema.parse({ title: "Plan v3 again" }));
     expect(next.version).toBe(3);
-    await discardDraft(admin, next.id);
+    await discardDraft(admin, next.id, confirmed((await previewDraftDeletion(admin, next.id)).impactToken));
   });
 
   it("archives a published version without replacement", async () => {
@@ -126,7 +128,7 @@ describe.skipIf(!configured)("universal subjects (database)", () => {
     await expect(archiveOffering(admin, offeringId)).resolves.toBeUndefined();
     await expect(restoreSubject(admin, subjectId)).resolves.toMatchObject({ isActive: true });
     const fresh = await createSubject(admin, input(`${tag}-FRESH`.toUpperCase()));
-    await expect(deleteSubject(admin, fresh.id)).resolves.toBeUndefined();
+    await expect(deleteSubject(admin, fresh.id, confirmed((await previewSubjectDeletion(admin, fresh.id)).impactToken))).resolves.toBeUndefined();
   });
 
   it("resolves subject references and respects authorization", async () => {

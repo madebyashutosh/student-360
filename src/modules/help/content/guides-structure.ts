@@ -84,6 +84,7 @@ export const STRUCTURE_GUIDES: GuideContent[] = [
         "A school cannot be deactivated while it has active departments; a department cannot be deactivated while it has active programs. Deactivate from the bottom up.",
         "A department cannot be activated while its school is inactive.",
         "A school can be deleted only if it has no departments. A department can be deleted only if it has no programs, subjects, examinations or users.",
+        "Deleting a department that has semesters or an alert configuration shows a list of exactly what will be deleted with it. Tick the acknowledgement and type DELETE (capital letters, nothing else) to continue. If the records change while the dialog is open, it refreshes and asks again.",
       ] },
       { type: "h2", text: "Troubleshooting" },
       { type: "troubleshooting", items: [

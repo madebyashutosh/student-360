@@ -46,3 +46,7 @@ History: `20261208140058_institution_structure` (introduced the first hierarchy)
 Old audit rows still mention batches/divisions; that is history and is not rewritten.
 
 **Rollback:** `prisma/rollbacks/20261214140000_remove_batch_division.sql`. Run it manually with `psql` against the same database before removing the migration folder, then `DELETE FROM _prisma_migrations WHERE migration_name = '20261214140000_remove_batch_division';`. It restores `batch`/`division` from `legacy_structure`; sections created after the migration get a Division and a Batch per (program, admission year); program-wide thresholds without an admission year are expanded into one `BATCH` row per batch. Review `legacy_structure.needs_review` first and keep the archive schema until the rollback is verified. Back up (`pg_dump`) before deploying. The migration is covered by `tests/integration/migration-sections.test.ts`. Never edit an applied migration.
+
+## Deletion
+
+Only departments cascade (semesters, alert configuration) and need the detailed confirmation; schools, programs, sections and semesters have only restrictive dependants, reported as "cannot delete" reasons. See `docs/architecture/cascade-deletion.md`.

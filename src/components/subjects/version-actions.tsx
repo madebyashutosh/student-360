@@ -1,5 +1,6 @@
 "use client";
 
+import { DeleteImpactDialog } from "@/components/shared/delete-impact-dialog";
 import { Archive, ArrowDown, ArrowUp, FilePlus2, Plus, Send, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -39,7 +40,8 @@ export function NewVersionButton({ subjectId, basedOn, label, disabled }: { subj
 /** Publish, archive or discard a version. Published content is never edited, only superseded. */
 export function VersionLifecycle({ version, can }: { version: Pick<VersionRow, "id" | "subjectId" | "status" | "version" | "changeSummary">; can: { publish: boolean; archive: boolean } }) {
   const router = useRouter();
-  const [action, setAction] = useState<"publish" | "archive" | "discard" | null>(null);
+  const [action, setAction] = useState<"publish" | "archive" | null>(null);
+  const [discarding, setDiscarding] = useState(false);
   const [summary, setSummary] = useState(version.changeSummary ?? "");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -50,11 +52,10 @@ export function VersionLifecycle({ version, can }: { version: Pick<VersionRow, "
     try {
       const base = `/api/v1/subjects/lecture-plan-versions/${version.id}`;
       if (action === "publish") await apiRequest(`${base}/publish`, "POST", { changeSummary: summary });
-      else if (action === "archive") await apiRequest(`${base}/archive`, "POST");
-      else await apiRequest(base, "DELETE");
-      toast.success(action === "publish" ? `Version ${version.version} published` : action === "archive" ? "Version archived" : "Draft discarded");
+      else await apiRequest(`${base}/archive`, "POST");
+      toast.success(action === "publish" ? `Version ${version.version} published` : "Version archived");
       setAction(null);
-      if (action === "discard") router.push(`/subjects/${version.subjectId}?tab=plans`); else router.refresh();
+      router.refresh();
     } catch (e) { setError(errorOf(e, "The change could not be saved.")); }
     finally { setPending(false); }
   };
@@ -62,7 +63,7 @@ export function VersionLifecycle({ version, can }: { version: Pick<VersionRow, "
   return (
     <>
       {version.status === "DRAFT" && can.publish && <Button size="sm" onClick={() => setAction("publish")}><Send /> Publish</Button>}
-      {version.status === "DRAFT" && can.publish && <Button size="sm" variant="outline" onClick={() => setAction("discard")}><Trash2 /> Discard draft</Button>}
+      {version.status === "DRAFT" && can.publish && <Button size="sm" variant="outline" onClick={() => setDiscarding(true)}><Trash2 /> Discard draft</Button>}
       {version.status === "PUBLISHED" && can.archive && <Button size="sm" variant="outline" onClick={() => setAction("archive")}><Archive /> Archive</Button>}
       <Dialog open={action === "publish"} onOpenChange={(o) => !pending && !o && setAction(null)}>
         <DialogContent>
@@ -82,11 +83,22 @@ export function VersionLifecycle({ version, can }: { version: Pick<VersionRow, "
         </DialogContent>
       </Dialog>
       <ConfirmDialog
-        open={action === "archive" || action === "discard"} onOpenChange={(o) => !o && setAction(null)} pending={pending} destructive
-        title={action === "discard" ? "Discard this draft?" : "Archive this published version?"}
-        description={action === "discard" ? "The draft and its topics are deleted. Published versions are not affected." : "The subject will have no published plan until another version is published. Section plans already created keep their copy."}
-        confirmLabel={action === "discard" ? "Discard" : "Archive"} onConfirm={run}
+        open={action === "archive"} onOpenChange={(o) => !o && setAction(null)} pending={pending} destructive
+        title="Archive this published version?"
+        description="The subject will have no published plan until another version is published. Section plans already created keep their copy."
+        confirmLabel="Archive" onConfirm={run}
       />
+      {discarding && (
+        <DeleteImpactDialog
+          open
+          onOpenChange={(o) => !o && setDiscarding(false)}
+          target={{ type: "lecture_plan_version", id: version.id, kindLabel: "Draft", name: `version ${version.version}` }}
+          deleteUrl={`/api/v1/subjects/lecture-plan-versions/${version.id}`}
+          successMessage="Draft discarded"
+          simpleDescription="The draft is deleted. Published versions are not affected."
+          onDeleted={() => router.push(`/subjects/${version.subjectId}?tab=plans`)}
+        />
+      )}
     </>
   );
 }
