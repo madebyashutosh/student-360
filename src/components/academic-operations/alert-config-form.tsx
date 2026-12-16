@@ -49,7 +49,7 @@ export function AlertConfigForm({ departments, initial, canEdit }: { departments
     setErrors({});
     try {
       await apiRequest("/api/v1/academic-operations/alert-config", "PUT", { departmentId: scope === INSTITUTION ? null : scope, ...values });
-      toast.success("Alert thresholds saved. Pace statuses use them now.");
+      toast.success("Alert thresholds saved. Schedule pace statuses use them now.");
       router.refresh();
     } catch (err) {
       if (err instanceof ApiClientError && Object.keys(err.fieldErrors).length) setErrors(err.fieldErrors);
@@ -62,7 +62,7 @@ export function AlertConfigForm({ departments, initial, canEdit }: { departments
   return (
     <div className="space-y-4 p-4">
       <p className="text-sm text-muted-foreground">
-        Pace statuses compare completed lectures with where the schedule says they should be. Showing: {source ? SOURCE_LABEL[source] : "current values"}.
+        Schedule pace statuses compare completed lectures with where the schedule says they should be. Showing: {source ? SOURCE_LABEL[source] : "current values"}.
       </p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <div className="space-y-1.5">

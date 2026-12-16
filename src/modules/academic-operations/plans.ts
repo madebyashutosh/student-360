@@ -15,10 +15,13 @@ import {
 import { AppError } from "@/lib/errors/app-error";
 import type { Actor } from "@/lib/permissions/types";
 import { recordAudit } from "@/modules/audit/record";
+import { logChange } from "./change-log";
+import { emitScheduleEvent } from "./events";
+import { BusyIndex } from "./engine";
 import type { PlanInputValues, PlannedSessionInput, UpdatePlanInput } from "./schemas";
-import { auditActor, authorizeDepartmentWrite, authorizeSchedule, departmentScope, isStudentOnly, studentPlacement, sectionFilter } from "./scope";
-import { LIVE_STATUSES, lockSchedule, userNames, type Db } from "./data";
-import { isoDate, type PlanDetail, type PlanSummary } from "./shared";
+import { auditActor, authorizeDepartmentWrite, authorizeSchedule, departmentScope, isFacultyOnly, isStudentOnly, studentPlacement, sectionFilter } from "./scope";
+import { LIVE_STATUSES, loadBusy, lockSchedule, userNames, type Db } from "./data";
+import { isoDate, todayIso, toDbDate, type FacultyImpactItem, type PlanDetail, type PlanFacultyImpact, type PlanSummary } from "./shared";
 import { programYear } from "@/modules/institution/shared";
 
 const planInclude = {
@@ -87,6 +90,7 @@ export async function listPlans(actor: Actor, filter: PlanFilter = {}): Promise<
   } else {
     const scope = departmentScope(actor, "schedule:read");
     if (scope) and.push({ subject: { departmentId: { in: scope } } });
+    if (isFacultyOnly(actor)) and.push({ facultyId: actor.userId });
   }
   const rows = await prisma.subjectLecturePlan.findMany({
     where: { ...where, AND: and },
@@ -111,6 +115,7 @@ export async function getPlan(actor: Actor, id: string): Promise<PlanDetail> {
     const placement = await studentPlacement(actor.userId);
     if (placement.sectionId !== row.sectionId) throw AppError.forbidden();
   }
+  if (isFacultyOnly(actor) && row.facultyId !== actor.userId) throw AppError.forbidden();
   const [names, planned] = await Promise.all([
     userNames(prisma, [row.facultyId]),
     prisma.plannedLectureSession.findMany({
@@ -239,13 +244,75 @@ export async function createPlan(actor: Actor, input: PlanInputValues): Promise<
   return getPlan(actor, id);
 }
 
+/** Future scheduled required lectures of a plan, sorted into those a faculty change may take over and those it must not. */
+async function computeFacultyImpact(db: Db, plan: { id: string; facultyId: string }, toFacultyId: string): Promise<PlanFacultyImpact> {
+  const [rows, completedUntouched, names] = await Promise.all([
+    db.lectureSession.findMany({
+      where: { planId: plan.id, kind: "BASELINE", status: "SCHEDULED", date: { gte: toDbDate(todayIso()) } },
+      include: { plannedSession: { select: { sequence: true, topic: true } }, changes: { where: { action: "REASSIGNED" }, select: { id: true }, take: 1 } },
+      orderBy: [{ date: "asc" }, { startMinutes: "asc" }],
+    }),
+    db.lectureSession.count({ where: { planId: plan.id, kind: "BASELINE", status: "COMPLETED" } }),
+    userNames(db, [toFacultyId]),
+  ]);
+  const item = (r: (typeof rows)[number]): FacultyImpactItem => ({
+    lectureId: r.id,
+    date: isoDate(r.date),
+    startMinutes: r.startMinutes,
+    endMinutes: r.endMinutes,
+    sequence: r.plannedSession?.sequence ?? null,
+    topic: r.plannedSession?.topic ?? null,
+  });
+  // A lecture that no longer follows the plan faculty, or was ever reassigned by hand, is somebody's deliberate choice.
+  const following = rows.filter((r) => r.facultyId === plan.facultyId && r.changes.length === 0);
+  const overridden = rows.filter((r) => !following.includes(r)).map(item);
+
+  const updatable: FacultyImpactItem[] = [];
+  const clashing: FacultyImpactItem[] = [];
+  if (following.length) {
+    const dates = following.map((r) => isoDate(r.date)).sort();
+    const busy = new BusyIndex(await loadBusy(db, { start: dates[0], end: dates[dates.length - 1] }, following.map((r) => r.id)));
+    for (const r of following) {
+      const clash = busy.clash({ date: isoDate(r.date), startMinutes: r.startMinutes, endMinutes: r.endMinutes, facultyId: toFacultyId });
+      (clash ? clashing : updatable).push(item(r));
+    }
+  }
+  return { planId: plan.id, fromFacultyId: plan.facultyId, toFacultyId, toFacultyName: names.get(toFacultyId) ?? "Unknown faculty", updatable, overridden, clashing, completedUntouched };
+}
+
+/** Shows what assigning another faculty member to the plan would do to its scheduled lectures. Changes nothing. */
+export async function previewPlanFacultyChange(actor: Actor, id: string, facultyId: string): Promise<PlanFacultyImpact> {
+  const row = await loadPlanRow(prisma, id);
+  await authorizeDepartmentWrite(actor, "VIEW", row.subject.departmentId);
+  await assertTeaches(prisma, facultyId, row.subjectId, row.sectionId, row.academicYear);
+  if (facultyId === row.facultyId) throw AppError.validation("Select a different faculty member");
+  return computeFacultyImpact(prisma, row, facultyId);
+}
+
 export async function updatePlan(actor: Actor, id: string, input: UpdatePlanInput): Promise<PlanDetail> {
   const row = await loadPlanRow(prisma, id);
   await authorizeDepartmentWrite(actor, "EDIT", row.subject.departmentId);
   await assertTeaches(prisma, input.facultyId, row.subjectId, row.sectionId, row.academicYear);
   await assertRooms(prisma, input.theoryRoomId, input.practicalRoomId);
+  let propagation: PlanDetail["propagation"];
+  let updatedIds: string[] = [];
+  let previousFacultyId = row.facultyId;
   await prisma.$transaction(async (tx) => {
     await lockSchedule(tx);
+    // Decide against the plan as it is now, under the lock, not as it was when the request started.
+    const current = await tx.subjectLecturePlan.findUniqueOrThrow({ where: { id }, select: { id: true, facultyId: true } });
+    previousFacultyId = current.facultyId;
+    const facultyChanged = input.facultyId !== current.facultyId;
+    const impact = facultyChanged ? await computeFacultyImpact(tx, current, input.facultyId) : null;
+    const propagate = facultyChanged && input.propagate === "FUTURE_UNCHANGED";
+    if (propagate && impact && impact.updatable.length > 0 && !input.acknowledgeImpact) {
+      throw new AppError(
+        "CONFLICT",
+        `${impact.updatable.length} scheduled lecture(s) would move to ${impact.toFacultyName}. Review the impact and confirm to continue; completed and individually reassigned lectures are never changed.`,
+        { impact },
+      );
+    }
+
     await tx.subjectLecturePlan.update({
       where: { id },
       data: { facultyId: input.facultyId, theoryRoomId: input.theoryRoomId ?? null, practicalRoomId: input.practicalRoomId ?? null, updatedById: actor.userId },
@@ -256,10 +323,32 @@ export async function updatePlan(actor: Actor, id: string, input: UpdatePlanInpu
       targetType: "SCHEDULE",
       targetId: id,
       summary: "Updated the plan's faculty and default rooms",
-      changes: { facultyId: { from: row.facultyId, to: input.facultyId } },
+      changes: { facultyId: { from: current.facultyId, to: input.facultyId }, ...(facultyChanged && !propagate && impact ? { lecturesKeepingPreviousFaculty: impact.updatable.length + impact.clashing.length } : {}) },
     });
+
+    if (propagate && impact) {
+      updatedIds = impact.updatable.map((i) => i.lectureId);
+      for (const item of impact.updatable) {
+        await tx.lectureSession.update({ where: { id: item.lectureId }, data: { facultyId: input.facultyId } });
+        await logChange(tx, actor, { sessionId: item.lectureId, action: "REASSIGNED", fromFacultyId: current.facultyId, toFacultyId: input.facultyId, reason: "Plan faculty changed" });
+      }
+      propagation = { updated: updatedIds.length, overridden: impact.overridden.length, clashing: impact.clashing.length };
+      await recordAudit(tx, {
+        actor: auditActor(actor),
+        action: "PLAN_FACULTY_PROPAGATED",
+        targetType: "SCHEDULE",
+        targetId: id,
+        targetLabel: `${row.subject.code} · ${row.section.name}`,
+        summary: `Applied the new plan faculty to ${updatedIds.length} scheduled lecture(s); ${impact.overridden.length} reassigned and ${impact.clashing.length} clashing lecture(s) were left unchanged`,
+        changes: { departmentId: row.subject.departmentId, from: current.facultyId, to: input.facultyId, updated: updatedIds, overridden: impact.overridden.map((i) => i.lectureId), clashing: impact.clashing.map((i) => i.lectureId) },
+      });
+    }
   });
-  return getPlan(actor, id);
+  if (updatedIds.length) {
+    emitScheduleEvent({ type: "LECTURE_REASSIGNED", lectureIds: updatedIds, facultyIds: [previousFacultyId, input.facultyId], sectionIds: [row.sectionId], summary: `${updatedIds.length} lecture(s) of ${row.subject.code} moved to another faculty member` });
+  }
+  const detail = await getPlan(actor, id);
+  return propagation ? { ...detail, propagation } : detail;
 }
 
 async function planDeletionTarget(db: Db, id: string): Promise<DeletionTarget> {
@@ -307,7 +396,7 @@ export async function deletePlan(actor: Actor, id: string, confirmation?: Deleti
       targetType: "SCHEDULE",
       targetId: id,
       summary: `Deleted the lecture plan for ${row.subject.code}`,
-      changes: cascadeAuditChanges(target),
+      changes: { ...cascadeAuditChanges(target), departmentId: row.subject.departmentId },
     });
   });
 }

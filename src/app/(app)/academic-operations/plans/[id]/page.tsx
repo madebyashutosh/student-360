@@ -5,7 +5,7 @@ import { PlanDetailView } from "@/components/academic-operations/plan-detail";
 import { HelpHint } from "@/components/shared/help-hint";
 import { PageHeader } from "@/components/shared/page-header";
 import { requireModulePage } from "@/modules/access";
-import { getFilterOptions, getPlan, getSectionTeaching, listChanges } from "@/modules/academic-operations";
+import { getFilterOptions, getPlan, getSectionTeaching, listHistory } from "@/modules/academic-operations";
 import { ChangesTable } from "@/components/academic-operations/progress-tables";
 import { Section } from "@/components/academic-operations/ops-ui";
 import { getCaps } from "../../caps";
@@ -16,7 +16,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const actor = await requireModulePage("academic-operations", "VIEW");
   const caps = await getCaps(actor);
-  const [plan, options, changes, teaching] = await Promise.all([getPlan(actor, id), getFilterOptions(actor), listChanges(actor, { planIds: [id] }, 20), getSectionTeaching(actor, id)]);
+  const [plan, options, changes, teaching] = await Promise.all([getPlan(actor, id), getFilterOptions(actor), listHistory(actor, { planIds: [id] }, 20), getSectionTeaching(actor, id)]);
 
   return (
     <>

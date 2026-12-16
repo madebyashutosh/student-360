@@ -47,7 +47,7 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
           />
           <div className="grid gap-4 lg:grid-cols-3">
             <Section title="Theory and practical" className="lg:col-span-1"><TypeSplit subjects={overview.subjects} /></Section>
-            {caps.staff && <Section title="Pace distribution" className="lg:col-span-1"><HealthSplit totals={totals} /></Section>}
+            {caps.staff && <Section title="Schedule pace distribution" className="lg:col-span-1"><HealthSplit totals={totals} /></Section>}
             <Section title="Weekly trend" className={caps.staff ? "lg:col-span-1" : "lg:col-span-2"}><WeeklyTrend weekly={overview.weekly} /></Section>
           </div>
           <Section title="Required vs completed by subject"><RequiredVsCompleted subjects={overview.subjects} /></Section>

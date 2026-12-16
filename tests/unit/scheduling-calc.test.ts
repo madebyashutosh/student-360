@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_ALERT_CONFIG, capacityShortfall, classifyHealth, summarizeProgress, weeklySeries, type SessionFact } from "@/modules/academic-operations/calc";
+import { DEFAULT_ALERT_CONFIG, capacityShortfall, classifyHealth, sectionShortfall, summarizeProgress, weeklySeries, type SessionFact } from "@/modules/academic-operations/calc";
 
 const fact = (over: Partial<SessionFact>): SessionFact => ({
   kind: "BASELINE",
@@ -35,6 +35,30 @@ describe("summarizeProgress", () => {
     expect(result.theory.pending).toBe(2);
     expect(result.theory.extraCompleted).toBe(1);
     expect(result.theory.cancelled).toBe(1);
+  });
+
+  it("never lets completed extra classes count as required completion", () => {
+    const extras = [1, 2, 3, 4].map(() => fact({ kind: "EXTRA", plannedSessionId: null, status: "COMPLETED" }));
+    const result = summarizeProgress(planned, [fact({ status: "COMPLETED" }), ...extras], "2030-01-10");
+    expect(result.total).toMatchObject({ required: 3, completed: 1, pending: 2, extraCompleted: 4, extraScheduled: 4 });
+  });
+
+  it("expects unscheduled sessions once their even-spread date has come, and not before", () => {
+    const window = { start: "2030-01-01", end: "2030-01-31" };
+    const ordered = planned.map((p, i) => ({ ...p, sequence: i + 1 }));
+    // Spread dates: 01-01, 01-11, 01-21. Nothing is scheduled, yet two sessions were already due on 01-12.
+    expect(summarizeProgress(ordered, [], "2030-01-12", window).total).toMatchObject({ expected: 2, unscheduled: 3 });
+    expect(summarizeProgress(ordered, [], "2030-01-12", window).practical.expected).toBe(0);
+    expect(summarizeProgress(ordered, [], "2029-12-31", window).total.expected).toBe(0);
+    // Without the semester dates an unscheduled session has no due date.
+    expect(summarizeProgress(ordered, [], "2030-01-12").total.expected).toBe(0);
+  });
+
+  it("dates a scheduled session by its first scheduled date, whatever the spread says", () => {
+    const window = { start: "2030-01-01", end: "2030-01-31" };
+    const ordered = planned.map((p, i) => ({ ...p, sequence: i + 1 }));
+    const late = fact({ plannedSessionId: "p1", date: "2030-01-25", originalDate: "2030-01-25" });
+    expect(summarizeProgress(ordered, [late], "2030-01-12", window).theory.expected).toBe(1);
   });
 
   it("flags past scheduled lectures nobody marked", () => {
@@ -79,5 +103,33 @@ describe("weeklySeries", () => {
     expect(series[0]).toMatchObject({ planned: 1, completed: 1 });
     expect(series[1].rescheduled).toBe(1);
     expect(series[2]).toMatchObject({ cancelled: 1, planned: 1 });
+  });
+});
+
+describe("sectionShortfall", () => {
+  const need = (planId: string, facultyId: string, theory: number, practical = 0) => ({ planId, facultyId, theory, practical });
+  const free = (any: number, theoryOnly = 0, practicalOnly = 0) => ({ theoryOnly, practicalOnly, any });
+
+  it("pools the subjects of a section, which the per-plan estimate missed", () => {
+    const plans = [need("p1", "f1", 2), need("p2", "f2", 2)];
+    // Each plan alone fits into three free slots; together they need four.
+    expect(plans.map((p) => capacityShortfall(p.theory, p.practical, free(3)))).toEqual([0, 0]);
+    const result = sectionShortfall(plans, free(3), () => free(3));
+    expect(result.total).toBe(1);
+    expect([...result.byPlan.values()].reduce((n, x) => n + x, 0)).toBe(1);
+  });
+
+  it("includes what one faculty member can teach across the section's subjects", () => {
+    const plans = [need("p1", "f1", 2), need("p2", "f1", 2)];
+    const result = sectionShortfall(plans, free(10), (id) => (id === "f1" ? free(2) : free(10)));
+    expect(result.total).toBe(2);
+    expect(result.byPlan.get("p1")).toBe(2);
+    expect(result.byPlan.get("p2")).toBe(0);
+  });
+
+  it("respects theory and practical slots and reports nothing when everything fits", () => {
+    expect(sectionShortfall([need("p1", "f1", 2, 2)], free(0, 2, 1), () => free(0, 2, 1)).total).toBe(1);
+    expect(sectionShortfall([need("p1", "f1", 2, 1)], free(0, 2, 1), () => free(0, 2, 1)).total).toBe(0);
+    expect(sectionShortfall([], free(0), () => free(0))).toEqual({ total: 0, byPlan: new Map() });
   });
 });

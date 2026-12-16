@@ -6,19 +6,19 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { HelpHint } from "@/components/shared/help-hint";
 import { PageHeader } from "@/components/shared/page-header";
 import { requireModulePage } from "@/modules/access";
-import { listChanges } from "@/modules/academic-operations";
+import { listHistory } from "@/modules/academic-operations";
 import { Section } from "@/components/academic-operations/ops-ui";
 
 export const metadata: Metadata = { title: "Change history · Lecture Planning · Student 360" };
 
 export default async function ChangesPage() {
   const actor = await requireModulePage("academic-operations", "VIEW");
-  const changes = await listChanges(actor, {}, 200);
+  const changes = await listHistory(actor, {}, 200);
   return (
     <>
       <PageHeader
         title="Change history"
-        description="Every reschedule, cancellation, faculty change and completion, with who made it and why."
+        description="Lecture changes and schedule events such as timetable generation and publication, calendar and plan changes, with who made them, what changed and why."
         breadcrumbs={[{ label: "Lecture Planning", href: "/academic-operations" }, { label: "Change history" }]}
         actions={<HelpHint to="aoChanges" />}
       />

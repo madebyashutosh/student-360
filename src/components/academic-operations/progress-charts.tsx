@@ -92,7 +92,7 @@ export function HealthSplit({ totals }: { totals: OverviewData["totals"] }) {
   const sum = parts.reduce((a, p) => a + p.value, 0);
   return (
     <div className="space-y-3 p-4">
-      <div className="flex h-3 overflow-hidden rounded-md bg-muted" role="img" aria-label="Subject pace distribution">
+      <div className="flex h-3 overflow-hidden rounded-md bg-muted" role="img" aria-label="Subject schedule pace distribution">
         {parts.map((p) => (
           <div key={p.label} className={p.className} style={{ width: `${sum ? (p.value / sum) * 100 : 0}%` }} />
         ))}

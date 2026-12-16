@@ -15,12 +15,15 @@ import { ApiClientError, apiRequest } from "@/lib/api/client";
 import { minutesToTime, type SlotPatternValue } from "@/modules/academic-operations/engine";
 import {
   HOLIDAY_KINDS,
+  CALENDAR_STATUSES,
+  CALENDAR_STATUS_LABELS,
   HOLIDAY_KIND_LABELS,
   PATTERN_LABELS,
   SLOT_KINDS,
   SLOT_KIND_LABELS,
   SLOT_PATTERNS,
   WEEKDAY_LABELS,
+  type CalendarStatusValue,
   type CalendarView,
   type DateImpact,
   type FilterOptions,
@@ -32,7 +35,7 @@ import { Section, apiMessage, dateToIso, isoToDate } from "./ops-ui";
 import { ImpactDialog, SectionDatesPanel, isImpact } from "./section-dates-panel";
 
 interface SlotDraft { number: number; label: string; kind: SlotKindValue; start: string; end: string }
-interface HolidayDraft { name: string; kind: HolidayKindValue; startDate: string; endDate: string }
+interface HolidayDraft { name: string; kind: HolidayKindValue; startDate: string; endDate: string; followsWeekday: number | null }
 const NO_PATTERN = "__none__";
 const cellKey = (weekday: number, slot: number) => `${weekday}|${slot}`;
 
@@ -57,10 +60,11 @@ export function CalendarEditor({
   const [lectureMinutes, setLectureMinutes] = useState(String(initial?.lectureMinutes ?? 60));
   const [slots, setSlots] = useState<SlotDraft[]>(initial?.slots.map((s) => ({ number: s.number, label: s.label ?? "", kind: s.kind, start: minutesToTime(s.startMinutes), end: minutesToTime(s.endMinutes) })) ?? []);
   const [weekly, setWeekly] = useState<Record<string, SlotPatternValue>>(() => Object.fromEntries((initial?.weekly ?? []).map((w) => [cellKey(w.weekday, w.slotNumber), w.pattern])));
-  const [holidays, setHolidays] = useState<HolidayDraft[]>(initial?.holidays.map((h) => ({ name: h.name, kind: h.kind, startDate: h.startDate, endDate: h.endDate })) ?? []);
+  const [holidays, setHolidays] = useState<HolidayDraft[]>(initial?.holidays.map((h) => ({ name: h.name, kind: h.kind, startDate: h.startDate, endDate: h.endDate, followsWeekday: h.followsWeekday })) ?? []);
   const [sectionIds, setSectionIds] = useState<string[]>([]);
   const [impact, setImpact] = useState<DateImpact | null>(null);
   const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<CalendarStatusValue>(initial?.status ?? "ACTIVE");
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const departmentSections = sections.filter((s) => s.departmentId === departmentId);
@@ -94,7 +98,7 @@ export function CalendarEditor({
             const [weekday, slotNumber] = key.split("|").map(Number);
             return { weekday, slotNumber, pattern };
           }),
-        holidays,
+        holidays: holidays.map((h) => (h.kind === "SPECIAL_WORKING" ? { ...h, endDate: h.startDate } : { ...h, followsWeekday: null })),
         sectionIds: initial ? [] : sectionIds,
         acknowledgeImpact,
       });
@@ -109,6 +113,21 @@ export function CalendarEditor({
         if (err instanceof ApiClientError && Object.keys(err.fieldErrors).length) setErrors(err.fieldErrors);
         toast.error(apiMessage(err, "The calendar could not be saved"));
       }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changeStatus() {
+    if (!initial) return;
+    setBusy(true);
+    try {
+      await apiRequest<CalendarView>(`/api/v1/academic-operations/calendars/${initial.id}/status`, "PUT", { status });
+      toast.success(`Calendar is now ${CALENDAR_STATUS_LABELS[status].toLowerCase()}`);
+      router.refresh();
+    } catch (err) {
+      toast.error(apiMessage(err, "The status could not be changed"));
+      setStatus(initial.status);
     } finally {
       setBusy(false);
     }
@@ -170,8 +189,24 @@ export function CalendarEditor({
         </div>
       </Section>
 
+      {initial && (
+        <Section title="Status">
+          <div className="flex flex-wrap items-end gap-3 p-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="cal-status">Calendar status</Label>
+              <Select value={status} onValueChange={(v) => setStatus(CALENDAR_STATUSES.find((k) => k === v) ?? "ACTIVE")}>
+                <SelectTrigger id="cal-status" className="w-44"><SelectValue /></SelectTrigger>
+                <SelectContent>{CALENDAR_STATUSES.map((k) => <SelectItem key={k} value={k}>{CALENDAR_STATUS_LABELS[k]}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <Button variant="outline" onClick={changeStatus} disabled={busy || status === initial.status}>Apply status</Button>
+            <p className="max-w-xl text-xs text-muted-foreground">Draft calendars cannot generate or publish a timetable. A locked calendar can still generate timetables, but only an administrator can change its dates, slots, pattern, holidays or section calendars.</p>
+          </div>
+        </Section>
+      )}
+
       {sectionDates ? (
-        <SectionDatesPanel initial={sectionDates} />
+        <SectionDatesPanel initial={sectionDates} calendarStatus={initial?.status ?? "ACTIVE"} slots={initial?.slots ?? []} workingDays={initial?.workingDays ?? []} />
       ) : (
         <Section title="Sections">
           <div className="space-y-2 p-4">
@@ -193,7 +228,8 @@ export function CalendarEditor({
 
       <Section title="Time slots" actions={<Button size="sm" variant="outline" onClick={addSlot}><Plus /> Add slot</Button>}>
         <div className="space-y-2 p-4">
-          {slots.length === 0 && <p className="text-sm text-muted-foreground">Add the day’s lecture slots, breaks and lunch. Times use the 24-hour format HH:mm.</p>}
+          {slots.length === 0 && <p className="text-sm text-muted-foreground">Add the day’s lecture slots, breaks and lunch. Times use the 24-hour format HH:mm. Section calendars choose from these slots; they cannot define slot times of their own.</p>}
+          {initial?.warnings.map((w) => <p key={w} className="text-xs text-warning">{w}</p>)}
           {slots.map((s, i) => (
             <div key={i} className="grid grid-cols-2 items-end gap-2 sm:grid-cols-[4rem_1fr_9rem_7rem_7rem_auto]">
               <div className="space-y-1"><Label className="text-xs" htmlFor={`slot-n-${i}`}>No.</Label><Input id={`slot-n-${i}`} type="number" min={1} max={20} value={s.number} onChange={(e) => setSlots(patch(slots, i, { number: Number(e.target.value) }))} /></div>
@@ -264,21 +300,31 @@ export function CalendarEditor({
         </div>
       </Section>
 
-      <Section title="Holidays and vacations" actions={<Button size="sm" variant="outline" onClick={() => setHolidays([...holidays, { name: "", kind: "HOLIDAY", startDate: "", endDate: "" }])}><Plus /> Add holiday</Button>}>
+      <Section title="Holidays and vacations" actions={<Button size="sm" variant="outline" onClick={() => setHolidays([...holidays, { name: "", kind: "HOLIDAY", startDate: "", endDate: "", followsWeekday: null }])}><Plus /> Add holiday or special day</Button>}>
         <div className="space-y-2 p-4">
-          {holidays.length === 0 && <p className="text-sm text-muted-foreground">No holidays added. Lectures are never scheduled on holidays, vacations or non-working days.</p>}
+          {holidays.length === 0 && <p className="text-sm text-muted-foreground">No holidays added. Lectures are never scheduled on holidays, vacations or non-working days. A special working day is taught on a date that would normally be off, following the weekly pattern of the weekday you choose.</p>}
           {holidays.map((h, i) => (
-            <div key={i} className="grid items-end gap-2 sm:grid-cols-[1fr_10rem_11rem_11rem_auto]">
+            <div key={i} className="grid items-end gap-2 sm:grid-cols-[1fr_12rem_11rem_11rem_auto]">
               <div className="space-y-1"><Label className="text-xs" htmlFor={`hol-n-${i}`}>Name</Label><Input id={`hol-n-${i}`} value={h.name} onChange={(e) => setHolidays(patch(holidays, i, { name: e.target.value }))} /></div>
               <div className="space-y-1">
                 <Label className="text-xs" htmlFor={`hol-k-${i}`}>Kind</Label>
-                <Select value={h.kind} onValueChange={(v) => setHolidays(patch(holidays, i, { kind: HOLIDAY_KINDS.find((k) => k === v) ?? "HOLIDAY" }))}>
+                <Select value={h.kind} onValueChange={(v) => setHolidays(patch(holidays, i, { kind: HOLIDAY_KINDS.find((k) => k === v) ?? "HOLIDAY", followsWeekday: v === "SPECIAL_WORKING" ? (h.followsWeekday ?? workingDays[0] ?? 1) : null }))}>
                   <SelectTrigger id={`hol-k-${i}`} className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>{HOLIDAY_KINDS.map((k) => <SelectItem key={k} value={k}>{HOLIDAY_KIND_LABELS[k]}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
               <div className="space-y-1"><Label className="text-xs" htmlFor={`hol-s-${i}`}>From</Label><DatePicker id={`hol-s-${i}`} className="w-full" value={h.startDate ? isoToDate(h.startDate) : undefined} onChange={(d) => setHolidays(patch(holidays, i, { startDate: d ? dateToIso(d) : "", endDate: h.endDate || (d ? dateToIso(d) : "") }))} /></div>
-              <div className="space-y-1"><Label className="text-xs" htmlFor={`hol-e-${i}`}>To</Label><DatePicker id={`hol-e-${i}`} className="w-full" value={h.endDate ? isoToDate(h.endDate) : undefined} onChange={(d) => setHolidays(patch(holidays, i, { endDate: d ? dateToIso(d) : "" }))} /></div>
+              {h.kind === "SPECIAL_WORKING" ? (
+                <div className="space-y-1">
+                  <Label className="text-xs" htmlFor={`hol-f-${i}`}>Follows the pattern of</Label>
+                  <Select value={String(h.followsWeekday ?? "")} onValueChange={(v) => setHolidays(patch(holidays, i, { followsWeekday: Number(v) }))}>
+                    <SelectTrigger id={`hol-f-${i}`} className="w-full"><SelectValue placeholder="Weekday" /></SelectTrigger>
+                    <SelectContent>{workingDays.map((d) => <SelectItem key={d} value={String(d)}>{WEEKDAY_LABELS[d]}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+              ) : (
+                <div className="space-y-1"><Label className="text-xs" htmlFor={`hol-e-${i}`}>To</Label><DatePicker id={`hol-e-${i}`} className="w-full" value={h.endDate ? isoToDate(h.endDate) : undefined} onChange={(d) => setHolidays(patch(holidays, i, { endDate: d ? dateToIso(d) : "" }))} /></div>
+              )}
               <Button variant="ghost" size="icon" aria-label={`Remove holiday ${h.name || i + 1}`} onClick={() => setHolidays(holidays.filter((_, idx) => idx !== i))}><Trash2 /></Button>
             </div>
           ))}

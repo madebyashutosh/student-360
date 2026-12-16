@@ -7,6 +7,7 @@ import {
   proposeSlot,
   replanPlan,
   sectionRange,
+  DEFAULT_SOFT,
   type CalendarInput,
   type PlanInput,
   type ReplanItem,
@@ -328,5 +329,198 @@ describe("section date windows", () => {
     });
     const keys = result.placements.map((p) => `${p.date}|${p.startMinutes}`);
     expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+describe("section weekly calendars and special working days", () => {
+  const weekdays = (dates: string[]) => dates.map((d) => new Date(`${d}T00:00:00Z`).getUTCDay());
+
+  it("lets a section without its own calendar behave exactly as before", () => {
+    const plans = [plan("a", Array(6).fill("THEORY")), plan("b", Array(6).fill("THEORY"))];
+    const before = generateTimetable({ calendar: calendar(), plans, busy: [] });
+    const withEmptyMap = generateTimetable({ calendar: calendar({ sectionWeekly: {} }), plans, busy: [] });
+    // A custom pattern for an unrelated section changes nothing for these two.
+    const withOther = generateTimetable({ calendar: calendar({ sectionWeekly: { elsewhere: [{ weekday: 2, slotId: "s1", pattern: "ANY" }] } }), plans, busy: [] });
+    expect(withEmptyMap.placements).toEqual(before.placements);
+    expect(withOther.placements).toEqual(before.placements);
+    expect(withOther.report.capacity).toEqual(before.report.capacity);
+  });
+
+  it("generates a custom section only into its own slots and patterns, leaving other sections on the default", () => {
+    const cal = calendar({ sectionWeekly: { "div-a": [{ weekday: 1, slotId: "s1", pattern: "THEORY" }, { weekday: 3, slotId: "s1", pattern: "THEORY" }] } });
+    const result = generateTimetable({ calendar: cal, plans: [plan("a", Array(6).fill("THEORY")), plan("b", Array(6).fill("THEORY"))], busy: [] });
+    expect(result.unscheduled).toEqual([]);
+    const mine = result.placements.filter((p) => p.sectionId === "div-a");
+    expect(new Set(weekdays(mine.map((p) => p.date)))).toEqual(new Set([1, 3]));
+    expect(mine.every((p) => p.slotId === "s1")).toBe(true);
+    const others = result.placements.filter((p) => p.sectionId === "div-b");
+    expect(new Set(weekdays(others.map((p) => p.date))).size).toBeGreaterThan(2);
+  });
+
+  it("explains a custom section with no lecture opportunities instead of dropping its sessions", () => {
+    const cal = calendar({ sectionWeekly: { "div-a": [] } });
+    const result = generateTimetable({ calendar: cal, plans: [plan("a", ["THEORY", "THEORY"])], busy: [] });
+    expect(result.placements).toEqual([]);
+    expect(result.unscheduled).toHaveLength(2);
+    expect(enumerateInstances(cal, "div-a").instances).toEqual([]);
+    expect(enumerateInstances(cal, "div-b").instances.length).toBeGreaterThan(0);
+  });
+
+  it("judges a placement against the section's own pattern", () => {
+    const cal = calendar({ sectionWeekly: { "div-a": [{ weekday: 1, slotId: "s1", pattern: "THEORY" }] } });
+    const base = { plannedSessionId: "x", slotId: "s1", startMinutes: 540, endMinutes: 600, type: "THEORY" as const, facultyId: "f", roomId: null };
+    // 2025-01-07 is a Tuesday: fine for the default pattern, not for the custom section.
+    expect(findConflicts(cal, [{ ...base, date: "2025-01-07", sectionId: "div-a" }]).map((c) => c.kind)).toContain("PATTERN");
+    expect(findConflicts(cal, [{ ...base, date: "2025-01-07", sectionId: "div-b" }])).toEqual([]);
+    expect(findConflicts(cal, [{ ...base, date: "2025-01-06", sectionId: "div-a" }])).toEqual([]);
+    expect(findConflicts(cal, [{ ...base, date: "2025-01-06", sectionId: "div-a", slotId: "s2", startMinutes: 600, endMinutes: 660 }]).map((c) => c.kind)).toContain("PATTERN");
+  });
+
+  const special = (over: Partial<NonNullable<CalendarInput["holidays"]>[number]> = {}) => ({ name: "Make-up day", kind: "SPECIAL_WORKING", startDate: "2025-01-11", endDate: "2025-01-11", followsWeekday: 1, ...over });
+
+  it("teaches a special working day with the pattern of the weekday it follows, and never treats it as a holiday", () => {
+    const cal = calendar({ holidays: [special()] });
+    // 2025-01-11 is a Saturday, which is not a working day.
+    const day = enumerateInstances(cal).instances.filter((i) => i.date === "2025-01-11");
+    expect(day.map((i) => [i.slotId, i.pattern])).toEqual([["s1", "THEORY"], ["s2", "PRACTICAL"]]);
+    expect(enumerateInstances(cal).excludedHolidayDates).toBe(0);
+    expect(enumerateInstances(calendar()).instances.some((i) => i.date === "2025-01-11")).toBe(false);
+
+    const base = { plannedSessionId: "x", slotId: "s1", startMinutes: 540, endMinutes: 600, type: "THEORY" as const, facultyId: "f", sectionId: "div-a", roomId: null };
+    expect(findConflicts(cal, [{ ...base, date: "2025-01-11" }])).toEqual([]);
+    expect(findConflicts(calendar(), [{ ...base, date: "2025-01-11" }]).map((c) => c.kind)).toContain("CALENDAR");
+    // The following Saturday has no special day.
+    expect(findConflicts(cal, [{ ...base, date: "2025-01-18" }]).map((c) => c.kind)).toContain("CALENDAR");
+  });
+
+  it("uses a custom section's own cells on a special working day and honours the weekday it follows", () => {
+    const cal = calendar({
+      holidays: [special({ followsWeekday: 3 })],
+      sectionWeekly: { "div-a": [{ weekday: 3, slotId: "s2", pattern: "PRACTICAL" }] },
+    });
+    expect(enumerateInstances(cal, "div-a").instances.filter((i) => i.date === "2025-01-11").map((i) => i.slotId)).toEqual(["s2"]);
+    expect(enumerateInstances(cal, "div-b").instances.filter((i) => i.date === "2025-01-11").map((i) => i.slotId)).toEqual(["s1", "s2"]);
+  });
+
+  it("uses a special working day to create capacity that the weekly pattern lacks", () => {
+    const tight = calendar({ endDate: "2025-01-11", workingDays: [1], weekly: [{ weekday: 1, slotId: "s1", pattern: "THEORY" }], holidays: [] });
+    const needs = [plan("a", ["THEORY", "THEORY"])];
+    expect(generateTimetable({ calendar: tight, plans: needs, busy: [] }).unscheduled).toHaveLength(1);
+    const withDay = { ...tight, holidays: [special()] };
+    expect(generateTimetable({ calendar: withDay, plans: needs, busy: [] }).unscheduled).toEqual([]);
+  });
+
+  it("still skips real holidays, and a special day beats the ordinary day-off check on its own date only", () => {
+    const cal = calendar({ holidays: [{ name: "Fest", startDate: "2025-01-08", endDate: "2025-01-08", kind: "HOLIDAY" }, special()] });
+    const dates = new Set(enumerateInstances(cal).instances.map((i) => i.date));
+    expect(dates.has("2025-01-08")).toBe(false);
+    expect(dates.has("2025-01-11")).toBe(true);
+    expect(dates.has("2025-01-09")).toBe(true);
+  });
+});
+
+describe("soft scheduling preferences", () => {
+  // Monday to Friday of one week, two slots a day: ten opportunities for five lectures of one subject.
+  const week = () => calendar({ endDate: "2025-01-10", weekly: [1, 2, 3, 4, 5].flatMap((weekday) => [{ weekday, slotId: "s1", pattern: "ANY" as const }, { weekday, slotId: "s2", pattern: "ANY" as const }]) });
+  const perDay = (placements: { date: string }[]) => {
+    const counts = new Map<string, number>();
+    for (const p of placements) counts.set(p.date, (counts.get(p.date) ?? 0) + 1);
+    return counts;
+  };
+
+  it("reproduces the plain engine when no preferences are given, or when they cannot change a choice", () => {
+    const plans = [plan("a", Array(6).fill("THEORY")), plan("b", Array(6).fill("PRACTICAL"))];
+    const plain = generateTimetable({ calendar: calendar(), plans, busy: [] });
+    expect(generateTimetable({ calendar: calendar(), plans, busy: [], soft: undefined }).placements).toEqual(plain.placements);
+    // No look-ahead window: the first feasible slot is the only candidate, so nothing can be ranked differently.
+    const flat = generateTimetable({ calendar: calendar(), plans, busy: [], soft: { spreadWindowDays: 0 } });
+    expect(flat.placements).toEqual(plain.placements);
+    expect(plain.report.soft).toBeUndefined();
+  });
+
+  it("prefers a day without another lecture of the same subject, but only among slots that are free", () => {
+    const plans = [plan("a", Array(5).fill("THEORY"))];
+    const plain = generateTimetable({ calendar: week(), plans, busy: [] });
+    expect(Math.max(...perDay(plain.placements).values())).toBe(2);
+    const soft = generateTimetable({ calendar: week(), plans, busy: [], soft: { maxSameSubjectPerDay: 1, spreadWindowDays: 7 } });
+    expect(soft.unscheduled).toEqual([]);
+    expect(Math.max(...perDay(soft.placements).values())).toBe(1);
+    expect(soft.report.soft?.violations.filter((v) => v.kind === "SAME_SUBJECT_PER_DAY")).toEqual([]);
+    expect(findConflicts(week(), soft.placements, [])).toEqual([]);
+  });
+
+  it("reports the preferences it could not meet instead of failing when there is no better slot", () => {
+    const one = calendar({ endDate: "2025-01-06", workingDays: [1], weekly: [{ weekday: 1, slotId: "s1", pattern: "ANY" }, { weekday: 1, slotId: "s2", pattern: "ANY" }] });
+    const result = generateTimetable({ calendar: one, plans: [plan("a", ["THEORY", "THEORY"])], busy: [], soft: { maxSameSubjectPerDay: 1, spreadWindowDays: 7 } });
+    expect(result.placements).toHaveLength(2);
+    expect(result.unscheduled).toEqual([]);
+    expect(result.report.soft?.violations.map((v) => v.kind)).toContain("SAME_SUBJECT_PER_DAY");
+    expect(result.report.soft?.relaxed).toBe(false);
+  });
+
+  it("reports idle slots left between a section's lectures", () => {
+    const three = [...slots, { id: "s3", startMinutes: 11 * 60, endMinutes: 12 * 60 }];
+    const cal = calendar({ endDate: "2025-01-06", workingDays: [1], slots: three, weekly: three.map((s) => ({ weekday: 1, slotId: s.id, pattern: "ANY" as const })) });
+    const busy = [
+      { date: "2025-01-06", startMinutes: 540, endMinutes: 600, sectionId: "div-a", facultyId: "someone-else" },
+      { date: "2025-01-06", startMinutes: 600, endMinutes: 660, facultyId: "fac-a" },
+    ];
+    const result = generateTimetable({ calendar: cal, plans: [plan("a", ["THEORY"])], busy, soft: DEFAULT_SOFT });
+    expect(result.placements.map((p) => p.slotId)).toEqual(["s3"]);
+    expect(result.report.soft?.violations.filter((v) => v.kind === "GAP")).toHaveLength(1);
+  });
+
+  it("never lets a preference break a hard constraint, and gives identical results for identical inputs", () => {
+    const plans = [plan("a", Array(8).fill("THEORY"), { facultyId: "shared" }), plan("b", Array(8).fill("THEORY"), { facultyId: "shared" }), plan("c", Array(6).fill("PRACTICAL"))];
+    const busy = [{ date: "2025-01-08", startMinutes: 540, endMinutes: 600, facultyId: "shared" }];
+    const run = () => generateTimetable({ calendar: calendar({ holidays: [{ name: "Fest", startDate: "2025-01-15", endDate: "2025-01-15" }] }), plans, busy, soft: DEFAULT_SOFT });
+    const first = run();
+    expect(run()).toEqual(first);
+    expect(findConflicts(calendar({ holidays: [{ name: "Fest", startDate: "2025-01-15", endDate: "2025-01-15" }] }), first.placements, busy)).toEqual([]);
+    for (const id of ["a", "b", "c"]) {
+      const mine = first.placements.filter((p) => p.planId === id).sort((x, y) => x.sequence - y.sequence);
+      expect(mine.map((p) => `${p.date}|${p.startMinutes}`)).toEqual([...mine.map((p) => `${p.date}|${p.startMinutes}`)].sort());
+    }
+  });
+
+  it("falls back to the plain result when preferences would leave more lectures unplaced", () => {
+    const plans = [plan("a", Array(10).fill("THEORY")), plan("b", Array(10).fill("THEORY"), { facultyId: "fac-a" })];
+    const tight = week();
+    const plain = generateTimetable({ calendar: tight, plans, busy: [] });
+    const soft = generateTimetable({ calendar: tight, plans, busy: [], soft: { maxSameSubjectPerDay: 1, spreadWindowDays: 14, weights: { spread: 0 } } });
+    expect(soft.unscheduled.length).toBeLessThanOrEqual(plain.unscheduled.length);
+  });
+});
+
+describe("unscheduled causes and duration", () => {
+  const oneDay = (over: Partial<CalendarInput> = {}) => calendar({ endDate: "2025-01-06", workingDays: [1], weekly: [{ weekday: 1, slotId: "s1", pattern: "ANY" }, { weekday: 1, slotId: "s2", pattern: "ANY" }], ...over });
+  const cause = (result: ReturnType<typeof generateTimetable>) => result.unscheduled.map((u) => u.cause);
+  const both = (extra: object) => [{ date: "2025-01-06", startMinutes: 540, endMinutes: 600, ...extra }, { date: "2025-01-06", startMinutes: 600, endMinutes: 660, ...extra }];
+
+  it("explains every session it cannot place, and the ones blocked behind it", () => {
+    const faculty = generateTimetable({ calendar: oneDay(), plans: [plan("a", ["THEORY", "THEORY"])], busy: both({ facultyId: "fac-a" }) });
+    expect(cause(faculty)).toEqual(["FACULTY_BUSY", "SEQUENCE_BLOCKED"]);
+    expect(faculty.unscheduled[0].detail).toMatch(/faculty member is already booked or unavailable/);
+
+    expect(cause(generateTimetable({ calendar: oneDay(), plans: [plan("a", ["THEORY"])], busy: both({ sectionId: "div-a" }) }))).toEqual(["SECTION_BUSY"]);
+    expect(cause(generateTimetable({ calendar: oneDay(), plans: [plan("a", ["THEORY"], { theoryRoomId: "r1" })], busy: both({ roomId: "r1" }) }))).toEqual(["ROOM_BUSY"]);
+    expect(cause(generateTimetable({ calendar: oneDay({ sectionWeekly: { "div-a": [] } }), plans: [plan("a", ["THEORY"])], busy: [] }))).toEqual(["NO_SLOTS"]);
+    const theoryOnly = oneDay({ weekly: [{ weekday: 1, slotId: "s1", pattern: "THEORY" }] });
+    expect(cause(generateTimetable({ calendar: theoryOnly, plans: [plan("a", ["PRACTICAL"])], busy: [] }))).toEqual(["NO_COMPATIBLE_SLOT"]);
+    const after = { date: "2025-01-06", startMinutes: 600, endMinutes: 660 };
+    expect(cause(generateTimetable({ calendar: oneDay(), plans: [plan("a", ["THEORY"], { after })], busy: [] }))).toEqual(["SLOTS_EXHAUSTED"]);
+    for (const u of generateTimetable({ calendar: oneDay(), plans: [plan("a", ["THEORY"], { after })], busy: [] }).unscheduled) expect(u.detail).toBeTruthy();
+  });
+
+  it("only places a session in a long enough slot when duration is enforced", () => {
+    const cal = oneDay();
+    const long = plan("a", ["THEORY"], { sessions: [{ id: "a-1", sequence: 1, type: "THEORY", durationMinutes: 90 }] });
+    expect(generateTimetable({ calendar: cal, plans: [long], busy: [] }).placements).toHaveLength(1);
+    const enforced = generateTimetable({ calendar: cal, plans: [long], busy: [], enforceDuration: true });
+    expect(enforced.placements).toEqual([]);
+    expect(cause(enforced)).toEqual(["NO_COMPATIBLE_SLOT"]);
+    expect(enforced.unscheduled[0].detail).toMatch(/at least 90 minutes/);
+    const roomy = oneDay({ slots: [{ id: "s1", startMinutes: 540, endMinutes: 660 }, slots[1]] });
+    expect(generateTimetable({ calendar: roomy, plans: [long], busy: [], enforceDuration: true }).placements).toHaveLength(1);
   });
 });

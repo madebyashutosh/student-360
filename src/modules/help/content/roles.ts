@@ -234,7 +234,7 @@ export const ROLE_GUIDES: Record<Role, RoleGuideContent> = {
   },
 
   ACADEMIC_COORDINATOR: {
-    overview: "Academic coordinators plan each subject's lectures, configure the semester calendar and timetable, and watch academic pace.",
+    overview: "Academic coordinators plan each subject's lectures, configure the semester calendar and timetable, and watch schedule pace.",
     responsibilities: ["Maintain subject-wise lecture plans (Theory and Practical).", "Configure semester calendars, slots and holidays.", "Generate, review and publish timetables.", "Reschedule, cancel and add extra classes.", "Monitor lecture progress and pace alerts."],
     restrictions: ["Your scope is your department.", "Published timetables are never overwritten; changes are made session by session and are audited."],
     workflows: [

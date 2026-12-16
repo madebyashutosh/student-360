@@ -79,6 +79,15 @@ export const AUDIT_ACTIONS = [
   "EXTRA_CLASS_CREATED",
   "EXTRA_CLASS_CONVERTED",
   "SCHEDULE_SHIFTED",
+  "PLAN_FACULTY_PROPAGATED",
+  "SCHEDULE_CALENDAR_STATUS_CHANGED",
+  "SCHEDULE_SECTION_WEEKLY_SAVED",
+  "SCHEDULE_CALENDAR_IMPORTED",
+  "TIMETABLE_REVISION_CREATED",
+  "SCHEDULE_FACULTY_UNAVAILABILITY_SAVED",
+  "SCHEDULE_FACULTY_UNAVAILABILITY_REMOVED",
+  "LECTURE_RESTORED",
+  "LECTURE_ROOM_CHANGED",
   "ACADEMIC_ALERT_CONFIG_SAVED",
 ] as const;
 
@@ -165,6 +174,15 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   EXTRA_CLASS_CREATED: "Extra class created",
   EXTRA_CLASS_CONVERTED: "Extra class converted to required session",
   SCHEDULE_SHIFTED: "Schedule shifted",
+  PLAN_FACULTY_PROPAGATED: "Plan faculty change applied to scheduled lectures",
+  SCHEDULE_CALENDAR_STATUS_CHANGED: "Semester calendar status changed",
+  SCHEDULE_SECTION_WEEKLY_SAVED: "Section weekly calendar saved",
+  SCHEDULE_CALENDAR_IMPORTED: "Section calendar imported from Excel",
+  TIMETABLE_REVISION_CREATED: "Timetable revision generated",
+  SCHEDULE_FACULTY_UNAVAILABILITY_SAVED: "Faculty unavailability saved",
+  SCHEDULE_FACULTY_UNAVAILABILITY_REMOVED: "Faculty unavailability removed",
+  LECTURE_RESTORED: "Lecture restored",
+  LECTURE_ROOM_CHANGED: "Lecture room changed",
   ACADEMIC_ALERT_CONFIG_SAVED: "Academic alert thresholds saved",
 };
 

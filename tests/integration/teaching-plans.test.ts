@@ -11,9 +11,11 @@ import {
   addSectionTopic,
   calendarSchema,
   completeLecture,
+  createExtraClass,
   createPlan,
   deletePlan,
   generateDraft,
+  getOverview,
   getSectionTeaching,
   getTeachingDashboard,
   listLectures,
@@ -303,5 +305,33 @@ describe.skipIf(!configured)("subject teaching plans (database)", () => {
     const draft = await createVersion(coordinator, subjectId, createVersionSchema.parse({}));
     const preview = await previewDraftDeletion(coordinator, draft.id);
     expect(preview.impact.map((c) => c.resourceType)).toEqual(expect.arrayContaining(["teaching_plan_subtopic", "teaching_plan_topic", "teaching_plan_module"]));
+  });
+
+  it("lets subtopics taught in an extra class count towards syllabus coverage without touching required lecture completion", async () => {
+    const subtopic = await prisma.sectionPlanSubtopic.findFirstOrThrow({
+      where: { planId, type: "THEORY", archivedAt: null, expectedSessions: 1, progress: { none: { voidedAt: null } } },
+    });
+    const progress = async () => (await getOverview(coordinator, { subject: subjectId })).subjects[0].progress.total;
+    const coverage = async () => (await getTeachingDashboard(coordinator, { subject: subjectId })).rows[0].coverage;
+    const before = { progress: await progress(), coverage: await coverage() };
+
+    const slots = await prisma.academicTimeSlot.findMany({ where: { calendarId }, orderBy: { number: "asc" } });
+    let extra: Awaited<ReturnType<typeof createExtraClass>> | undefined;
+    for (let day = 0; day < 28 && !extra; day++) {
+      const date = addDays(start, day);
+      if ([0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay())) continue;
+      for (const slot of slots) {
+        extra = await createExtraClass(coordinator, { subjectId, sectionId, academicYear: YEAR, type: "THEORY", topic: "Revision", facultyId: faculty.userId, date, slotId: slot.id, reason: "Revision before the exam" }).catch(() => undefined);
+        if (extra) break;
+      }
+    }
+    expect(extra?.kind).toBe("EXTRA");
+    const held = await done(extra!, { taughtSubtopics: [{ id: subtopic.id }] });
+    expect(held.status).toBe("COMPLETED");
+
+    const after = { progress: await progress(), coverage: await coverage() };
+    expect(after.progress).toMatchObject({ required: before.progress.required, completed: before.progress.completed, pending: before.progress.pending });
+    expect(after.progress.extraCompleted).toBe(before.progress.extraCompleted + 1);
+    expect(after.coverage.completed).toBe(before.coverage.completed + 1);
   });
 });

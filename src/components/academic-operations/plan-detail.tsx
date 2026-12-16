@@ -16,7 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { apiRequest } from "@/lib/api/client";
 import type { LectureTypeValue } from "@/modules/academic-operations/engine";
-import { LECTURE_TYPES, TYPE_LABELS, formatTime, type PlanDetail, type PlannedSessionView, type RoomView } from "@/modules/academic-operations/shared";
+import { LECTURE_TYPES, TYPE_LABELS, formatTime, type PlanDetail, type PlanFacultyImpact, type PlannedSessionView, type RoomView } from "@/modules/academic-operations/shared";
 import { useEligibleFaculty } from "./use-eligible-faculty";
 import { LectureStatusBadge, Section, StatGrid, TypeTag, apiMessage, formatDay, parseSessionLines } from "./ops-ui";
 
@@ -41,6 +41,7 @@ export function PlanDetailView({ initial, rooms, canManage, structured = false }
   const [editDraft, setEditDraft] = useState<{ type: LectureTypeValue; topic: string; duration: string }>({ type: "THEORY", topic: "", duration: "" });
   const [removing, setRemoving] = useState<PlannedSessionView | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [impact, setImpact] = useState<PlanFacultyImpact | null>(null);
 
   async function run<T>(action: () => Promise<T>, success: string, failure: string): Promise<T | undefined> {
     setBusy(true);
@@ -56,15 +57,29 @@ export function PlanDetailView({ initial, rooms, canManage, structured = false }
     }
   }
 
-  async function saveSettings() {
+  const settingsBody = () => ({ facultyId, theoryRoomId: theoryRoom === NONE ? null : theoryRoom, practicalRoomId: practicalRoom === NONE ? null : practicalRoom });
+
+  async function commitSettings(propagate: "NONE" | "FUTURE_UNCHANGED") {
     const next = await run(
-      () => apiRequest<PlanDetail>(`${base}/${plan.id}`, "PATCH", { facultyId, theoryRoomId: theoryRoom === NONE ? null : theoryRoom, practicalRoomId: practicalRoom === NONE ? null : practicalRoom }),
-      "Plan updated",
+      () => apiRequest<PlanDetail>(`${base}/${plan.id}`, "PATCH", { ...settingsBody(), propagate, acknowledgeImpact: propagate === "FUTURE_UNCHANGED" }),
+      propagate === "FUTURE_UNCHANGED" ? "Plan and scheduled lectures updated" : "Plan updated",
       "The plan could not be updated",
     );
-    if (next) setPlan(next);
+    if (next) {
+      setPlan(next);
+      setImpact(null);
+      router.refresh();
+    }
   }
 
+  // A new faculty member is previewed first: scheduled lectures are only touched after the coordinator has seen which.
+  async function saveSettings() {
+    if (facultyId === plan.facultyId) return commitSettings("NONE");
+    const preview = await run(() => apiRequest<PlanFacultyImpact>(`${base}/${plan.id}/faculty-preview`, "POST", { facultyId }), "Impact calculated", "The impact of the faculty change could not be calculated");
+    if (!preview) return;
+    if (preview.updatable.length + preview.overridden.length + preview.clashing.length === 0) return commitSettings("NONE");
+    setImpact(preview);
+  }
   async function addSessions() {
     const sessions = parseSessionLines(addText, addType);
     const position = addPosition ? Number(addPosition) : undefined;
@@ -152,6 +167,36 @@ export function PlanDetailView({ initial, rooms, canManage, structured = false }
           </div>
         </Section>
       )}
+      <Dialog open={!!impact} onOpenChange={(v) => !v && !busy && setImpact(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Change the plan faculty</DialogTitle>
+            <DialogDescription>
+              {plan.facultyName} → {impact?.toFacultyName}. Completed lectures are never changed, and lectures that were reassigned one by one keep their faculty.
+            </DialogDescription>
+          </DialogHeader>
+          {impact && (
+            <ul className="space-y-1 text-sm">
+              <li><span className="font-medium tabular-nums">{impact.updatable.length}</span> future scheduled lecture(s) can move to {impact.toFacultyName}.</li>
+              <li><span className="font-medium tabular-nums">{impact.overridden.length}</span> were reassigned individually and stay as they are.</li>
+              <li><span className="font-medium tabular-nums">{impact.clashing.length}</span> clash with {impact.toFacultyName}’s other lectures and stay as they are.</li>
+              <li className="text-muted-foreground">{impact.completedUntouched} completed lecture(s) are not affected.</li>
+            </ul>
+          )}
+          {impact && impact.clashing.length > 0 && (
+            <ul className="max-h-32 overflow-y-auto rounded-md border p-2 text-xs text-muted-foreground">
+              {impact.clashing.map((i) => <li key={i.lectureId}>{formatDay(i.date)} · {formatTime(i.startMinutes)}{i.sequence ? ` · session ${i.sequence}` : ""}</li>)}
+            </ul>
+          )}
+          <DialogFooter>
+            <Button variant="outline" disabled={busy} onClick={() => setImpact(null)}>Cancel</Button>
+            <Button variant="outline" disabled={busy} onClick={() => commitSettings("NONE")}>Change plan only</Button>
+            {impact && impact.updatable.length > 0 && (
+              <Button disabled={busy} onClick={() => commitSettings("FUTURE_UNCHANGED")}>{busy && <Loader2 className="animate-spin" />} Change plan and {impact.updatable.length} lecture(s)</Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Section
         title="Planned sessions"
         actions={

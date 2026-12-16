@@ -14,9 +14,18 @@ export const SLOT_KINDS = ["LECTURE", "BREAK", "LUNCH"] as const;
 export type SlotKindValue = (typeof SLOT_KINDS)[number];
 export const SLOT_KIND_LABELS: Record<SlotKindValue, string> = { LECTURE: "Lecture", BREAK: "Break", LUNCH: "Lunch" };
 
-export const HOLIDAY_KINDS = ["HOLIDAY", "VACATION", "NON_WORKING"] as const;
+export const HOLIDAY_KINDS = ["HOLIDAY", "VACATION", "NON_WORKING", "SPECIAL_WORKING"] as const;
 export type HolidayKindValue = (typeof HOLIDAY_KINDS)[number];
-export const HOLIDAY_KIND_LABELS: Record<HolidayKindValue, string> = { HOLIDAY: "Holiday", VACATION: "Vacation", NON_WORKING: "Non-working day" };
+export const HOLIDAY_KIND_LABELS: Record<HolidayKindValue, string> = { HOLIDAY: "Holiday", VACATION: "Vacation", NON_WORKING: "Non-working day", SPECIAL_WORKING: "Special working day" };
+/** Kinds that take a day away from teaching; SPECIAL_WORKING is the opposite. */
+export const DAY_OFF_KINDS = ["HOLIDAY", "VACATION", "NON_WORKING"] as const satisfies readonly HolidayKindValue[];
+
+export const CALENDAR_STATUSES = ["DRAFT", "ACTIVE", "LOCKED"] as const;
+export type CalendarStatusValue = (typeof CALENDAR_STATUSES)[number];
+export const CALENDAR_STATUS_LABELS: Record<CalendarStatusValue, string> = { DRAFT: "Draft", ACTIVE: "Active", LOCKED: "Locked" };
+
+export const WEEKLY_MODES = ["INHERIT", "CUSTOM"] as const;
+export type WeeklyModeValue = (typeof WEEKLY_MODES)[number];
 
 export const ROOM_KINDS = ["CLASSROOM", "LAB"] as const;
 export type RoomKindValue = (typeof ROOM_KINDS)[number];
@@ -50,6 +59,8 @@ export const CHANGE_ACTION_LABELS = {
   STATUS_CHANGED: "Status changed",
   CONVERTED: "Converted to required session",
   ISSUE_REPORTED: "Issue reported",
+  RESTORED: "Restored",
+  ROOM_CHANGED: "Room changed",
 } as const;
 export type ChangeActionValue = keyof typeof CHANGE_ACTION_LABELS;
 
@@ -87,9 +98,12 @@ export interface CalendarView {
   endDate: string;
   workingDays: number[];
   lectureMinutes: number;
+  status: CalendarStatusValue;
   slots: SlotView[];
   weekly: { weekday: number; slotId: string; slotNumber: number; pattern: SlotPatternValue }[];
-  holidays: { id: string; name: string; kind: HolidayKindValue; startDate: string; endDate: string }[];
+  holidays: { id: string; name: string; kind: HolidayKindValue; startDate: string; endDate: string; followsWeekday: number | null }[];
+  /** Non-blocking findings, e.g. lecture slots whose length differs from the lecture duration. */
+  warnings: string[];
 }
 
 export interface CalendarSummary {
@@ -100,6 +114,7 @@ export interface CalendarSummary {
   semester: number;
   startDate: string;
   endDate: string;
+  status: CalendarStatusValue;
   scheduledLectures: number;
 }
 
@@ -113,6 +128,8 @@ export interface SectionDatesRow {
   startOverride: string | null;
   endOverride: string | null;
   custom: boolean;
+  /** CUSTOM when the section has its own weekly calendar; otherwise it follows the calendar's pattern. */
+  weeklyMode: WeeklyModeValue;
 }
 
 export interface SectionDatesView {
@@ -129,6 +146,55 @@ export interface DateImpact {
   scheduled: number;
   completed: number;
   sections: { sectionId: string; sectionName: string; scheduled: number; completed: number; earliest: string; latest: string }[];
+  /** Why lectures are affected (calendar change impact only): CALENDAR dates / working days, HOLIDAY, PATTERN slot or pattern. */
+  byKind?: Partial<Record<"CALENDAR" | "HOLIDAY" | "PATTERN", number>>;
+  /** The first affected lectures, for review (calendar change impact only). */
+  lectures?: { lectureId: string; sectionName: string; subjectCode: string; date: string; startMinutes: number; status: "SCHEDULED" | "COMPLETED"; reason: string }[];
+}
+
+/** A section's own weekly pattern, or the fact that it follows the department calendar. */
+export interface SectionWeeklyView {
+  calendarId: string;
+  sectionId: string;
+  sectionLabel: string;
+  mode: WeeklyModeValue;
+  /** The section's own cells when CUSTOM; empty when it inherits. */
+  cells: { weekday: number; slotId: string; slotNumber: number; pattern: SlotPatternValue }[];
+  /** The department calendar's pattern the section inherits (or could start from). */
+  defaultCells: { weekday: number; slotId: string; slotNumber: number; pattern: SlotPatternValue }[];
+  /** Lecture opportunities inside the section's semester dates with the pattern that applies now. */
+  capacity: { theory: number; practical: number; any: number; total: number };
+  /** Planned lectures of the section's plans for this calendar's year and semester. */
+  required: { theory: number; practical: number };
+  warnings: string[];
+}
+
+export interface ImportIssue {
+  severity: "ERROR" | "WARNING";
+  sheet: "Section" | "Slots" | "Weekly" | "File";
+  /** 1-based worksheet row, when the problem belongs to one. */
+  row?: number;
+  message: string;
+  /**
+   * What the problem is about. CELLS problems are replaced when the coordinator submits corrected cells; IDENTITY (which
+   * section, year and semester the file is for) and SLOTS (its slot definitions against the calendar) must be fixed in the file or the calendar.
+   */
+  scope?: "IDENTITY" | "SLOTS" | "CELLS";
+}
+
+export interface ImportCell { weekday: number; slotNumber: number; pattern: SlotPatternValue }
+
+export interface CalendarImportPreview {
+  importId: string;
+  fileName: string;
+  sectionId: string | null;
+  sectionLabel: string | null;
+  /** What the workbook says it is for. */
+  declared: { academicYear: string | null; semester: number | null; program: string | null; admissionYear: number | null; section: string | null };
+  slots: { number: number; start: string; end: string; matchesCalendar: boolean }[];
+  cells: ImportCell[];
+  issues: ImportIssue[];
+  canCommit: boolean;
 }
 
 export interface SectionDatesResult {
@@ -169,6 +235,32 @@ export interface PlanSummary {
 
 export interface PlanDetail extends PlanSummary {
   sessions: PlannedSessionView[];
+  /** Present on the result of a plan update that carried a new faculty and asked to propagate it. */
+  propagation?: { updated: number; overridden: number; clashing: number };
+}
+
+export interface FacultyImpactItem {
+  lectureId: string;
+  date: string;
+  startMinutes: number;
+  endMinutes: number;
+  sequence: number | null;
+  topic: string | null;
+}
+
+/**
+ * What changing a plan's faculty would do to its future scheduled required lectures. Completed lectures are never
+ * touched; lectures reassigned one by one stay with their faculty; lectures the new faculty cannot take stay too.
+ */
+export interface PlanFacultyImpact {
+  planId: string;
+  fromFacultyId: string;
+  toFacultyId: string;
+  toFacultyName: string;
+  updatable: FacultyImpactItem[];
+  overridden: FacultyImpactItem[];
+  clashing: FacultyImpactItem[];
+  completedUntouched: number;
 }
 
 export interface LectureView {
@@ -250,6 +342,39 @@ export interface ChangeView {
   createdAt: Date;
 }
 
+export interface FacultyUnavailabilityView {
+  id: string;
+  facultyId: string;
+  facultyName: string;
+  startDate: string;
+  endDate: string;
+  weekday: number | null;
+  start: string | null;
+  end: string | null;
+  reason: string;
+  createdAt: Date;
+}
+
+/** One line of the Change History: a lecture-level change or a schedule-level event, in one shape. */
+export interface HistoryEntry {
+  id: string;
+  source: "LECTURE" | "SCHEDULE";
+  at: Date;
+  actorLabel: string;
+  action: string;
+  actionLabel: string;
+  tone: "success" | "error" | "info" | "neutral";
+  entity: string;
+  before: string | null;
+  after: string | null;
+  reason: string | null;
+}
+
+export interface HistoryFilter {
+  planIds?: string[];
+  lectureId?: string;
+}
+
 export interface SubjectProgress {
   planId: string;
   subjectId: string;
@@ -293,7 +418,7 @@ export interface OverviewData {
   };
   subjects: SubjectProgress[];
   weekly: WeekPoint[];
-  recentChanges: ChangeView[];
+  recentChanges: HistoryEntry[];
 }
 
 export interface FilterOptions {
@@ -347,8 +472,94 @@ export interface GenerationPreview {
   version: number;
   status: "DRAFT" | "PUBLISHED" | "DISCARDED";
   createdAt: Date;
+  /** Sections the draft is for; null for a department-wide draft. */
+  sectionIds: string[] | null;
+  /** The published generation this one revises, if it is a revision. */
+  basedOnId: string | null;
+  mode: "GENERATE" | "NEW_ONLY";
   report: GenerationReport;
   entries: PreviewEntry[];
+}
+
+export interface DraftSummary {
+  id: string;
+  version: number;
+  sectionIds: string[] | null;
+  basedOnId: string | null;
+  mode: "GENERATE" | "NEW_ONLY";
+  createdAt: Date;
+  placed: number;
+  unscheduled: number;
+}
+
+export interface ReadinessIssue {
+  severity: "BLOCKER" | "WARNING";
+  code: string;
+  message: string;
+  sectionId?: string;
+  planId?: string;
+}
+
+export interface ReadinessPlanRow {
+  planId: string;
+  sectionId: string;
+  subjectCode: string;
+  subjectName: string;
+  facultyId: string;
+  facultyName: string;
+  required: { theory: number; practical: number };
+  scheduled: number;
+  remaining: { theory: number; practical: number };
+  /** What the dry run places / cannot place. Exact when there are no blockers. */
+  expectedPlaced: number;
+  expectedUnscheduled: number;
+}
+
+export interface ReadinessSectionRow {
+  sectionId: string;
+  label: string;
+  weeklyMode: WeeklyModeValue;
+  assignedSubjects: number;
+  plans: number;
+  remaining: number;
+  /** Lecture opportunities inside the section's semester dates, before any booking. */
+  instances: { theory: number; practical: number; any: number; total: number };
+  /** Opportunities still free for the section after the bookings that exist, pooled over all its subjects. */
+  free: { theory: number; practical: number; any: number; total: number };
+  /** Estimated lectures that cannot fit (pooled over the section's subjects and each faculty member). The dry run is exact. */
+  estimatedShortfall: number;
+  expectedPlaced: number;
+  expectedUnscheduled: number;
+}
+
+export interface ReadinessUnscheduled {
+  planId: string;
+  sectionId: string;
+  subjectCode: string;
+  sequence: number;
+  type: LectureTypeValue;
+  reason: "NO_CAPACITY" | "SEQUENCE_BLOCKED";
+  cause: string | null;
+  message: string;
+  detail: string | null;
+}
+
+/** Whether a calendar and its sections can be generated now, with a dry run of the real engine as the forecast. */
+export interface Readiness {
+  calendarId: string;
+  calendarLabel: string;
+  status: CalendarStatusValue;
+  /** True when there are no blockers. Warnings never block. */
+  ready: boolean;
+  scope: { sectionIds: string[] | null };
+  options: { softPreferences: boolean };
+  totals: { assignedSubjects: number; plans: number; required: number; scheduled: number; remaining: number; availableInstances: number; expectedPlaced: number; expectedUnscheduled: number };
+  blockers: ReadinessIssue[];
+  warnings: ReadinessIssue[];
+  sections: ReadinessSectionRow[];
+  plans: ReadinessPlanRow[];
+  unscheduled: ReadinessUnscheduled[];
+  soft: { violations: number; relaxed: boolean } | null;
 }
 
 export interface ChangeProposal {

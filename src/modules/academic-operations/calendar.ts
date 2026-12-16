@@ -5,10 +5,11 @@ import type { Actor } from "@/lib/permissions/types";
 import { recordAudit } from "@/modules/audit/record";
 import type { CalendarInputValues, RoomInput } from "./schemas";
 import { timeToMinutes } from "./engine";
-import { isoDate, toDbDate, type CalendarSummary, type CalendarView, type RoomView } from "./shared";
+import { isoDate, toDbDate, type CalendarStatusValue, type CalendarSummary, type CalendarView, type RoomView } from "./shared";
 import { auditActor, authorizeDepartmentWrite, authorizeSchedule, departmentScope } from "./scope";
-import { effectiveDates, loadCalendarRow, lockSchedule } from "./data";
-import { addSectionsToCalendar, computeImpact, impactError, validateRange } from "./sections";
+import { assertCalendarEditable, effectiveDates, loadCalendarRow, lockSchedule } from "./data";
+import { computeCalendarImpact, proposedCalendar } from "./calendar-impact";
+import { addSectionsToCalendar, impactError, validateRange } from "./sections";
 
 const toRoomView = (r: { id: string; code: string; name: string; kind: RoomView["kind"]; departmentId: string | null; isActive: boolean }): RoomView => ({
   id: r.id,
@@ -74,8 +75,16 @@ export async function listCalendars(actor: Actor): Promise<CalendarSummary[]> {
     semester: r.semester,
     startDate: isoDate(r.startDate),
     endDate: isoDate(r.endDate),
+    status: r.status,
     scheduledLectures: r._count.sessions,
   }));
+}
+
+/** Lecture slots whose length differs from the calendar's lecture duration. A warning only: existing calendars stay valid. */
+export function slotWarnings(slots: { number: number; kind: string; startMinutes: number; endMinutes: number }[], lectureMinutes: number): string[] {
+  return slots
+    .filter((s) => s.kind === "LECTURE" && s.endMinutes - s.startMinutes !== lectureMinutes)
+    .map((s) => `Slot ${s.number} is ${s.endMinutes - s.startMinutes} minutes long, but the lecture duration is ${lectureMinutes} minutes.`);
 }
 
 export async function getCalendar(actor: Actor, id: string): Promise<CalendarView> {
@@ -93,9 +102,11 @@ export async function getCalendar(actor: Actor, id: string): Promise<CalendarVie
     endDate: isoDate(row.endDate),
     workingDays: row.workingDays,
     lectureMinutes: row.lectureMinutes,
+    status: row.status,
+    warnings: slotWarnings(row.slots, row.lectureMinutes),
     slots: row.slots.map((s) => ({ id: s.id, number: s.number, label: s.label, kind: s.kind, startMinutes: s.startMinutes, endMinutes: s.endMinutes })),
     weekly: row.weekly.map((w) => ({ weekday: w.weekday, slotId: w.slotId, slotNumber: slotNumber.get(w.slotId) ?? 0, pattern: w.pattern })),
-    holidays: row.holidays.map((h) => ({ id: h.id, name: h.name, kind: h.kind, startDate: isoDate(h.startDate), endDate: isoDate(h.endDate) })),
+    holidays: row.holidays.map((h) => ({ id: h.id, name: h.name, kind: h.kind, startDate: isoDate(h.startDate), endDate: isoDate(h.endDate), followsWeekday: h.followsWeekday })),
   };
 }
 
@@ -119,26 +130,36 @@ export async function saveCalendar(actor: Actor, input: CalendarInputValues): Pr
       workingDays: [...new Set(input.workingDays)].sort(),
       lectureMinutes: input.lectureMinutes,
     };
+
+    // Everything that can refuse the save is decided before the first write, so a refusal changes nothing.
+    if (existing) {
+      const row = await loadCalendarRow(tx, existing.id);
+      assertCalendarEditable(actor, row.status);
+      // Sections that override a date keep it; the rest inherit the new defaults and must still fit their lectures.
+      const names = new Map((await tx.section.findMany({ where: { id: { in: row.sections.map((a) => a.sectionId) } }, select: { id: true, name: true } })).map((x) => [x.id, x.name]));
+      for (const a of row.sections) {
+        const dates = effectiveDates(data, a);
+        validateRange(dates.startDate, dates.endDate, `Section ${names.get(a.sectionId) ?? ""}`.trim());
+      }
+      const keepNumbers = new Set(input.slots.map((s) => s.number));
+      for (const slot of existing.slots) {
+        const next = input.slots.find((s) => s.number === slot.number);
+        const keepsLecture = next?.kind === "LECTURE";
+        if (keepsLecture) continue;
+        const sectionCells = await tx.sectionWeeklySlot.count({ where: { slotId: slot.id } });
+        if (sectionCells > 0) {
+          throw AppError.conflict(`Slot ${slot.number} is used by section weekly calendars and cannot be ${keepNumbers.has(slot.number) ? "turned into a break" : "removed"}. Change those sections first.`);
+        }
+      }
+      const impact = await computeCalendarImpact(tx, existing.id, proposedCalendar(row, input));
+      if (impact.scheduled > 0 && !input.acknowledgeImpact) throw impactError(impact);
+    }
+
     const calendar = existing
       ? await tx.semesterCalendar.update({ where: { id: existing.id }, data: { ...data, updatedById: actor.userId } })
       : await tx.semesterCalendar.create({
           data: { ...data, departmentId: input.departmentId, academicYear: input.academicYear, semester: input.semester, createdById: actor.userId },
         });
-
-    if (existing) {
-      // Sections that override a date keep it; the rest inherit the new defaults and must still fit their lectures.
-      const assignments = await tx.sectionCalendarAssignment.findMany({ where: { calendarId: existing.id }, include: { section: { select: { name: true } } } });
-      const ranges = new Map<string, { startDate: string; endDate: string }>();
-      for (const a of assignments) {
-        const dates = effectiveDates(data, a);
-        validateRange(dates.startDate, dates.endDate, `Section ${a.section.name}`);
-        ranges.set(a.sectionId, dates);
-      }
-      const lectureSections = await tx.lectureSession.groupBy({ by: ["sectionId"], where: { calendarId: existing.id } });
-      for (const { sectionId } of lectureSections) if (!ranges.has(sectionId)) ranges.set(sectionId, { startDate: input.startDate, endDate: input.endDate });
-      const impact = await computeImpact(tx, existing.id, ranges);
-      if (impact.scheduled > 0 && !input.acknowledgeImpact) throw impactError(impact);
-    }
     await addSectionsToCalendar(tx, actor, calendar, input.sectionIds);
 
     const inUse = new Map<string, number>();
@@ -175,7 +196,7 @@ export async function saveCalendar(actor: Actor, input: CalendarInputValues): Pr
     });
     await tx.academicHoliday.deleteMany({ where: { calendarId: calendar.id } });
     await tx.academicHoliday.createMany({
-      data: input.holidays.map((h) => ({ calendarId: calendar.id, name: h.name, kind: h.kind, startDate: toDbDate(h.startDate), endDate: toDbDate(h.endDate) })),
+      data: input.holidays.map((h) => ({ calendarId: calendar.id, name: h.name, kind: h.kind, startDate: toDbDate(h.startDate), endDate: toDbDate(h.endDate), followsWeekday: h.kind === "SPECIAL_WORKING" ? (h.followsWeekday ?? null) : null })),
     });
     await recordAudit(tx, {
       actor: auditActor(actor),
@@ -184,9 +205,33 @@ export async function saveCalendar(actor: Actor, input: CalendarInputValues): Pr
       targetId: calendar.id,
       targetLabel: `${input.academicYear} · Semester ${input.semester}`,
       summary: `${existing ? "Updated" : "Created"} the semester calendar for ${input.academicYear}, semester ${input.semester}`,
-      changes: { startDate: input.startDate, endDate: input.endDate, workingDays: input.workingDays, slots: input.slots.length, holidays: input.holidays.length } satisfies Prisma.InputJsonObject,
+      changes: { departmentId: input.departmentId, startDate: input.startDate, endDate: input.endDate, workingDays: input.workingDays, slots: input.slots.length, holidays: input.holidays.length } satisfies Prisma.InputJsonObject,
     });
     return calendar.id;
+  });
+  return getCalendar(actor, id);
+}
+
+/** Moves a calendar between DRAFT, ACTIVE and LOCKED. Only an administrator may take a calendar out of LOCKED. */
+export async function setCalendarStatus(actor: Actor, id: string, status: CalendarStatusValue): Promise<CalendarView> {
+  const head = await prisma.semesterCalendar.findUnique({ where: { id }, select: { departmentId: true } });
+  if (!head) throw AppError.notFound("Semester calendar not found");
+  await authorizeDepartmentWrite(actor, "EDIT", head.departmentId);
+  await prisma.$transaction(async (tx) => {
+    await lockSchedule(tx);
+    const current = await tx.semesterCalendar.findUniqueOrThrow({ where: { id }, select: { status: true, academicYear: true, semester: true } });
+    if (current.status === status) throw AppError.validation(`The calendar is already ${status.toLowerCase()}`);
+    assertCalendarEditable(actor, current.status);
+    await tx.semesterCalendar.update({ where: { id }, data: { status, updatedById: actor.userId } });
+    await recordAudit(tx, {
+      actor: auditActor(actor),
+      action: "SCHEDULE_CALENDAR_STATUS_CHANGED",
+      targetType: "SCHEDULE",
+      targetId: id,
+      targetLabel: `${current.academicYear} · Semester ${current.semester}`,
+      summary: `Changed the calendar status from ${current.status.toLowerCase()} to ${status.toLowerCase()}`,
+      changes: { departmentId: head.departmentId, from: current.status, to: status },
+    });
   });
   return getCalendar(actor, id);
 }

@@ -31,7 +31,8 @@ import {
 } from "./data";
 import { assertTeaches } from "./plans";
 import type { ExtraClassInput, PlannedSessionInput } from "./schemas";
-import { actorLabel, auditActor, authorizeDepartmentWrite, authorizeSchedule } from "./scope";
+import { logChange } from "./change-log";
+import { auditActor, authorizeDepartmentWrite, authorizeSchedule } from "./scope";
 import { isoDate, STATUS_LABELS, timeRange, todayIso, toDbDate, type CancelResolution, type ChangePreview, type ChangeProposal, type LectureView } from "./shared";
 
 type Tx = Prisma.TransactionClient;
@@ -60,10 +61,6 @@ async function authorizeLectureActor(actor: Actor, lecture: LectureView, action:
 
 const describe = (l: Pick<LectureView, "subjectCode" | "sectionName" | "date" | "startMinutes" | "endMinutes">) =>
   `${l.subjectCode} (${l.sectionName}) on ${l.date} ${timeRange(l.startMinutes, l.endMinutes)}`;
-
-async function logChange(tx: Tx, actor: Actor, data: Omit<Prisma.LectureChangeUncheckedCreateInput, "actorId" | "actorLabel">): Promise<void> {
-  await tx.lectureChange.create({ data: { ...data, actorId: actor.userId, actorLabel: actorLabel(actor) } });
-}
 
 async function audit(tx: Tx, actor: Actor, action: AuditAction, lecture: Pick<LectureView, "id" | "subjectCode" | "sectionName" | "date" | "startMinutes" | "endMinutes">, summary: string, changes?: Record<string, unknown>) {
   await recordAudit(tx, { actor: auditActor(actor), action, targetType: "SCHEDULE", targetId: lecture.id, targetLabel: describe(lecture), summary, changes });
@@ -102,6 +99,21 @@ async function validateSlot(
   return { startMinutes: slot.startMinutes, endMinutes: slot.endMinutes };
 }
 
+/** A required lecture must stay between its neighbours in the plan, so topic order survives every move. */
+async function assertTopicOrder(
+  tx: Db,
+  current: { kind: string; plannedSessionId: string | null; planId: string | null },
+  lectureId: string,
+  date: string,
+  times: { startMinutes: number; endMinutes: number },
+): Promise<void> {
+  if (current.kind !== "BASELINE" || !current.plannedSessionId || !current.planId) return;
+  const { after, before } = await neighbours(tx, current.plannedSessionId, current.planId, lectureId);
+  const key = (d: string, m: number) => `${d}|${String(m).padStart(5, "0")}`;
+  if (after && key(date, times.startMinutes) < key(after.date, after.endMinutes)) throw AppError.conflict(`This would place the topic before the previous topic (${after.date}). Reschedule the earlier topic first.`);
+  if (before && key(date, times.endMinutes) > key(before.date, before.startMinutes)) throw AppError.conflict(`This would place the topic after the next topic (${before.date}). Reschedule the later topic first.`);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Reschedule
 // ---------------------------------------------------------------------------------------------
@@ -118,13 +130,7 @@ export async function rescheduleLecture(actor: Actor, id: string, input: { date:
     const roomId = input.roomId === undefined ? current.roomId : input.roomId;
     const times = await validateSlot(tx, calendar, { id, type: current.type, date: input.date, slotId: input.slotId, roomId, facultyId: current.facultyId, sectionId: current.sectionId });
 
-    if (current.kind === "BASELINE" && current.plannedSessionId && current.planId) {
-      const { after, before } = await neighbours(tx, current.plannedSessionId, current.planId, id);
-      const key = (d: string, m: number) => `${d}|${String(m).padStart(5, "0")}`;
-      const next = key(input.date, times.startMinutes);
-      if (after && next < key(after.date, after.endMinutes)) throw AppError.conflict(`This would place the topic before the previous topic (${after.date}). Reschedule the earlier topic first.`);
-      if (before && key(input.date, times.endMinutes) > key(before.date, before.startMinutes)) throw AppError.conflict(`This would place the topic after the next topic (${before.date}). Reschedule the later topic first.`);
-    }
+    await assertTopicOrder(tx, current, id, input.date, times);
 
     await tx.lectureSession.update({
       where: { id },
@@ -590,6 +596,82 @@ export async function setLectureStatus(actor: Actor, id: string, input: { status
     await audit(tx, actor, "LECTURE_STATUS_CHANGED", lecture, `Changed ${describe(lecture)} to ${STATUS_LABELS[input.status].toLowerCase()}`, { reason: input.reason });
   });
   return loadLectureView(prisma, id);
+}
+
+/**
+ * Puts a cancelled or not-conducted lecture back on the timetable, in its old slot or a new one. The slot is validated like
+ * any other booking. A required lecture cannot come back while its planned session has another live lecture.
+ */
+export async function restoreLecture(actor: Actor, id: string, input: { reason: string; date?: string; slotId?: string; roomId?: string | null }): Promise<LectureView> {
+  const { lecture, calendarId } = await loadContext(prisma, id);
+  await authorizeDepartmentWrite(actor, "EDIT", lecture.departmentId);
+  const calendar = await loadCalendarRow(prisma, calendarId);
+
+  await prisma.$transaction(async (tx) => {
+    await lockSchedule(tx);
+    const current = await tx.lectureSession.findUniqueOrThrow({ where: { id } });
+    if (current.status !== "CANCELLED" && current.status !== "NOT_CONDUCTED") throw AppError.conflict(`A ${STATUS_LABELS[current.status].toLowerCase()} lecture cannot be restored`);
+    if (current.kind === "BASELINE" && current.plannedSessionId) {
+      const live = await tx.lectureSession.count({ where: { plannedSessionId: current.plannedSessionId, kind: "BASELINE", status: { in: [...LIVE_STATUSES] }, id: { not: id } } });
+      if (live > 0) throw AppError.conflict("This topic already has a replacement lecture, so this one cannot be restored. Cancel the replacement first.");
+    }
+    const date = input.date ?? isoDate(current.date);
+    const slotId = input.slotId ?? current.slotId;
+    const roomId = input.roomId === undefined ? current.roomId : input.roomId;
+    const times = await validateSlot(tx, calendar, { id, type: current.type, date, slotId, roomId, facultyId: current.facultyId, sectionId: current.sectionId });
+    await assertTopicOrder(tx, current, id, date, times);
+    const moved = date !== isoDate(current.date) || slotId !== current.slotId;
+    await tx.lectureSession.update({
+      where: { id },
+      data: { status: "SCHEDULED", date: toDbDate(date), slotId, startMinutes: times.startMinutes, endMinutes: times.endMinutes, roomId, ...(moved ? { rescheduleCount: { increment: 1 } } : {}) },
+    });
+    await logChange(tx, actor, {
+      sessionId: id,
+      action: "RESTORED",
+      fromDate: current.date,
+      fromStart: current.startMinutes,
+      fromEnd: current.endMinutes,
+      fromRoom: current.roomId,
+      fromStatus: current.status,
+      toDate: toDbDate(date),
+      toStart: times.startMinutes,
+      toEnd: times.endMinutes,
+      toRoom: roomId,
+      toStatus: "SCHEDULED",
+      reason: input.reason,
+    });
+    await audit(tx, actor, "LECTURE_RESTORED", lecture, `Restored ${describe(lecture)}${moved ? ` to ${date} ${timeRange(times.startMinutes, times.endMinutes)}` : ""}`, { from: current.status, moved, reason: input.reason });
+  });
+  const updated = await loadLectureView(prisma, id);
+  emit("LECTURE_RESTORED", [updated], `${describe(lecture)} was restored`);
+  return updated;
+}
+
+/** Moves a scheduled lecture to another room or lab (or clears the room) without touching its time. */
+export async function changeRoom(actor: Actor, id: string, input: { roomId: string | null; reason: string }): Promise<LectureView> {
+  const { lecture } = await loadContext(prisma, id);
+  await authorizeDepartmentWrite(actor, "EDIT", lecture.departmentId);
+
+  await prisma.$transaction(async (tx) => {
+    await lockSchedule(tx);
+    const current = await tx.lectureSession.findUniqueOrThrow({ where: { id } });
+    if (current.status !== "SCHEDULED") throw AppError.conflict(`The room of a ${STATUS_LABELS[current.status].toLowerCase()} lecture cannot be changed`);
+    if (current.roomId === input.roomId) throw AppError.validation("Select a different room");
+    if (input.roomId) {
+      const room = await tx.academicRoom.findUnique({ where: { id: input.roomId }, select: { isActive: true, departmentId: true } });
+      if (!room?.isActive) throw AppError.validation("The selected room is not available");
+      if (room.departmentId && room.departmentId !== lecture.departmentId) throw AppError.validation("The selected room belongs to another department");
+      const date = isoDate(current.date);
+      const busy = new BusyIndex(await loadBusy(tx, { start: date, end: date }, [id]));
+      if (busy.clash({ date, startMinutes: current.startMinutes, endMinutes: current.endMinutes, roomId: input.roomId }) === "ROOM") throw AppError.conflict("The selected room is already booked at that time");
+    }
+    await tx.lectureSession.update({ where: { id }, data: { roomId: input.roomId } });
+    await logChange(tx, actor, { sessionId: id, action: "ROOM_CHANGED", fromRoom: current.roomId, toRoom: input.roomId, reason: input.reason });
+    await audit(tx, actor, "LECTURE_ROOM_CHANGED", lecture, `Changed the room of ${describe(lecture)}`, { from: current.roomId, to: input.roomId, reason: input.reason });
+  });
+  const updated = await loadLectureView(prisma, id);
+  emit("LECTURE_ROOM_CHANGED", [updated], `${describe(lecture)} moved to another room`);
+  return updated;
 }
 
 export async function reportLectureIssue(actor: Actor, id: string, note: string): Promise<LectureView> {

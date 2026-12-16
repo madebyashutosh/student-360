@@ -44,7 +44,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
                   <TableHead>Subject</TableHead>
                   <TableHead>Section</TableHead>
                   <TableHead>Faculty</TableHead>
-                  <TableHead>Pace</TableHead>
+                  <TableHead title="Schedule pace: completed lectures against the lectures due by the schedule">Schedule pace</TableHead>
                   <TableHead className="text-right">Behind (points)</TableHead>
                   <TableHead className="text-right">Remaining</TableHead>
                   <TableHead className="text-right">Unmarked</TableHead>

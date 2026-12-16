@@ -36,7 +36,7 @@ export const HELP_LINKS = {
   attendanceReports: { href: "/help/guides/attendance-reports", label: "Attendance reports guide" },
   attendanceFaq: { href: "/help/guides/attendance-faq", label: "Attendance FAQ" },
   aoOverview: { href: "/help/guides/ao-overview", label: "Academic Operations overview" },
-  aoPaceStatus: { href: "/help/guides/ao-overview#pace-status", label: "What the pace statuses mean" },
+  aoPaceStatus: { href: "/help/guides/ao-overview#schedule-pace-status", label: "What the schedule pace statuses mean" },
   aoPlans: { href: "/help/guides/ao-plans", label: "Lecture plans guide" },
   aoPlanEdits: { href: "/help/guides/ao-plans#edit-a-plan", label: "Editing a plan" },
   aoCalendar: { href: "/help/guides/ao-calendar", label: "Semester calendar guide" },

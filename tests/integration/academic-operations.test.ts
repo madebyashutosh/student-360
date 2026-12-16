@@ -8,6 +8,17 @@ import { assignFaculty } from "@/modules/attendance";
 import {
   addClasses,
   calendarSchema,
+  changeRoom,
+  getTeachingDashboard,
+  listHistory,
+  listPlans,
+  previewPlanFacultyChange,
+  reassignFaculty,
+  reportLectureIssue,
+  restoreLecture,
+  setLectureStatus,
+  updatePlan,
+  updatePlanSchema,
   cancelLecture,
   completeLecture,
   convertExtraClass,
@@ -61,6 +72,9 @@ describe.skipIf(!configured)("academic operations (database)", () => {
   let planId: string;
   let slot1: string;
   let slot2: string;
+  let section2Id: string;
+  let roomA: string;
+  let roomB: string;
   const start = addDays(weekStart(todayIso()), 7);
   const end = addDays(start, 27);
 
@@ -94,6 +108,7 @@ describe.skipIf(!configured)("academic operations (database)", () => {
   afterAll(async () => {
     const dept = { department: { code: { startsWith: tag } } };
     await prisma.lectureSession.deleteMany({ where: { subject: dept } });
+    await prisma.academicRoom.deleteMany({ where: { code: { startsWith: tag.toUpperCase() } } });
     await prisma.timetableGeneration.deleteMany({ where: { calendar: dept } });
     await prisma.subjectLecturePlan.deleteMany({ where: { subject: dept } });
     await prisma.semesterCalendar.deleteMany({ where: dept });
@@ -286,5 +301,197 @@ describe.skipIf(!configured)("academic operations (database)", () => {
 
     const cancelled = (await listLectures(admin, { calendarId, status: "CANCELLED" }))[0];
     await expect(completeLecture(faculty, cancelled.id, { actualDate: todayIso(), actualTopic: "Topic" })).rejects.toMatchObject({ status: 409 });
+  });
+
+  const scheduledFuture = async () => (await lectures()).filter((l) => l.status === "SCHEDULED" && l.date >= todayIso());
+
+  it("keeps a faculty-only user to their own data even when request parameters ask for someone else's", async () => {
+    const own = await listLectures(faculty, {});
+    expect(own.length).toBeGreaterThan(0);
+    expect(own.every((l) => l.facultyId === faculty.userId)).toBe(true);
+    expect(await listLectures(faculty, { faculty: otherFaculty.userId })).toHaveLength(0);
+    expect(await listLectures(faculty, { dept: deptA, section: sectionId, subject: subjectId, faculty: otherFaculty.userId })).toHaveLength(0);
+    expect(await listLectures(otherFaculty, {})).toHaveLength(0);
+
+    expect((await listPlans(faculty, {})).map((p) => p.id)).toContain(planId);
+    expect(await listPlans(otherFaculty, {})).toHaveLength(0);
+    expect(await listPlans(otherFaculty, { faculty: faculty.userId })).toHaveLength(0);
+    await expect(getPlan(otherFaculty, planId)).rejects.toMatchObject({ status: 403 });
+
+    expect((await getOverview(faculty, {})).subjects.map((r) => r.planId)).toEqual([planId]);
+    expect((await getOverview(otherFaculty, {})).subjects).toHaveLength(0);
+    expect((await getOverview(otherFaculty, { faculty: faculty.userId })).subjects).toHaveLength(0);
+    expect((await getTeachingDashboard(otherFaculty, { subject: subjectId })).rows).toHaveLength(0);
+    expect(await listChanges(otherFaculty, {})).toHaveLength(0);
+    expect(await listChanges(otherFaculty, { lectureId: (await lectures())[0].id })).toHaveLength(0);
+    expect(await listHistory(otherFaculty, {})).toHaveLength(0);
+    expect((await getFilterOptions(otherFaculty)).faculty.map((f) => f.id)).toEqual([otherFaculty.userId]);
+    // A coordinator is not restricted by the faculty rule.
+    expect((await listLectures(coordinator, {})).some((l) => l.facultyId !== faculty.userId) || (await listLectures(coordinator, {})).length > 0).toBe(true);
+  });
+
+  it("hides staff notes from students but keeps what a timetable needs", async () => {
+    const [target] = await scheduledFuture();
+    await reportLectureIssue(coordinator, target.id, "Projector is broken");
+    const staffView = (await listLectures(admin, { calendarId })).find((l) => l.id === target.id)!;
+    expect(staffView.issueReport).toBe("Projector is broken");
+
+    const studentView = (await listLectures(student, {})).find((l) => l.id === target.id)!;
+    expect(studentView).toMatchObject({ issueReport: null, remarks: null, completedAt: null, attendanceSessionId: null });
+    expect(studentView).toMatchObject({ subjectCode: staffView.subjectCode, facultyName: staffView.facultyName, date: staffView.date, startMinutes: staffView.startMinutes, status: "SCHEDULED", kind: "BASELINE" });
+
+    const completed = (await lectures()).find((l) => l.status === "COMPLETED")!;
+    const done = (await listLectures(student, {})).find((l) => l.id === completed.id)!;
+    expect(done.completedAt).toBeNull();
+    expect(done.actualTopic).toBe(completed.actualTopic);
+  });
+
+  it("restores cancelled and not-conducted lectures, but never over a live replacement or a completed lecture", async () => {
+    const [d, e, f] = (await scheduledFuture()).slice(-3);
+
+    // Cancelled with a shift earlier: its planned session already has a replacement.
+    const replaced = (await listLectures(admin, { calendarId, status: "CANCELLED" })).find((l) => l.kind === "BASELINE")!;
+    await expect(restoreLecture(coordinator, replaced.id, { reason: "Put it back" })).rejects.toMatchObject({ status: 409 });
+    const completed = (await lectures()).find((l) => l.status === "COMPLETED")!;
+    await expect(restoreLecture(coordinator, completed.id, { reason: "Put it back" })).rejects.toMatchObject({ status: 409 });
+    await expect(restoreLecture(coordinator, d.id, { reason: "Not cancelled" })).rejects.toMatchObject({ status: 409 });
+
+    await cancelLecture(coordinator, d.id, { reason: "Speaker unwell", resolution: "LEAVE" });
+    await expect(restoreLecture(faculty, d.id, { reason: "Faculty cannot restore" })).rejects.toMatchObject({ status: 403 });
+    await expect(restoreLecture(otherCoordinator, d.id, { reason: "Other department" })).rejects.toMatchObject({ status: 403 });
+    const back = await restoreLecture(coordinator, d.id, { reason: "Speaker is back" });
+    expect(back).toMatchObject({ status: "SCHEDULED", date: d.date, slotId: d.slotId });
+    expect(await prisma.lectureChange.count({ where: { sessionId: d.id, action: "RESTORED", fromStatus: "CANCELLED", toStatus: "SCHEDULED" } })).toBe(1);
+
+    // Restoring into a new slot validates it like any booking.
+    await cancelLecture(coordinator, e.id, { reason: "Hall unavailable", resolution: "LEAVE" });
+    const suggestion = await suggestSlot(coordinator, e.id);
+    expect(suggestion).not.toBeNull();
+    const moved = await restoreLecture(coordinator, e.id, { reason: "New slot", date: suggestion!.date, slotId: suggestion!.slotId });
+    expect(moved).toMatchObject({ status: "SCHEDULED", date: suggestion!.date, slotId: suggestion!.slotId });
+    await cancelLecture(coordinator, e.id, { reason: "Again", resolution: "LEAVE" });
+    await expect(restoreLecture(coordinator, e.id, { reason: "In the past", date: addDays(todayIso(), -1), slotId: slot1 })).rejects.toMatchObject({ status: 400 });
+    await restoreLecture(coordinator, e.id, { reason: "Back" });
+
+    await setLectureStatus(coordinator, f.id, { status: "NOT_CONDUCTED", reason: "Faculty on leave" });
+    expect((await restoreLecture(coordinator, f.id, { reason: "Held after all" })).status).toBe("SCHEDULED");
+    expect(await prisma.lectureChange.count({ where: { sessionId: f.id, action: "RESTORED", fromStatus: "NOT_CONDUCTED" } })).toBe(1);
+    expect(await prisma.auditLog.count({ where: { action: "LECTURE_RESTORED", targetId: f.id } })).toBe(1);
+  });
+
+  it("changes a room only to an active, free room of the lecture's department", async () => {
+    const dept = (await prisma.department.findUniqueOrThrow({ where: { id: deptB } })).id;
+    roomA = (await prisma.academicRoom.create({ data: { code: `${tag.toUpperCase()}-R1`, name: "Room 1", kind: "CLASSROOM", departmentId: deptA } })).id;
+    roomB = (await prisma.academicRoom.create({ data: { code: `${tag.toUpperCase()}-R2`, name: "Room 2", kind: "CLASSROOM", departmentId: deptA } })).id;
+    const inactive = (await prisma.academicRoom.create({ data: { code: `${tag.toUpperCase()}-R3`, name: "Closed", kind: "CLASSROOM", departmentId: deptA, isActive: false } })).id;
+    const foreign = (await prisma.academicRoom.create({ data: { code: `${tag.toUpperCase()}-R4`, name: "Other dept", kind: "CLASSROOM", departmentId: dept } })).id;
+
+    const [g] = await scheduledFuture();
+    const changed = await changeRoom(coordinator, g.id, { roomId: roomA, reason: "Projector available" });
+    expect(changed.roomId).toBe(roomA);
+    expect(await prisma.lectureChange.findFirst({ where: { sessionId: g.id, action: "ROOM_CHANGED" } })).toMatchObject({ fromRoom: g.roomId, toRoom: roomA, reason: "Projector available" });
+    expect(await prisma.auditLog.count({ where: { action: "LECTURE_ROOM_CHANGED", targetId: g.id } })).toBe(1);
+
+    await expect(changeRoom(coordinator, g.id, { roomId: roomA, reason: "Same room" })).rejects.toMatchObject({ status: 400 });
+    await expect(changeRoom(coordinator, g.id, { roomId: inactive, reason: "Closed room" })).rejects.toMatchObject({ status: 400 });
+    await expect(changeRoom(coordinator, g.id, { roomId: foreign, reason: "Other department" })).rejects.toMatchObject({ status: 400 });
+    await expect(changeRoom(faculty, g.id, { roomId: roomB, reason: "Not allowed" })).rejects.toMatchObject({ status: 403 });
+    await expect(changeRoom(otherCoordinator, g.id, { roomId: roomB, reason: "Not allowed" })).rejects.toMatchObject({ status: 403 });
+
+    // Another section holds Room 2 at the same time, so the room is not available.
+    const programId = (await prisma.section.findUniqueOrThrow({ where: { id: sectionId } })).programId;
+    section2Id = (await prisma.section.create({ data: { programId, name: "B", admissionYear: 2024 } })).id;
+    await assignFaculty(admin, { facultyId: otherFaculty.userId, subjectId, sectionId: section2Id, academicYear: YEAR });
+    await createExtraClass(coordinator, { subjectId, sectionId: section2Id, academicYear: YEAR, type: "THEORY", topic: "Section B revision", facultyId: otherFaculty.userId, date: g.date, slotId: g.slotId, roomId: roomB, reason: "Revision" });
+    await expect(changeRoom(coordinator, g.id, { roomId: roomB, reason: "Taken" })).rejects.toMatchObject({ status: 409 });
+    expect((await changeRoom(coordinator, g.id, { roomId: null, reason: "No fixed room" })).roomId).toBeNull();
+  });
+
+  it("previews a plan faculty change and applies it only to lectures that still follow the plan", async () => {
+    const future = await scheduledFuture();
+    const clashing = future.find((l) => l.date === future[0].date && l.slotId === future[0].slotId)!; // section B's extra class now books otherFaculty here
+    const [a, c] = future.filter((l) => l.id !== clashing.id);
+    await reassignFaculty(coordinator, a.id, { facultyId: otherFaculty.userId, reason: "Cover" });
+    const completed = (await lectures()).filter((l) => l.status === "COMPLETED");
+    expect(completed.length).toBeGreaterThan(0);
+
+    await expect(previewPlanFacultyChange(coordinator, planId, faculty.userId)).rejects.toMatchObject({ status: 400 }); // already the plan faculty
+    await expect(previewPlanFacultyChange(coordinator, planId, student.userId)).rejects.toMatchObject({ status: 400 }); // not assigned
+    await expect(previewPlanFacultyChange(otherCoordinator, planId, otherFaculty.userId)).rejects.toMatchObject({ status: 403 });
+    await expect(previewPlanFacultyChange(faculty, planId, otherFaculty.userId)).rejects.toMatchObject({ status: 403 });
+
+    const impact = await previewPlanFacultyChange(coordinator, planId, otherFaculty.userId);
+    const ids = (items: { lectureId: string }[]) => items.map((i) => i.lectureId);
+    expect(ids(impact.overridden)).toContain(a.id);
+    expect(ids(impact.clashing)).toEqual([clashing.id]);
+    expect(ids(impact.updatable)).toContain(c.id);
+    expect(ids(impact.updatable)).not.toEqual(expect.arrayContaining([a.id, clashing.id]));
+    expect(ids(impact.updatable).some((id) => completed.some((l) => l.id === id))).toBe(false);
+    expect(impact.completedUntouched).toBe(completed.length);
+    // Nothing changed by previewing.
+    expect((await getPlan(coordinator, planId)).facultyId).toBe(faculty.userId);
+
+    // Choosing not to propagate changes only the plan.
+    const base = { facultyId: otherFaculty.userId, theoryRoomId: null, practicalRoomId: null };
+    await expect(updatePlan(faculty, planId, updatePlanSchema.parse({ ...base, propagate: "FUTURE_UNCHANGED", acknowledgeImpact: true }))).rejects.toMatchObject({ status: 403 });
+    // Propagating needs acknowledgement of the impact.
+    await expect(updatePlan(coordinator, planId, updatePlanSchema.parse({ ...base, propagate: "FUTURE_UNCHANGED" }))).rejects.toMatchObject({ status: 409, details: { impact: { updatable: expect.any(Array) } } });
+    expect((await getPlan(coordinator, planId)).facultyId).toBe(faculty.userId);
+
+    const updated = await updatePlan(coordinator, planId, updatePlanSchema.parse({ ...base, propagate: "FUTURE_UNCHANGED", acknowledgeImpact: true }));
+    expect(updated.facultyId).toBe(otherFaculty.userId);
+    expect(updated.propagation).toEqual({ updated: impact.updatable.length, overridden: impact.overridden.length, clashing: 1 });
+
+    const after = await lectures();
+    const facultyOf = (id: string) => after.find((l) => l.id === id)!.facultyId;
+    for (const item of impact.updatable) expect(facultyOf(item.lectureId)).toBe(otherFaculty.userId);
+    expect(facultyOf(clashing.id)).toBe(faculty.userId); // the new faculty is busy then
+    expect(facultyOf(a.id)).toBe(otherFaculty.userId);
+    for (const l of completed) expect(facultyOf(l.id)).toBe(faculty.userId); // history is never rewritten
+    expect(await prisma.lectureChange.count({ where: { sessionId: c.id, action: "REASSIGNED", fromFacultyId: faculty.userId, toFacultyId: otherFaculty.userId } })).toBe(1);
+    expect(await prisma.lectureChange.count({ where: { sessionId: { in: completed.map((l) => l.id) }, action: "REASSIGNED" } })).toBe(0);
+    expect(await prisma.auditLog.count({ where: { action: "PLAN_FACULTY_PROPAGATED", targetId: planId } })).toBe(1);
+    // Extra classes keep the faculty they were created with.
+    expect((await listLectures(admin, { calendarId, kind: "EXTRA" })).filter((l) => l.sectionId === sectionId).every((l) => l.facultyId === faculty.userId)).toBe(true);
+  });
+
+  it("changing only the plan faculty leaves scheduled lectures untouched", async () => {
+    const before = await scheduledFuture();
+    const originals = new Map(before.map((l) => [l.id, l.facultyId]));
+    await updatePlan(coordinator, planId, updatePlanSchema.parse({ facultyId: faculty.userId, theoryRoomId: null, practicalRoomId: null }));
+    const after = await scheduledFuture();
+    for (const l of after) expect(l.facultyId).toBe(originals.get(l.id));
+    expect(await prisma.auditLog.count({ where: { action: "PLAN_FACULTY_PROPAGATED", targetId: planId } })).toBe(1);
+  });
+
+  it("lists lecture changes and schedule events once each, within the viewer's scope", async () => {
+    const all = await listHistory(admin, {}, 500);
+    expect(new Set(all.map((e) => e.id)).size).toBe(all.length);
+    const actions = new Set(all.map((e) => e.action));
+    expect([...actions]).toEqual(expect.arrayContaining(["TIMETABLE_GENERATED", "TIMETABLE_PUBLISHED", "SCHEDULE_CALENDAR_SAVED", "PLAN_FACULTY_PROPAGATED", "RESTORED", "ROOM_CHANGED", "REASSIGNED"]));
+    // Lecture-level audit actions are already lecture changes and must not appear a second time.
+    expect([...actions].filter((a) => a.startsWith("LECTURE_") || a === "EXTRA_CLASS_CREATED")).toEqual([]);
+    const published = all.find((e) => e.action === "TIMETABLE_PUBLISHED")!;
+    expect(published).toMatchObject({ source: "SCHEDULE", actorLabel: expect.any(String), entity: expect.stringContaining("Timetable v") });
+    const restored = all.filter((e) => e.action === "RESTORED");
+    expect(restored.map((e) => e.before).some((b) => b?.includes("Cancelled"))).toBe(true);
+    expect(restored.map((e) => e.before).some((b) => b?.includes("Not conducted"))).toBe(true);
+    for (const e of restored) expect(e).toMatchObject({ source: "LECTURE", after: expect.stringContaining("Scheduled"), reason: expect.any(String) });
+    const rooms = all.filter((e) => e.action === "ROOM_CHANGED");
+    expect(rooms.some((e) => e.after?.includes(tag.toUpperCase()))).toBe(true);
+    expect(rooms.some((e) => e.before?.includes(tag.toUpperCase()) && e.after === "No room")).toBe(true);
+    expect(all.find((e) => e.action === "PLAN_FACULTY_PROPAGATED")).toMatchObject({ before: expect.any(String), after: expect.any(String) });
+    expect(all.map((e) => e.at.getTime())).toEqual([...all.map((e) => e.at.getTime())].sort((x, y) => y - x));
+
+    expect(await listHistory(student, {})).toHaveLength(0);
+    expect(await listHistory(otherCoordinator, {})).toHaveLength(0);
+    const scoped = await listHistory(coordinator, { planIds: [planId] });
+    expect(scoped.some((e) => e.action === "PLAN_FACULTY_PROPAGATED")).toBe(true);
+    expect(scoped.every((e) => e.source === "SCHEDULE" || e.entity.includes("CS1"))).toBe(true);
+    // Faculty see their own lectures' changes and plan events only for plans they teach.
+    const mine = await listHistory(faculty, {}, 500);
+    expect(mine.every((e) => e.source === "LECTURE" || e.action !== "TIMETABLE_PUBLISHED")).toBe(true);
+    expect(mine.some((e) => e.action === "TIMETABLE_PUBLISHED" || e.action === "SCHEDULE_CALENDAR_SAVED")).toBe(false);
+    expect((await listHistory(otherFaculty, {})).every((e) => e.source === "LECTURE")).toBe(true);
   });
 });

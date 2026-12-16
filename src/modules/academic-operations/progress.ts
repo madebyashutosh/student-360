@@ -6,20 +6,23 @@ import { getEligibilityReport } from "@/modules/attendance";
 import { recordAudit } from "@/modules/audit/record";
 import { listCalendars, listRooms } from "./calendar";
 import {
-  capacityShortfall,
   classifyHealth,
   DEFAULT_ALERT_CONFIG,
   percent,
+  sectionShortfall,
   summarizeProgress,
   weeklySeries,
   type AlertConfigValues,
+  type FreeCapacity,
+  type ProgressSummary,
   type SessionFact,
   type WeekPoint,
 } from "./calc";
-import { BusyIndex, enumerateInstances, sectionRange, type CalendarInput } from "./engine";
-import { loadBusy, loadCalendarRow, loadLectureViews, toCalendarInput, userNames } from "./data";
+import { BusyIndex, enumerateInstances, freeCapacity, sectionRange, type CalendarInput } from "./engine";
+import { listHistory } from "./history";
+import { loadBusy, loadCalendarRow, loadLectureViews, toCalendarInput, toStudentView, userNames } from "./data";
 import type { AlertConfigInput } from "./schemas";
-import { auditActor, authorizeDepartmentWrite, authorizeSchedule, departmentScope, holdsWide, isStudentOnly, studentPlacement, sectionFilter } from "./scope";
+import { auditActor, authorizeDepartmentWrite, authorizeSchedule, departmentScope, holdsWide, isFacultyOnly, isStudentOnly, studentPlacement, sectionFilter } from "./scope";
 import {
   isoDate,
   todayIso,
@@ -46,6 +49,8 @@ export async function scopedPlanWhere(actor: Actor, filter: LectureFilter): Prom
   } else {
     const scope = departmentScope(actor, "schedule:read");
     if (scope) and.push({ subject: { departmentId: { in: scope } } });
+    // Forced from the session: a request parameter can narrow the result but never widen it.
+    if (isFacultyOnly(actor)) and.push({ facultyId: actor.userId });
   }
   if (filter.dept) and.push({ subject: { departmentId: filter.dept } });
   return {
@@ -132,6 +137,7 @@ export async function listLectures(actor: Actor, filter: LectureFilter): Promise
   } else {
     const scope = departmentScope(actor, "schedule:read");
     if (scope) and.push({ subject: { departmentId: { in: scope } } });
+    if (isFacultyOnly(actor)) and.push({ facultyId: actor.userId });
   }
   if (filter.dept) and.push({ subject: { departmentId: filter.dept } });
   const where: Prisma.LectureSessionWhereInput = {
@@ -149,7 +155,8 @@ export async function listLectures(actor: Actor, filter: LectureFilter): Promise
       : {}),
     AND: and,
   };
-  return loadLectureViews(prisma, where);
+  const views = await loadLectureViews(prisma, where);
+  return isStudentOnly(actor) ? views.map(toStudentView) : views;
 }
 
 // Progress --------------------------------------------------------------------------------------
@@ -187,7 +194,7 @@ export async function getOverview(actor: Actor, filter: LectureFilter): Promise<
     include: {
       subject: { select: { code: true, name: true, departmentId: true } },
       section: { select: { name: true, admissionYear: true, program: { select: { code: true } } } },
-      sessions: { select: { id: true, type: true } },
+      sessions: { select: { id: true, type: true, sequence: true }, orderBy: { sequence: "asc" } },
       lectures: { select: { kind: true, type: true, status: true, plannedSessionId: true, date: true, originalDate: true, actualDate: true, id: true, startMinutes: true, endMinutes: true, facultyId: true } },
     },
     orderBy: [{ subject: { code: "asc" } }, { section: { name: "asc" } }],
@@ -203,17 +210,26 @@ export async function getOverview(actor: Actor, filter: LectureFilter): Promise<
     where: { OR: plans.map((p) => ({ departmentId: p.subject.departmentId, academicYear: p.academicYear, semester: p.semester })) },
     select: { id: true, departmentId: true, academicYear: true, semester: true },
   });
-  const calendars = new Map<string, { id: string; input: CalendarInput; start: string; end: string; instances: ReturnType<typeof enumerateInstances>["instances"]; busy: BusyIndex }>();
+  const calendars = new Map<string, { id: string; input: CalendarInput; start: string; end: string; instancesOf: (sectionId: string) => ReturnType<typeof enumerateInstances>["instances"]; busy: BusyIndex }>();
   for (const c of calendarRows) {
     const row = await loadCalendarRow(prisma, c.id);
     const input = toCalendarInput(row);
     const busy = new BusyIndex(await loadBusy(prisma, { start: input.startDate, end: input.endDate }));
-    calendars.set(`${c.departmentId}|${c.academicYear}|${c.semester}`, { id: c.id, input, start: input.startDate, end: input.endDate, instances: enumerateInstances(input).instances.filter((i) => i.date >= today), busy });
+    // Sections with their own weekly calendar have their own opportunities; the rest share the default list.
+    const shared = enumerateInstances(input).instances.filter((i) => i.date >= today);
+    const own = new Map<string, typeof shared>();
+    const instancesOf = (sectionId: string) => {
+      if (!input.sectionWeekly?.[sectionId]) return shared;
+      let list = own.get(sectionId);
+      if (!list) own.set(sectionId, (list = enumerateInstances(input, sectionId).instances.filter((i) => i.date >= today)));
+      return list;
+    };
+    calendars.set(`${c.departmentId}|${c.academicYear}|${c.semester}`, { id: c.id, input, start: input.startDate, end: input.endDate, instancesOf, busy });
   }
 
-  const subjects: SubjectProgress[] = [];
-  const allFacts: SessionFact[] = [];
-  let lookups = 0;
+  // Progress and capacity are worked out per section first: a section's subjects compete for the same free slots, so
+  // shortfall is judged for the section as a whole and then attributed to its plans.
+  const prepared = new Map<string, { facts: SessionFact[]; progress: ProgressSummary; cal?: ReturnType<typeof calendars.get> }>();
   for (const plan of plans) {
     const facts: SessionFact[] = plan.lectures.map((l) => ({
       kind: l.kind,
@@ -224,25 +240,38 @@ export async function getOverview(actor: Actor, filter: LectureFilter): Promise<
       originalDate: isoDate(l.originalDate),
       actualDate: l.actualDate ? isoDate(l.actualDate) : null,
     }));
-    allFacts.push(...facts);
-    const progress = summarizeProgress(plan.sessions, facts, today);
-    const config = configs.byDept.get(plan.subject.departmentId) ?? configs.institution;
-
-    let shortfall = 0;
     const cal = calendars.get(`${plan.subject.departmentId}|${plan.academicYear}|${plan.semester}`);
-    if (cal && progress.total.unscheduled > 0) {
-      const free = { theoryOnly: 0, practicalOnly: 0, any: 0 };
-      // Capacity counts only the slots inside the section's own semester dates.
-      const range = sectionRange(cal.input, plan.sectionId);
-      for (const inst of cal.instances) {
-        if (inst.date < range.startDate || inst.date > range.endDate) continue;
-        if (cal.busy.clash({ date: inst.date, startMinutes: inst.startMinutes, endMinutes: inst.endMinutes, facultyId: plan.facultyId, sectionId: plan.sectionId }) !== null) continue;
-        if (inst.pattern === "THEORY") free.theoryOnly++;
-        else if (inst.pattern === "PRACTICAL") free.practicalOnly++;
-        else free.any++;
-      }
-      shortfall = capacityShortfall(progress.theory.unscheduled, progress.practical.unscheduled, free);
-    }
+    const window = cal ? sectionRange(cal.input, plan.sectionId) : undefined;
+    prepared.set(plan.id, { facts, cal, progress: summarizeProgress(plan.sessions, facts, today, window ? { start: window.startDate, end: window.endDate } : undefined) });
+  }
+  const shortfalls = new Map<string, number>();
+  const groups = new Map<string, typeof plans>();
+  for (const plan of plans) {
+    const entry = prepared.get(plan.id);
+    if (!entry?.cal || entry.progress.total.unscheduled === 0) continue;
+    groups.set(`${entry.cal.id}|${plan.sectionId}`, [...(groups.get(`${entry.cal.id}|${plan.sectionId}`) ?? []), plan]);
+  }
+  for (const group of groups.values()) {
+    const { cal } = prepared.get(group[0].id) ?? {};
+    if (!cal) continue;
+    const sectionId = group[0].sectionId;
+    // Capacity counts only the slots inside the section's own semester dates.
+    const range = sectionRange(cal.input, sectionId);
+    const inside = cal.instancesOf(sectionId).filter((inst) => inst.date >= range.startDate && inst.date <= range.endDate);
+    const free = (facultyId?: string): FreeCapacity => freeCapacity(inside, cal.busy, { sectionId, facultyId });
+    const needs = group.map((p) => ({ planId: p.id, facultyId: p.facultyId, theory: prepared.get(p.id)?.progress.theory.unscheduled ?? 0, practical: prepared.get(p.id)?.progress.practical.unscheduled ?? 0 }));
+    const { byPlan } = sectionShortfall(needs, free(), free);
+    for (const [planId, share] of byPlan) shortfalls.set(planId, share);
+  }
+
+  const subjects: SubjectProgress[] = [];
+  const allFacts: SessionFact[] = [];
+  let lookups = 0;
+  for (const plan of plans) {
+    const { facts, progress } = prepared.get(plan.id) as NonNullable<ReturnType<typeof prepared.get>>;
+    allFacts.push(...facts);
+    const config = configs.byDept.get(plan.subject.departmentId) ?? configs.institution;
+    const shortfall = shortfalls.get(plan.id) ?? 0;
     const health = classifyHealth({ required: progress.total.required, completed: progress.total.completed, expected: progress.total.expected, cancelled: progress.total.cancelled, unscheduled: progress.total.unscheduled, capacityShortfall: shortfall }, config);
 
     const upcoming = plan.lectures
@@ -299,7 +328,7 @@ export async function getOverview(actor: Actor, filter: LectureFilter): Promise<
   const weekly: WeekPoint[] = range
     ? weeklySeries(allFacts, changeRows.filter((c) => c.action === "RESCHEDULED" && c.toDate).map((c) => isoDate(c.toDate as Date)), range)
     : [];
-  const recentChanges = await listChanges(actor, { planIds }, 12);
+  const recentChanges = await listHistory(actor, { planIds }, 12);
   return { totals, subjects, weekly, recentChanges };
 }
 
@@ -312,6 +341,7 @@ export async function listChanges(actor: Actor, filter: { planIds?: string[]; le
   const and: Prisma.LectureChangeWhereInput[] = [];
   const scope = departmentScope(actor, "schedule:read");
   if (scope) and.push({ session: { subject: { departmentId: { in: scope } } } });
+  if (isFacultyOnly(actor)) and.push({ session: { facultyId: actor.userId } });
   if (filter.planIds) and.push({ session: { planId: { in: filter.planIds } } });
   if (filter.lectureId) and.push({ sessionId: filter.lectureId });
   const rows = await prisma.lectureChange.findMany({
@@ -363,7 +393,9 @@ export async function getFilterOptions(actor: Actor): Promise<FilterOptions> {
       orderBy: [{ program: { code: "asc" } }, { admissionYear: "desc" }, { name: "asc" }],
     }),
     prisma.subject.findMany({ where: { isActive: true, ...(scope ? { departmentId: { in: scope } } : {}) }, select: { id: true, code: true, name: true, departmentId: true, semester: true }, orderBy: { code: "asc" }, take: 1000 }),
-    holdsWide(actor, "schedule:read")
+    isFacultyOnly(actor)
+      ? Promise.resolve([{ id: actor.userId, name: actor.name ?? actor.email ?? "Me" }])
+      : holdsWide(actor, "schedule:read")
       ? prisma.user.findMany({ where: { roles: { some: { role: "FACULTY" } }, profile: { status: "ACTIVE", ...(scope ? { departmentId: { in: scope } } : {}) } }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 500 })
       : Promise.resolve([]),
     prisma.subjectLecturePlan.findMany({ where: scope ? { subject: { departmentId: { in: scope } } } : {}, distinct: ["academicYear"], select: { academicYear: true }, orderBy: { academicYear: "desc" } }),

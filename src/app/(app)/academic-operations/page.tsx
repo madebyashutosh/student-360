@@ -31,7 +31,7 @@ export default async function AcademicOperationsOverview({ searchParams }: { sea
     <>
       <PageHeader
         title="Lecture Planning"
-        description="Lecture requirements, schedule changes and pace across the subjects in your scope."
+        description="Lecture requirements, schedule changes and schedule pace across the subjects in your scope."
         breadcrumbs={[{ label: "Lecture Planning" }]}
         actions={<HelpHint to="aoOverview" />}
       />
@@ -78,7 +78,7 @@ export default async function AcademicOperationsOverview({ searchParams }: { sea
             </div>
           )}
           {flagged.length > 0 && (
-            <Section title="Pace alerts" actions={<Link href="/academic-operations/alerts" className="text-xs text-informational hover:underline">All alerts</Link>}>
+            <Section title="Schedule pace alerts" actions={<Link href="/academic-operations/alerts" className="text-xs text-informational hover:underline">All alerts</Link>}>
               <ul className="divide-y">
                 {flagged.slice(0, 6).map((s) => (
                   <li key={s.planId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm">

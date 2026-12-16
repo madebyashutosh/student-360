@@ -26,6 +26,27 @@ enum HolidayKind {
   HOLIDAY
   VACATION
   NON_WORKING
+  /// A date that is taught although it would not normally be: it follows the weekly pattern of `followsWeekday`.
+  SPECIAL_WORKING
+}
+
+/// DRAFT calendars cannot be used to generate or publish timetables; LOCKED ones can only be changed by an administrator.
+enum CalendarStatus {
+  DRAFT
+  ACTIVE
+  LOCKED
+}
+
+/// Whether a section follows the calendar's weekly pattern (INHERIT) or has its own selection of slots (CUSTOM).
+enum WeeklyMode {
+  INHERIT
+  CUSTOM
+}
+
+enum CalendarImportStatus {
+  PREVIEW
+  COMMITTED
+  DISCARDED
 }
 
 enum RoomKind {
@@ -62,6 +83,8 @@ enum LectureChangeAction {
   STATUS_CHANGED
   CONVERTED
   ISSUE_REPORTED
+  RESTORED
+  ROOM_CHANGED
 }
 
 model AcademicRoom {
@@ -94,6 +117,7 @@ model SemesterCalendar {
   /// Days of the week lectures run, 0 = Sunday ... 6 = Saturday.
   workingDays    Int[]
   lectureMinutes Int                         @default(60)
+  status         CalendarStatus              @default(ACTIVE)
   createdAt      DateTime                    @default(now())
   updatedAt      DateTime                    @updatedAt
   createdById    String
@@ -104,6 +128,8 @@ model SemesterCalendar {
   generations    TimetableGeneration[]
   sessions       LectureSession[]
   sections       SectionCalendarAssignment[]
+  sectionWeekly  SectionWeeklySlot[]
+  imports        CalendarImport[]
 
   @@unique([departmentId, academicYear, semester])
   @@map("semester_calendar")
@@ -120,6 +146,8 @@ model SectionCalendarAssignment {
   section           Section          @relation(fields: [sectionId], references: [id], onDelete: Restrict)
   startDateOverride DateTime?        @db.Date
   endDateOverride   DateTime?        @db.Date
+  /// INHERIT: the section follows the calendar's weekly pattern. CUSTOM: only its SectionWeeklySlot rows apply.
+  weeklyMode        WeeklyMode       @default(INHERIT)
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
@@ -130,18 +158,19 @@ model SectionCalendarAssignment {
 
 /// A period of the day. BREAK and LUNCH rows document the gaps and are never used for lectures.
 model AcademicTimeSlot {
-  id           String                   @id @default(uuid()) @db.Uuid
-  calendarId   String                   @db.Uuid
-  calendar     SemesterCalendar         @relation(fields: [calendarId], references: [id], onDelete: Cascade)
-  number       Int
-  label        String?
-  kind         SlotKind                 @default(LECTURE)
+  id            String                   @id @default(uuid()) @db.Uuid
+  calendarId    String                   @db.Uuid
+  calendar      SemesterCalendar         @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+  number        Int
+  label         String?
+  kind          SlotKind                 @default(LECTURE)
   /// Minutes after midnight.
-  startMinutes Int
-  endMinutes   Int
-  weekly       SemesterWeeklySchedule[]
-  sessions     LectureSession[]
-  entries      TimetableEntry[]
+  startMinutes  Int
+  endMinutes    Int
+  weekly        SemesterWeeklySchedule[]
+  sectionWeekly SectionWeeklySlot[]
+  sessions      LectureSession[]
+  entries       TimetableEntry[]
 
   @@unique([calendarId, number])
   @@map("academic_time_slot")
@@ -162,16 +191,59 @@ model SemesterWeeklySchedule {
 }
 
 model AcademicHoliday {
-  id         String           @id @default(uuid()) @db.Uuid
-  calendarId String           @db.Uuid
-  calendar   SemesterCalendar @relation(fields: [calendarId], references: [id], onDelete: Cascade)
-  name       String
-  kind       HolidayKind      @default(HOLIDAY)
-  startDate  DateTime         @db.Date
-  endDate    DateTime         @db.Date
+  id             String           @id @default(uuid()) @db.Uuid
+  calendarId     String           @db.Uuid
+  calendar       SemesterCalendar @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+  name           String
+  kind           HolidayKind      @default(HOLIDAY)
+  startDate      DateTime         @db.Date
+  endDate        DateTime         @db.Date
+  /// SPECIAL_WORKING only (0 = Sunday ... 6 = Saturday): the weekday whose weekly pattern the date follows.
+  followsWeekday Int?
 
   @@index([calendarId, startDate])
   @@map("academic_holiday")
+}
+
+/// A section's own weekly pattern when its assignment is CUSTOM. It selects slots of the calendar's shared slot grid;
+/// a section never defines slot times of its own.
+model SectionWeeklySlot {
+  id         String           @id @default(uuid()) @db.Uuid
+  calendarId String           @db.Uuid
+  calendar   SemesterCalendar @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+  sectionId  String           @db.Uuid
+  section    Section          @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  /// 0 = Sunday ... 6 = Saturday.
+  weekday    Int
+  slotId     String           @db.Uuid
+  slot       AcademicTimeSlot @relation(fields: [slotId], references: [id], onDelete: Cascade)
+  pattern    SlotPattern      @default(ANY)
+
+  @@unique([calendarId, sectionId, weekday, slotId])
+  @@index([calendarId, sectionId])
+  @@index([slotId])
+  @@map("section_weekly_slot")
+}
+
+/// An uploaded section calendar workbook: what was read, the problems found, and whether it was ever applied. The parse is
+/// kept for traceability; applying an import always re-validates the cells on the server.
+model CalendarImport {
+  id          String               @id @default(uuid()) @db.Uuid
+  calendarId  String               @db.Uuid
+  calendar    SemesterCalendar     @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+  /// The section the workbook was matched to; null when it could not be identified. No foreign key: history outlives sections.
+  sectionId   String?              @db.Uuid
+  fileName    String
+  sha256      String
+  status      CalendarImportStatus @default(PREVIEW)
+  parsed      Json
+  issues      Json
+  createdAt   DateTime             @default(now())
+  createdById String
+  committedAt DateTime?
+
+  @@index([calendarId, status])
+  @@map("calendar_import")
 }
 
 /// The curriculum of one subject for one section in one semester.
@@ -236,16 +308,23 @@ model PlannedLectureSession {
 
 /// A generated timetable proposal. DRAFT is a preview; publishing turns its entries into LectureSession rows.
 model TimetableGeneration {
-  id            String           @id @default(uuid()) @db.Uuid
-  calendarId    String           @db.Uuid
-  calendar      SemesterCalendar @relation(fields: [calendarId], references: [id], onDelete: Restrict)
+  id            String                @id @default(uuid()) @db.Uuid
+  calendarId    String                @db.Uuid
+  calendar      SemesterCalendar      @relation(fields: [calendarId], references: [id], onDelete: Restrict)
   version       Int
-  status        GenerationStatus @default(DRAFT)
+  status        GenerationStatus      @default(DRAFT)
   /// Plan ids and options the run was generated with.
   params        Json
+  /// The one section a single-section draft is for; null for department-wide drafts and for drafts of several selected
+  /// sections (those list their sections in `params.sectionIds`). No foreign key: published history outlives sections.
+  sectionId     String?               @db.Uuid
+  /// The published generation a revision was created from.
+  basedOnId     String?               @db.Uuid
+  basedOn       TimetableGeneration?  @relation("GenerationRevisions", fields: [basedOnId], references: [id], onDelete: SetNull)
+  revisions     TimetableGeneration[] @relation("GenerationRevisions")
   /// Preview figures: totals, unscheduled sessions, conflicts, per-subject distribution.
   report        Json
-  createdAt     DateTime         @default(now())
+  createdAt     DateTime              @default(now())
   createdById   String
   publishedAt   DateTime?
   publishedById String?
@@ -254,6 +333,8 @@ model TimetableGeneration {
 
   @@unique([calendarId, version])
   @@index([calendarId, status])
+  @@index([calendarId, sectionId, status])
+  @@index([basedOnId])
   @@map("timetable_generation")
 }
 
@@ -361,6 +442,31 @@ model LectureChange {
   @@index([sessionId, createdAt])
   @@index([createdAt])
   @@map("lecture_change")
+}
+
+/// A period when a faculty member cannot teach. Faculty are available by default, so only exceptions are recorded. The rows
+/// are turned into ordinary faculty bookings when schedules are checked (`loadBusy`), so generation, rescheduling,
+/// reassignment and publishing all respect them without a second conflict mechanism.
+model FacultyUnavailability {
+  id           String   @id @default(uuid()) @db.Uuid
+  facultyId    String
+  /// The faculty member's department when the period was recorded; used only to scope who may see and change it.
+  departmentId String?  @db.Uuid
+  startDate    DateTime @db.Date
+  endDate      DateTime @db.Date
+  /// Limits the period to one weekday (0 = Sunday ... 6 = Saturday); null means every day in the range.
+  weekday      Int?
+  /// Minutes after midnight; both null means the whole day.
+  startMinutes Int?
+  endMinutes   Int?
+  reason       String
+  createdAt    DateTime @default(now())
+  createdById  String
+  updatedAt    DateTime @updatedAt
+
+  @@index([facultyId, startDate, endDate])
+  @@index([departmentId])
+  @@map("faculty_unavailability")
 }
 
 /// Pace-alert thresholds. A department row overrides the institution row (departmentId null).

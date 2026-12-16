@@ -16,7 +16,7 @@ const PACE_LABEL = { AHEAD: "Ahead", ON_TRACK: "On track", BEHIND: "Behind", UNK
 
 function paceText(row: TeachingDashboardRow) {
   const { gap, expectedPercent } = row.pace;
-  if (gap === null) return "Expected pace is unknown until the planned lectures are scheduled";
+  if (gap === null) return "Syllabus pace is unknown until the planned lectures are scheduled";
   const points = Math.abs(gap);
   return `${points} percentage point${points === 1 ? "" : "s"} ${gap < 0 ? "behind" : gap > 0 ? "ahead of" : "on"} the plan (expected ${percent(expectedPercent)})`;
 }
@@ -83,7 +83,7 @@ export default async function TeachingProgressPage({ searchParams }: { searchPar
     <>
       <PageHeader
         title="Syllabus progress"
-        description="Syllabus coverage (completed subtopics), schedule completion (held lectures) and teaching pace (coverage against the plan) per section. Subtopics count in any teaching order."
+        description="Syllabus coverage (completed subtopics), schedule completion (held lectures) and syllabus pace (subtopic coverage against the plan) per section. Subtopics count in any teaching order."
         breadcrumbs={[{ label: "Lecture Planning", href: "/academic-operations" }, { label: "Syllabus progress" }]}
       />
       <OpsFilters options={options} keys={[...filterKeys]} />
@@ -114,7 +114,7 @@ export default async function TeachingProgressPage({ searchParams }: { searchPar
                     </div>
                     <div className="space-y-1"><p className="text-xs text-muted-foreground">Syllabus coverage · {r.coverage.completed}/{r.coverage.total} subtopics{r.coverage.usesPartial ? " (partial sessions weighted)" : ""}</p><Meter total={100} segments={[{ value: r.coverage.percent ?? 0, className: "bg-success" }]} label={`Coverage ${percent(r.coverage.percent)}`} /><p className="text-sm font-semibold tabular-nums">{percent(r.coverage.percent)}</p></div>
                     <div className="space-y-1"><p className="text-xs text-muted-foreground">Schedule completion · {r.schedule.completed}/{r.schedule.scheduled} lectures</p><Meter total={100} segments={[{ value: r.schedule.percent ?? 0, className: "bg-informational" }]} label={`Schedule completion ${percent(r.schedule.percent)}`} /><p className="text-sm font-semibold tabular-nums">{percent(r.schedule.percent)}</p></div>
-                    <div className="space-y-1"><p className="text-xs text-muted-foreground">Teaching pace</p><StatusBadge status={PACE[r.pace.status]}>{PACE_LABEL[r.pace.status]}</StatusBadge><p className="text-xs text-muted-foreground">{paceText(r)}</p></div>
+                    <div className="space-y-1"><p className="text-xs text-muted-foreground" title="Syllabus pace: subtopic coverage against the coverage planned by today">Syllabus pace</p><StatusBadge status={PACE[r.pace.status]}>{PACE_LABEL[r.pace.status]}</StatusBadge><p className="text-xs text-muted-foreground">{paceText(r)}</p></div>
                   </summary>
                   <Detail row={r} />
                 </details>

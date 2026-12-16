@@ -25,7 +25,7 @@ import {
 import { loadLectureView, lockSchedule, userNames, type Db } from "./data";
 import { scopedPlanWhere } from "./progress";
 import type { SectionSubtopicInput, SectionSubtopicPatch, SectionTopicInput, SectionTopicPatch } from "./schemas";
-import { auditActor, authorizeDepartmentWrite, authorizeSchedule, isStudentOnly, studentPlacement } from "./scope";
+import { auditActor, authorizeDepartmentWrite, authorizeSchedule, isFacultyOnly, isStudentOnly, studentPlacement } from "./scope";
 import { isoDate, toDbDate, todayIso, type LectureFilter, type LectureView } from "./shared";
 
 type Tx = Prisma.TransactionClient;
@@ -39,8 +39,9 @@ async function loadPlanHead(db: Db, planId: string) {
   return plan;
 }
 
-async function authorizePlanView(actor: Actor, plan: { departmentId: string; sectionId: string }): Promise<void> {
+async function authorizePlanView(actor: Actor, plan: { departmentId: string; sectionId: string; facultyId: string }): Promise<void> {
   await authorizeSchedule(actor, "VIEW", "schedule:read", { departmentId: plan.departmentId });
+  if (isFacultyOnly(actor) && plan.facultyId !== actor.userId) throw AppError.forbidden();
   if (isStudentOnly(actor)) {
     const placement = await studentPlacement(actor.userId);
     if (placement.sectionId !== plan.sectionId) throw AppError.forbidden();
@@ -282,7 +283,7 @@ export async function assertFlatPlan(db: Db, planId: string): Promise<void> {
 
 export async function getSectionTeaching(actor: Actor, planId: string): Promise<SectionTeachingView> {
   const head = await loadPlanHead(prisma, planId);
-  await authorizePlanView(actor, { departmentId: head.subject.departmentId, sectionId: head.sectionId });
+  await authorizePlanView(actor, { departmentId: head.subject.departmentId, sectionId: head.sectionId, facultyId: head.facultyId });
   const plan = await prisma.subjectLecturePlan.findUniqueOrThrow({ where: { id: planId }, include: structureInclude });
   const ids = plan.teachingTopics.flatMap((t) => t.subtopics.flatMap((s) => s.progress.map((p) => p.completedById)));
   const b = build(plan, await userNames(prisma, ids));
@@ -732,7 +733,8 @@ export async function getTeachingDashboard(actor: Actor, filter: LectureFilter):
       modules,
       topics,
       atRisk: atRisk(pace, coverage.percent),
-      facultyActivity: [...activity].map(([facultyId, a]) => ({ facultyId, facultyName: names.get(facultyId) ?? "—", ...a })),
+      // Per-faculty activity is staff information: students see none and faculty only their own.
+      facultyActivity: isStudentOnly(actor) ? [] : [...activity].filter(([facultyId]) => !isFacultyOnly(actor) || facultyId === actor.userId).map(([facultyId, a]) => ({ facultyId, facultyName: names.get(facultyId) ?? "—", ...a })),
     });
   }
   const subtopics = rows.reduce((n, r) => n + r.coverage.total, 0);

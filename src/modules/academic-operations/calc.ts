@@ -1,4 +1,4 @@
-import { addDays, weekStart, type LectureTypeValue } from "./engine";
+import { addDays, diffDays, weekStart, type LectureTypeValue } from "./engine";
 
 export interface AlertConfigValues {
   /** Percentage points of the requirement completion may lag expected progress before "Attention required". */
@@ -37,6 +37,14 @@ export interface SessionFact {
 export interface PlannedFact {
   id: string;
   type: LectureTypeValue;
+  /** Position in the plan; needed only to date a session that has no lecture yet. */
+  sequence?: number;
+}
+
+/** The section's semester dates, used to date required sessions that have no lecture yet. */
+export interface ExpectedWindow {
+  start: string;
+  end: string;
 }
 
 export interface TypeProgress {
@@ -81,13 +89,26 @@ const isLive = (s: LectureStatusValue) => s === "SCHEDULED" || s === "COMPLETED"
 /**
  * Derives required / scheduled / completed / pending / cancelled / extra figures from persisted rows.
  * Extra classes are counted only in the extra columns; they never reduce `pending`.
+ *
+ * Schedule pace compares `completed` with `expected`: the required sessions that were due by today. A session with a
+ * lecture is due on the date it was first scheduled (`originalDate`). One with no lecture at all is due on the date the
+ * even spread of the plan over the section's semester gives it (the same target the generator aims for), so leaving
+ * sessions unscheduled cannot hide a backlog. Without a `window` such sessions are not dated and not expected.
  */
-export function summarizeProgress(planned: PlannedFact[], sessions: SessionFact[], today: string): ProgressSummary {
+export function summarizeProgress(planned: PlannedFact[], sessions: SessionFact[], today: string, window?: ExpectedWindow): ProgressSummary {
   const out = { THEORY: blank(), PRACTICAL: blank() };
   const byPlanned = new Map<string, SessionFact[]>();
   for (const s of sessions) {
     if (s.kind === "BASELINE" && s.plannedSessionId) byPlanned.set(s.plannedSessionId, [...(byPlanned.get(s.plannedSessionId) ?? []), s]);
   }
+
+  const order = [...planned].sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
+  const spanDays = window ? Math.max(diffDays(window.start, window.end), 1) : 0;
+  const dueDate = (id: string): string | null => {
+    if (!window) return null;
+    const index = order.findIndex((o) => o.id === id);
+    return addDays(window.start, Math.floor((index * spanDays) / order.length));
+  };
 
   for (const p of planned) {
     const t = out[p.type];
@@ -96,7 +117,8 @@ export function summarizeProgress(planned: PlannedFact[], sessions: SessionFact[
     if (rows.some((r) => isLive(r.status))) t.scheduled++;
     else t.unscheduled++;
     if (rows.some((r) => r.status === "COMPLETED")) t.completed++;
-    if (rows.length > 0 && rows.map((r) => r.originalDate).sort()[0] <= today) t.expected++;
+    const due = rows.length > 0 ? rows.map((r) => r.originalDate).sort()[0] : dueDate(p.id);
+    if (due !== null && due <= today) t.expected++;
     t.cancelled += rows.filter((r) => r.status === "CANCELLED" || r.status === "NOT_CONDUCTED").length;
   }
   for (const s of sessions) {
@@ -177,6 +199,42 @@ export function capacityShortfall(needTheory: number, needPractical: number, fre
   const theoryOverflow = Math.max(0, needTheory - free.theoryOnly);
   const practicalOverflow = Math.max(0, needPractical - free.practicalOnly);
   return Math.max(0, theoryOverflow + practicalOverflow - free.any);
+}
+
+export interface SectionPlanNeed {
+  planId: string;
+  facultyId: string;
+  theory: number;
+  practical: number;
+}
+
+/**
+ * How many unscheduled sessions of one section cannot fit, judged for the section as a whole instead of plan by plan:
+ * every plan competes for the same free slots, and a faculty member teaching several of the section's subjects can only
+ * be in the slots free for them. The result is the larger of the two shortfalls, shared out over the plans that need
+ * slots (largest need first, then by id) so the figures add up to it. It is still an estimate: other sections' future
+ * bookings are not known. The dry run in the readiness service is the exact figure.
+ */
+export function sectionShortfall(
+  plans: SectionPlanNeed[],
+  sectionFree: FreeCapacity,
+  facultyFree: (facultyId: string) => FreeCapacity,
+): { total: number; byPlan: Map<string, number> } {
+  const sum = (list: SectionPlanNeed[]) => ({ theory: list.reduce((n, p) => n + p.theory, 0), practical: list.reduce((n, p) => n + p.practical, 0) });
+  const all = sum(plans);
+  let total = capacityShortfall(all.theory, all.practical, sectionFree);
+  for (const facultyId of new Set(plans.map((p) => p.facultyId))) {
+    const need = sum(plans.filter((p) => p.facultyId === facultyId));
+    total = Math.max(total, capacityShortfall(need.theory, need.practical, facultyFree(facultyId)));
+  }
+  const byPlan = new Map<string, number>();
+  let left = total;
+  for (const plan of [...plans].sort((a, b) => b.theory + b.practical - (a.theory + a.practical) || a.planId.localeCompare(b.planId))) {
+    const share = Math.min(left, plan.theory + plan.practical);
+    byPlan.set(plan.planId, share);
+    left -= share;
+  }
+  return { total, byPlan };
 }
 
 export interface WeekPoint {

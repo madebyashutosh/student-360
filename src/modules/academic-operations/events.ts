@@ -9,7 +9,9 @@ export type ScheduleEventType =
   | "EXTRA_CLASS_CREATED"
   | "TIMETABLE_PUBLISHED"
   | "SCHEDULE_SHIFTED"
-  | "LECTURE_COMPLETED";
+  | "LECTURE_COMPLETED"
+  | "LECTURE_RESTORED"
+  | "LECTURE_ROOM_CHANGED";
 
 export interface ScheduleEvent {
   type: ScheduleEventType;

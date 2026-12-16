@@ -1,7 +1,8 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { AppError } from "@/lib/errors/app-error";
-import type { BusyInterval, CalendarInput } from "./engine";
+import type { Actor } from "@/lib/permissions/types";
+import { addDays, weekdayOf, type BusyInterval, type CalendarInput } from "./engine";
 import { isoDate, type LectureStatusValue, type LectureView } from "./shared";
 import { programYear } from "@/modules/institution/shared";
 
@@ -14,7 +15,7 @@ export async function lockSchedule(tx: Prisma.TransactionClient): Promise<void> 
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('academic-operations:schedule'))`;
 }
 
-type CalendarRow = Prisma.SemesterCalendarGetPayload<{ include: { slots: true; weekly: true; holidays: true; sections: true } }>;
+export type CalendarRow = Prisma.SemesterCalendarGetPayload<{ include: { slots: true; weekly: true; holidays: true; sections: true; sectionWeekly: true } }>;
 
 /** A section's effective dates: each side falls back to the calendar default when not overridden. */
 export function effectiveDates(
@@ -26,10 +27,20 @@ export function effectiveDates(
   return { startDate: isoDate(start ?? defaults.startDate), endDate: isoDate(end ?? defaults.endDate), custom: !!start || !!end };
 }
 
+/** A locked calendar is frozen for coordinators; only an administrator may still change it. Enforced on every write. */
+export function assertCalendarEditable(actor: Actor, status: string): void {
+  if (status === "LOCKED" && !actor.roles.includes("ADMINISTRATOR")) throw AppError.forbidden("This calendar is locked. Only an administrator can change it.");
+}
+
+/** Timetables are generated and published only from calendars that are no longer drafts. */
+export function assertCalendarUsable(status: string): void {
+  if (status === "DRAFT") throw AppError.conflict("This calendar is still a draft. Set it to Active before generating or publishing a timetable.");
+}
+
 export async function loadCalendarRow(db: Db, id: string): Promise<CalendarRow> {
   const row = await db.semesterCalendar.findUnique({
     where: { id },
-    include: { slots: { orderBy: { number: "asc" } }, weekly: true, holidays: { orderBy: { startDate: "asc" } }, sections: true },
+    include: { slots: { orderBy: { number: "asc" } }, weekly: true, holidays: { orderBy: { startDate: "asc" } }, sections: true, sectionWeekly: true },
   });
   if (!row) throw AppError.notFound("Semester calendar not found");
   return row;
@@ -49,6 +60,13 @@ export function toCalendarInput(row: CalendarRow): CalendarInput {
     if (custom) sectionWindows[a.sectionId] = { startDate, endDate };
   }
   const windows = Object.values(sectionWindows);
+  // A CUSTOM section uses only its own cells (none at all means it has no lectures); INHERIT sections follow the default.
+  const sectionWeekly: Record<string, { weekday: number; slotId: string; pattern: "ANY" | "THEORY" | "PRACTICAL" }[]> = {};
+  for (const a of row.sections) {
+    if (a.weeklyMode === "CUSTOM") {
+      sectionWeekly[a.sectionId] = row.sectionWeekly.filter((w) => w.sectionId === a.sectionId && ids.has(w.slotId)).map((w) => ({ weekday: w.weekday, slotId: w.slotId, pattern: w.pattern }));
+    }
+  }
   return {
     startDate: [defaultRange.startDate, ...windows.map((w) => w.startDate)].sort()[0],
     endDate: [defaultRange.endDate, ...windows.map((w) => w.endDate)].sort().at(-1) ?? defaultRange.endDate,
@@ -57,21 +75,41 @@ export function toCalendarInput(row: CalendarRow): CalendarInput {
     workingDays: row.workingDays,
     slots: lectureSlots.map((s) => ({ id: s.id, startMinutes: s.startMinutes, endMinutes: s.endMinutes })),
     weekly: row.weekly.filter((w) => ids.has(w.slotId)).map((w) => ({ weekday: w.weekday, slotId: w.slotId, pattern: w.pattern })),
-    holidays: row.holidays.map((h) => ({ name: h.name, startDate: isoDate(h.startDate), endDate: isoDate(h.endDate) })),
+    sectionWeekly,
+    holidays: row.holidays.map((h) => ({ name: h.name, startDate: isoDate(h.startDate), endDate: isoDate(h.endDate), kind: h.kind, followsWeekday: h.followsWeekday })),
   };
 }
 
-/** Live bookings (any calendar) in a date window, as engine busy intervals. */
+/**
+ * Everything that makes a faculty member, section or room unavailable in a date window, as engine busy intervals: live
+ * lectures of any calendar, plus the faculty unavailability periods (faculty are available unless one says otherwise).
+ * Both go through the same `BusyIndex`, so generation, rescheduling, reassignment and publishing treat them alike.
+ */
 export async function loadBusy(db: Db, range: { start: string; end: string }, excludeIds: string[] = []): Promise<BusyInterval[]> {
-  const rows = await db.lectureSession.findMany({
-    where: {
-      status: { in: [...LIVE_STATUSES] },
-      date: { gte: new Date(`${range.start}T00:00:00Z`), lte: new Date(`${range.end}T00:00:00Z`) },
-      ...(excludeIds.length ? { id: { notIn: excludeIds } } : {}),
-    },
-    select: { date: true, startMinutes: true, endMinutes: true, facultyId: true, sectionId: true, roomId: true },
-  });
-  return rows.map((r) => ({ date: isoDate(r.date), startMinutes: r.startMinutes, endMinutes: r.endMinutes, facultyId: r.facultyId, sectionId: r.sectionId, roomId: r.roomId }));
+  const [rows, unavailable] = await Promise.all([
+    db.lectureSession.findMany({
+      where: {
+        status: { in: [...LIVE_STATUSES] },
+        date: { gte: new Date(`${range.start}T00:00:00Z`), lte: new Date(`${range.end}T00:00:00Z`) },
+        ...(excludeIds.length ? { id: { notIn: excludeIds } } : {}),
+      },
+      select: { date: true, startMinutes: true, endMinutes: true, facultyId: true, sectionId: true, roomId: true },
+    }),
+    db.facultyUnavailability.findMany({
+      where: { startDate: { lte: new Date(`${range.end}T00:00:00Z`) }, endDate: { gte: new Date(`${range.start}T00:00:00Z`) } },
+      select: { facultyId: true, startDate: true, endDate: true, weekday: true, startMinutes: true, endMinutes: true },
+    }),
+  ]);
+  const busy: BusyInterval[] = rows.map((r) => ({ date: isoDate(r.date), startMinutes: r.startMinutes, endMinutes: r.endMinutes, facultyId: r.facultyId, sectionId: r.sectionId, roomId: r.roomId }));
+  for (const u of unavailable) {
+    const from = isoDate(u.startDate) > range.start ? isoDate(u.startDate) : range.start;
+    const to = isoDate(u.endDate) < range.end ? isoDate(u.endDate) : range.end;
+    for (let date = from; date <= to; date = addDays(date, 1)) {
+      if (u.weekday !== null && weekdayOf(date) !== u.weekday) continue;
+      busy.push({ date, startMinutes: u.startMinutes ?? 0, endMinutes: u.endMinutes ?? 24 * 60, facultyId: u.facultyId });
+    }
+  }
+  return busy;
 }
 
 export async function userNames(db: Db, ids: (string | null | undefined)[]): Promise<Map<string, string>> {
@@ -128,6 +166,15 @@ export function toLectureViews(rows: LectureRow[], names: Map<string, string>): 
     remarks: r.remarks,
     attendanceSessionId: r.attendanceSessionId,
   }));
+}
+
+/**
+ * What a student may see of a lecture. Issue reports, staff remarks, completion details and the attendance link are
+ * operational notes for staff; everything a timetable needs (subject, faculty, time, room, status, extra reason,
+ * reschedule markers and the topic) stays.
+ */
+export function toStudentView(view: LectureView): LectureView {
+  return { ...view, issueReport: null, remarks: null, completedAt: null, attendanceSessionId: null };
 }
 
 export async function loadLectureViews(db: Db, where: Prisma.LectureSessionWhereInput, take = 2000): Promise<LectureView[]> {

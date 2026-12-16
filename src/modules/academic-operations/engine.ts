@@ -23,6 +23,10 @@ export interface HolidayDef {
   name: string;
   startDate: string;
   endDate: string;
+  /** SPECIAL_WORKING marks a taught date instead of a day off; other kinds (or none) are days without lectures. */
+  kind?: string;
+  /** For SPECIAL_WORKING: the weekday whose weekly pattern the date follows. */
+  followsWeekday?: number | null;
 }
 
 export interface DateRange {
@@ -41,7 +45,10 @@ export interface CalendarInput {
   /** 0 = Sunday ... 6 = Saturday. */
   workingDays: number[];
   slots: SlotDef[];
+  /** Department-level default pattern. Sections without an entry in `sectionWeekly` follow it. */
   weekly: WeeklyCell[];
+  /** Own weekly pattern of sections that are CUSTOM, by section id. An empty list means the section has no lectures. */
+  sectionWeekly?: Record<string, WeeklyCell[]>;
   holidays: HolidayDef[];
 }
 
@@ -73,6 +80,8 @@ export interface PlanSessionInput {
   id: string;
   sequence: number;
   type: LectureTypeValue;
+  /** Planned teaching time in minutes. Only used when `enforceDuration` is on; it is informational otherwise. */
+  durationMinutes?: number | null;
 }
 
 export interface PlanInput {
@@ -105,6 +114,16 @@ export interface Placement {
 
 export type UnscheduledReason = "NO_CAPACITY" | "SEQUENCE_BLOCKED";
 
+/** Why no slot was left for a session, in more detail than `reason`. */
+export type UnscheduledCause =
+  | "NO_SLOTS" // the section has no lecture opportunities in its semester dates
+  | "NO_COMPATIBLE_SLOT" // slots exist, but none suits this Theory / Practical session (or is long enough) after the previous one
+  | "SLOTS_EXHAUSTED" // no opportunity is left after the previous session
+  | "FACULTY_BUSY" // compatible slots exist, but the faculty member is booked or unavailable in all of them
+  | "SECTION_BUSY"
+  | "ROOM_BUSY"
+  | "SEQUENCE_BLOCKED"; // an earlier session could not be placed
+
 export interface UnscheduledItem {
   plannedSessionId: string;
   planId: string;
@@ -112,6 +131,53 @@ export interface UnscheduledItem {
   type: LectureTypeValue;
   reason: UnscheduledReason;
   message: string;
+  /** Diagnosis added to `message`; never changes what is scheduled. */
+  cause?: UnscheduledCause;
+  detail?: string;
+}
+
+/**
+ * Optional preferences. They only rank candidates that already satisfy every hard constraint, so they can make a timetable
+ * nicer but never change what is feasible. Leaving `soft` out reproduces the plain engine exactly.
+ */
+export interface SoftConstraints {
+  /** Preferred maximum lectures of one subject (plan) on one day. */
+  maxSameSubjectPerDay?: number;
+  /** How many days after the first feasible slot better-ranked slots are considered. 0 takes the first feasible slot. */
+  spreadWindowDays?: number;
+  weights?: Partial<SoftWeights>;
+}
+
+export interface SoftWeights {
+  /** Cost of exceeding `maxSameSubjectPerDay`. */
+  sameSubjectDay: number;
+  /** Cost per idle lecture slot left between a section's lectures on one day. */
+  gap: number;
+  /** Cost per lecture the section already has that week (spreads the load across weeks). */
+  weeklyBalance: number;
+  /** Cost per day a slot is later than the first feasible one. */
+  spread: number;
+}
+
+export const DEFAULT_SOFT_WEIGHTS: SoftWeights = { sameSubjectDay: 10, gap: 3, weeklyBalance: 2, spread: 1 };
+/** What the generation service uses unless told otherwise. */
+export const DEFAULT_SOFT: SoftConstraints = { maxSameSubjectPerDay: 1, spreadWindowDays: 7, weights: DEFAULT_SOFT_WEIGHTS };
+
+export type SoftViolationKind = "SAME_SUBJECT_PER_DAY" | "GAP" | "WEEK_LOAD";
+
+export interface SoftViolation {
+  kind: SoftViolationKind;
+  sectionId: string;
+  planId?: string;
+  date: string;
+  message: string;
+}
+
+export interface SoftReport {
+  applied: SoftConstraints;
+  violations: SoftViolation[];
+  /** The preferences were relaxed because honouring them would have left more lectures unscheduled. */
+  relaxed: boolean;
 }
 
 export type ConflictKind = "FACULTY" | "SECTION" | "ROOM" | "HOLIDAY" | "CALENDAR" | "PATTERN";
@@ -164,6 +230,8 @@ export interface GenerationReport {
   unscheduled: UnscheduledItem[];
   perSubject: SubjectDistribution[];
   warnings: string[];
+  /** Present only when soft constraints were requested. */
+  soft?: SoftReport;
 }
 
 export interface GenerateInput {
@@ -173,6 +241,10 @@ export interface GenerateInput {
   busy: BusyInterval[];
   /** Nothing is placed before this date. Defaults to the calendar start. */
   fromDate?: string;
+  /** Optional preferences ranking feasible slots. Absent: the plain engine. */
+  soft?: SoftConstraints;
+  /** When true a session is only placed in a slot at least as long as its planned duration. Off by default. */
+  enforceDuration?: boolean;
 }
 
 export interface GenerateResult {
@@ -211,9 +283,31 @@ export function timeToMinutes(value: string): number {
 // Calendar
 // ---------------------------------------------------------------------------------------------
 
+const isSpecial = (h: HolidayDef) => h.kind === "SPECIAL_WORKING";
+
 export function isHoliday(calendar: Pick<CalendarInput, "holidays">, date: string): HolidayDef | undefined {
-  return calendar.holidays.find((h) => h.startDate <= date && date <= h.endDate);
+  return calendar.holidays.find((h) => !isSpecial(h) && h.startDate <= date && date <= h.endDate);
 }
+
+/** A date that is taught although it is a day off in the weekly pattern, if the calendar lists one for the date. */
+export function specialDay(calendar: Pick<CalendarInput, "holidays">, date: string): HolidayDef | undefined {
+  return calendar.holidays.find((h) => isSpecial(h) && h.startDate <= date && date <= h.endDate);
+}
+
+/**
+ * The weekday whose weekly pattern applies to a date, or null when nothing is taught that day. A special working day
+ * follows the weekday it names and takes precedence over the calendar's working days and holidays.
+ */
+export function patternWeekday(calendar: Pick<CalendarInput, "holidays" | "workingDays">, date: string): number | null {
+  const special = specialDay(calendar, date);
+  if (special) return special.followsWeekday ?? weekdayOf(date);
+  const weekday = weekdayOf(date);
+  return calendar.workingDays.includes(weekday) && !isHoliday(calendar, date) ? weekday : null;
+}
+
+/** The weekly cells a section uses: its own when it is CUSTOM, otherwise the calendar default. */
+export const weeklyFor = (calendar: Pick<CalendarInput, "weekly" | "sectionWeekly">, sectionId?: string | null): WeeklyCell[] =>
+  (sectionId ? calendar.sectionWeekly?.[sectionId] : undefined) ?? calendar.weekly;
 
 /** Effective semester dates of a section: its own window, otherwise the calendar default. */
 export function sectionRange(calendar: Pick<CalendarInput, "startDate" | "endDate" | "defaultRange" | "sectionWindows">, sectionId: string | null | undefined): DateRange {
@@ -223,16 +317,17 @@ export function sectionRange(calendar: Pick<CalendarInput, "startDate" | "endDat
 /** Why a date cannot host lectures, or null when it can. */
 export function dateBlockReason(calendar: CalendarInput, date: string): string | null {
   if (date < calendar.startDate || date > calendar.endDate) return "Outside the semester dates";
+  if (specialDay(calendar, date)) return null;
   if (!calendar.workingDays.includes(weekdayOf(date))) return "Not a working day";
   const holiday = isHoliday(calendar, date);
   return holiday ? `Holiday: ${holiday.name}` : null;
 }
 
-/** All lecture opportunities of the calendar, ordered by date then start time. */
-export function enumerateInstances(calendar: CalendarInput): { instances: Instance[]; excludedHolidayDates: number } {
+/** All lecture opportunities of a section (or the calendar default), ordered by date then start time. */
+export function enumerateInstances(calendar: CalendarInput, sectionId?: string | null): { instances: Instance[]; excludedHolidayDates: number } {
   const slots = new Map(calendar.slots.map((s) => [s.id, s]));
   const byDay = new Map<number, Instance[]>();
-  for (const cell of calendar.weekly) {
+  for (const cell of weeklyFor(calendar, sectionId)) {
     const slot = slots.get(cell.slotId);
     if (!slot) continue;
     const list = byDay.get(cell.weekday) ?? [];
@@ -244,10 +339,9 @@ export function enumerateInstances(calendar: CalendarInput): { instances: Instan
   const instances: Instance[] = [];
   let excludedHolidayDates = 0;
   for (let d = calendar.startDate; d <= calendar.endDate; d = addDays(d, 1)) {
-    const weekday = weekdayOf(d);
-    if (!calendar.workingDays.includes(weekday)) continue;
-    if (isHoliday(calendar, d)) {
-      if ((byDay.get(weekday) ?? []).length > 0) excludedHolidayDates++;
+    const weekday = patternWeekday(calendar, d);
+    if (weekday === null) {
+      if (calendar.workingDays.includes(weekdayOf(d)) && isHoliday(calendar, d) && (byDay.get(weekdayOf(d)) ?? []).length > 0) excludedHolidayDates++;
       continue;
     }
     for (const base of byDay.get(weekday) ?? []) instances.push({ ...base, date: d });
@@ -293,6 +387,21 @@ export class BusyIndex {
   }
 }
 
+/**
+ * Opportunities among `instances` that are still free for a section (and, when given, a faculty member), counted by what
+ * they accept. Callers pass only the instances inside the dates they care about.
+ */
+export function freeCapacity(instances: Instance[], busy: BusyIndex, who: { sectionId: string; facultyId?: string }): { theoryOnly: number; practicalOnly: number; any: number } {
+  const free = { theoryOnly: 0, practicalOnly: 0, any: 0 };
+  for (const inst of instances) {
+    if (busy.clash({ date: inst.date, startMinutes: inst.startMinutes, endMinutes: inst.endMinutes, sectionId: who.sectionId, ...(who.facultyId ? { facultyId: who.facultyId } : {}) }) !== null) continue;
+    if (inst.pattern === "THEORY") free.theoryOnly++;
+    else if (inst.pattern === "PRACTICAL") free.practicalOnly++;
+    else free.any++;
+  }
+  return free;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Placement
 // ---------------------------------------------------------------------------------------------
@@ -312,7 +421,11 @@ const roomFor = (plan: PlanInput, type: LectureTypeValue) => (type === "THEORY" 
 
 interface Finder {
   /** Earliest instance on/after `minDate`, after `prev`, optionally before `before`, free of clashes, inside the plan's section dates. */
-  find(plan: PlanInput, type: LectureTypeValue, prev: Position | null, minDate: string, before?: Position | null): Instance | null;
+  find(plan: PlanInput, type: LectureTypeValue, prev: Position | null, minDate: string, before?: Position | null, minMinutes?: number | null): Instance | null;
+  /** Every feasible instance from `minDate` to `until` (inclusive), chronologically. Same rules as `find`; does not count skips. */
+  scan(plan: PlanInput, type: LectureTypeValue, prev: Position | null, minDate: string, until: string, minMinutes?: number | null): Instance[];
+  /** Why `find` came back empty. */
+  diagnose(plan: PlanInput, type: LectureTypeValue, prev: Position | null, minDate: string, minMinutes?: number | null): { cause: UnscheduledCause; detail: string };
 }
 
 /** Lower bound on the instance list: first index whose date is >= `date`. */
@@ -327,9 +440,13 @@ function lowerBound(instances: Instance[], date: string): number {
   return lo;
 }
 
-function makeFinder(calendar: CalendarInput, instances: Instance[], busy: BusyIndex, skipped: GenerationReport["skipped"]): Finder {
+const MAX_SCAN = 200;
+
+function makeFinder(calendar: CalendarInput, instancesOf: (sectionId: string) => Instance[], busy: BusyIndex, skipped: GenerationReport["skipped"]): Finder {
+  const fitsLength = (inst: Instance, minMinutes?: number | null) => !minMinutes || inst.endMinutes - inst.startMinutes >= minMinutes;
   return {
-    find(plan, type, prev, minDate, before) {
+    find(plan, type, prev, minDate, before, minMinutes) {
+      const instances = instancesOf(plan.sectionId);
       const range = sectionRange(calendar, plan.sectionId);
       const earliest = prev && prev.date > minDate ? prev.date : minDate;
       const start = lowerBound(instances, earliest > range.startDate ? earliest : range.startDate);
@@ -338,7 +455,7 @@ function makeFinder(calendar: CalendarInput, instances: Instance[], busy: BusyIn
         const inst = instances[i];
         if (inst.date > range.endDate) return null;
         if (before && cmp(inst, before) >= 0) return null;
-        if (!patternAccepts(inst.pattern, type) || !isAfter(inst, prev)) continue;
+        if (!patternAccepts(inst.pattern, type) || !isAfter(inst, prev) || !fitsLength(inst, minMinutes)) continue;
         const clash = busy.clash({ ...inst, facultyId: plan.facultyId, sectionId: plan.sectionId, roomId });
         if (clash) {
           skipped[clash === "FACULTY" ? "faculty" : clash === "SECTION" ? "section" : "room"]++;
@@ -347,6 +464,44 @@ function makeFinder(calendar: CalendarInput, instances: Instance[], busy: BusyIn
         return inst;
       }
       return null;
+    },
+    scan(plan, type, prev, minDate, until, minMinutes) {
+      const instances = instancesOf(plan.sectionId);
+      const range = sectionRange(calendar, plan.sectionId);
+      const earliest = prev && prev.date > minDate ? prev.date : minDate;
+      const out: Instance[] = [];
+      const roomId = roomFor(plan, type);
+      for (let i = lowerBound(instances, earliest > range.startDate ? earliest : range.startDate); i < instances.length && out.length < MAX_SCAN; i++) {
+        const inst = instances[i];
+        if (inst.date > range.endDate || inst.date > until) break;
+        if (!patternAccepts(inst.pattern, type) || !isAfter(inst, prev) || !fitsLength(inst, minMinutes)) continue;
+        if (busy.clash({ ...inst, facultyId: plan.facultyId, sectionId: plan.sectionId, roomId })) continue;
+        out.push(inst);
+      }
+      return out;
+    },
+    diagnose(plan, type, prev, minDate, minMinutes) {
+      const instances = instancesOf(plan.sectionId);
+      const range = sectionRange(calendar, plan.sectionId);
+      const inRange = instances.filter((i) => i.date >= range.startDate && i.date <= range.endDate);
+      if (inRange.length === 0) return { cause: "NO_SLOTS", detail: "The section has no lecture slots within its semester dates." };
+      const earliest = prev && prev.date > minDate ? prev.date : minDate;
+      const later = inRange.filter((i) => i.date >= earliest && isAfter(i, prev));
+      if (later.length === 0) return { cause: "SLOTS_EXHAUSTED", detail: "No lecture slot is left after the previous session within the section's semester dates." };
+      const compatible = later.filter((i) => patternAccepts(i.pattern, type) && fitsLength(i, minMinutes));
+      if (compatible.length === 0) {
+        return { cause: "NO_COMPATIBLE_SLOT", detail: `${later.length} slot(s) remain, but none is a ${type === "THEORY" ? "theory" : "practical"} slot${minMinutes ? ` of at least ${minMinutes} minutes` : ""}.` };
+      }
+      const roomId = roomFor(plan, type);
+      const counts = { FACULTY: 0, SECTION: 0, ROOM: 0 };
+      for (const inst of compatible) {
+        const clash = busy.clash({ ...inst, facultyId: plan.facultyId, sectionId: plan.sectionId, roomId });
+        if (clash) counts[clash]++;
+      }
+      const top = (Object.entries(counts) as ["FACULTY" | "SECTION" | "ROOM", number][]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
+      const cause = top === "FACULTY" ? "FACULTY_BUSY" : top === "SECTION" ? "SECTION_BUSY" : "ROOM_BUSY";
+      const who = top === "FACULTY" ? "The faculty member is already booked or unavailable" : top === "SECTION" ? "The section is already booked" : "The room is already booked";
+      return { cause, detail: `${compatible.length} compatible slot(s) remain, but every one is taken. ${who} in ${counts[top]} of them.` };
     },
   };
 }
@@ -367,7 +522,7 @@ function toPlacement(plan: PlanInput, session: PlanSessionInput, inst: Instance)
   };
 }
 
-const unscheduledItem = (plan: PlanInput, s: PlanSessionInput, reason: UnscheduledReason): UnscheduledItem => ({
+const unscheduledItem = (plan: PlanInput, s: PlanSessionInput, reason: UnscheduledReason, why?: { cause: UnscheduledCause; detail: string }): UnscheduledItem => ({
   plannedSessionId: s.id,
   planId: plan.planId,
   sequence: s.sequence,
@@ -377,10 +532,112 @@ const unscheduledItem = (plan: PlanInput, s: PlanSessionInput, reason: Unschedul
     reason === "SEQUENCE_BLOCKED"
       ? `${plan.subjectLabel} #${s.sequence}: an earlier session could not be placed, so the topic order cannot be kept`
       : `${plan.subjectLabel} #${s.sequence} (${s.type === "THEORY" ? "T" : "P"}): no free compatible slot left in the semester`,
+  cause: reason === "SEQUENCE_BLOCKED" ? "SEQUENCE_BLOCKED" : why?.cause,
+  detail: reason === "SEQUENCE_BLOCKED" ? "An earlier session of the same subject could not be placed, so the topic order cannot be kept." : why?.detail,
 });
 
 /** Deterministic plan order: biggest curricula first so scarce slots are claimed fairly, then stable ids. */
 const planOrder = (a: PlanInput, b: PlanInput) => b.sessions.length - a.sessions.length || a.planId.localeCompare(b.planId);
+
+// ---------------------------------------------------------------------------------------------
+// Soft preferences
+// ---------------------------------------------------------------------------------------------
+
+const weightsOf = (soft: SoftConstraints): SoftWeights => ({ ...DEFAULT_SOFT_WEIGHTS, ...soft.weights });
+
+/** Lecture slots of the calendar that sit completely between two lectures: the idle time a gap preference minimises. */
+function idleSlotsBetween(calendar: CalendarInput, a: { endMinutes: number }, b: { startMinutes: number }): number {
+  return calendar.slots.filter((slot) => slot.startMinutes >= a.endMinutes && slot.endMinutes <= b.startMinutes).length;
+}
+
+function idleTotal(calendar: CalendarInput, intervals: { startMinutes: number; endMinutes: number }[]): number {
+  const sorted = [...intervals].sort((x, y) => x.startMinutes - y.startMinutes);
+  let total = 0;
+  for (let i = 1; i < sorted.length; i++) total += idleSlotsBetween(calendar, sorted[i - 1], sorted[i]);
+  return total;
+}
+
+/**
+ * What a pass has placed so far (plus the section's existing lectures), so a candidate slot can be costed. Pure bookkeeping:
+ * it never decides what is feasible.
+ */
+class SoftState {
+  private readonly sectionDay = new Map<string, { startMinutes: number; endMinutes: number }[]>();
+  private readonly planDay = new Map<string, number>();
+  private readonly sectionWeek = new Map<string, number>();
+
+  constructor(private readonly calendar: CalendarInput, sections: Set<string>, existing: BusyInterval[]) {
+    for (const b of existing) if (b.sectionId && sections.has(b.sectionId)) this.addSection(b.sectionId, b.date, b);
+  }
+
+  private addSection(sectionId: string, date: string, at: { startMinutes: number; endMinutes: number }) {
+    const day = `${sectionId}|${date}`;
+    this.sectionDay.set(day, [...(this.sectionDay.get(day) ?? []), { startMinutes: at.startMinutes, endMinutes: at.endMinutes }]);
+    const week = `${sectionId}|${weekStart(date)}`;
+    this.sectionWeek.set(week, (this.sectionWeek.get(week) ?? 0) + 1);
+  }
+
+  add(plan: PlanInput, inst: Instance) {
+    this.addSection(plan.sectionId, inst.date, inst);
+    const key = `${plan.planId}|${inst.date}`;
+    this.planDay.set(key, (this.planDay.get(key) ?? 0) + 1);
+  }
+
+  cost(plan: PlanInput, inst: Instance, firstDate: string, soft: SoftConstraints): number {
+    const w = weightsOf(soft);
+    let cost = w.spread * diffDays(firstDate, inst.date);
+    const sameDay = this.planDay.get(`${plan.planId}|${inst.date}`) ?? 0;
+    if (soft.maxSameSubjectPerDay !== undefined && sameDay >= soft.maxSameSubjectPerDay) cost += w.sameSubjectDay * (sameDay + 1 - soft.maxSameSubjectPerDay);
+    const day = this.sectionDay.get(`${plan.sectionId}|${inst.date}`) ?? [];
+    if (day.length) cost += w.gap * (idleTotal(this.calendar, [...day, inst]) - idleTotal(this.calendar, day));
+    cost += w.weeklyBalance * (this.sectionWeek.get(`${plan.sectionId}|${weekStart(inst.date)}`) ?? 0);
+    return cost;
+  }
+}
+
+/** The preferences a finished timetable does not meet, judged afresh from the placements and the section's existing lectures. */
+function softViolations(input: GenerateInput, soft: SoftConstraints, placements: Placement[]): SoftViolation[] {
+  const out: SoftViolation[] = [];
+  const label = new Map(input.plans.map((p) => [p.planId, p.subjectLabel]));
+  const max = soft.maxSameSubjectPerDay;
+  if (max !== undefined) {
+    const perDay = new Map<string, Placement[]>();
+    for (const p of placements) perDay.set(`${p.planId}|${p.date}`, [...(perDay.get(`${p.planId}|${p.date}`) ?? []), p]);
+    for (const list of perDay.values()) {
+      if (list.length > max) out.push({ kind: "SAME_SUBJECT_PER_DAY", sectionId: list[0].sectionId, planId: list[0].planId, date: list[0].date, message: `${label.get(list[0].planId) ?? "Subject"}: ${list.length} lectures on ${list[0].date} (preferred at most ${max})` });
+    }
+  }
+  const sections = new Set(placements.map((p) => p.sectionId));
+  const existing = input.busy.filter((b) => b.sectionId && sections.has(b.sectionId));
+  const days = new Map<string, { startMinutes: number; endMinutes: number; added: boolean }[]>();
+  const weeks = new Map<string, number>();
+  const note = (sectionId: string, date: string, at: { startMinutes: number; endMinutes: number }, added: boolean) => {
+    days.set(`${sectionId}|${date}`, [...(days.get(`${sectionId}|${date}`) ?? []), { startMinutes: at.startMinutes, endMinutes: at.endMinutes, added }]);
+    weeks.set(`${sectionId}|${weekStart(date)}`, (weeks.get(`${sectionId}|${weekStart(date)}`) ?? 0) + 1);
+  };
+  for (const b of existing) note(b.sectionId as string, b.date, b, false);
+  for (const p of placements) note(p.sectionId, p.date, p, true);
+  for (const [key, list] of days) {
+    const [sectionId, date] = key.split("|");
+    const sorted = [...list].sort((a, b) => a.startMinutes - b.startMinutes);
+    for (let i = 1; i < sorted.length; i++) {
+      const idle = idleSlotsBetween(input.calendar, sorted[i - 1], sorted[i]);
+      if (idle > 0 && (sorted[i - 1].added || sorted[i].added)) out.push({ kind: "GAP", sectionId, date, message: `${date}: ${idle} idle lecture slot(s) between ${minutesToTime(sorted[i - 1].endMinutes)} and ${minutesToTime(sorted[i].startMinutes)}` });
+    }
+  }
+  const bySection = new Map<string, { week: string; count: number }[]>();
+  for (const [key, count] of weeks) {
+    const [sectionId, week] = key.split("|");
+    bySection.set(sectionId, [...(bySection.get(sectionId) ?? []), { week, count }]);
+  }
+  for (const [sectionId, list] of bySection) {
+    const average = list.reduce((n, x) => n + x.count, 0) / list.length;
+    for (const { week, count } of list) {
+      if (count > Math.ceil(average) + 1) out.push({ kind: "WEEK_LOAD", sectionId, date: week, message: `Week of ${week}: ${count} lectures against an average of ${Math.round(average * 10) / 10}` });
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind) || (a.planId ?? "").localeCompare(b.planId ?? "") || a.message.localeCompare(b.message));
+}
 
 interface PassResult {
   placements: Placement[];
@@ -388,10 +645,11 @@ interface PassResult {
   skipped: GenerationReport["skipped"];
 }
 
-function runPass(input: GenerateInput, instances: Instance[], from: string, spread: boolean): PassResult {
+function runPass(input: GenerateInput, instancesOf: (sectionId: string) => Instance[], from: string, spread: boolean, soft?: SoftConstraints): PassResult {
   const busy = new BusyIndex(input.busy);
   const skipped = { faculty: 0, section: 0, room: 0 };
-  const finder = makeFinder(input.calendar, instances, busy, skipped);
+  const finder = makeFinder(input.calendar, instancesOf, busy, skipped);
+  const state = soft ? new SoftState(input.calendar, new Set(input.plans.map((p) => p.sectionId)), input.busy) : null;
   const placements: Placement[] = [];
   const unscheduled: UnscheduledItem[] = [];
 
@@ -408,17 +666,36 @@ function runPass(input: GenerateInput, instances: Instance[], from: string, spre
         unscheduled.push(unscheduledItem(plan, session, "SEQUENCE_BLOCKED"));
         return;
       }
+      const minMinutes = input.enforceDuration ? session.durationMinutes : null;
+      // The first feasible slot, then (with preferences) the best-ranked feasible slot within the look-ahead window.
+      const pick = (minDate: string): Instance | null => {
+        const first = finder.find(plan, session.type, prev, minDate, null, minMinutes);
+        if (!first || !soft || !state) return first;
+        const candidates = finder.scan(plan, session.type, prev, first.date, addDays(first.date, soft.spreadWindowDays ?? 0), minMinutes);
+        let best = first;
+        let bestCost = state.cost(plan, first, first.date, soft);
+        for (const candidate of candidates) {
+          const cost = state.cost(plan, candidate, first.date, soft);
+          // Strictly lower only: ties keep the earlier slot, so equal inputs always give equal timetables.
+          if (cost < bestCost) {
+            best = candidate;
+            bestCost = cost;
+          }
+        }
+        return best;
+      };
       const target = spread ? addDays(planFrom, Math.floor((index * spanDays) / sessions.length)) : planFrom;
-      let inst = finder.find(plan, session.type, prev, target);
+      let inst = pick(target);
       // The even spread is a preference; capacity always wins.
-      if (!inst && spread) inst = finder.find(plan, session.type, prev, planFrom);
+      if (!inst && spread) inst = pick(planFrom);
       if (!inst) {
-        unscheduled.push(unscheduledItem(plan, session, "NO_CAPACITY"));
+        unscheduled.push(unscheduledItem(plan, session, "NO_CAPACITY", finder.diagnose(plan, session.type, prev, spread ? planFrom : target, minMinutes)));
         blocked = true;
         return;
       }
       const placement = toPlacement(plan, session, inst);
       busy.add({ ...inst, facultyId: plan.facultyId, sectionId: plan.sectionId, roomId: placement.roomId });
+      state?.add(plan, inst);
       placements.push(placement);
       prev = inst;
     });
@@ -433,7 +710,16 @@ export function findConflicts(
   busy: BusyInterval[] = [],
 ): Conflict[] {
   const conflicts: Conflict[] = [];
-  const weekly = new Map(calendar.weekly.map((c) => [`${c.weekday}|${c.slotId}`, c.pattern]));
+  const weeklyBySection = new Map<string, Map<string, SlotPatternValue>>();
+  const patternsOf = (sectionId: string | null | undefined) => {
+    const key = sectionId && calendar.sectionWeekly?.[sectionId] ? sectionId : "";
+    let map = weeklyBySection.get(key);
+    if (!map) {
+      map = new Map(weeklyFor(calendar, key || null).map((c) => [`${c.weekday}|${c.slotId}`, c.pattern]));
+      weeklyBySection.set(key, map);
+    }
+    return map;
+  };
   const index = new BusyIndex(busy);
   const sorted = [...placements].sort((a, b) => cmp(a, b) || a.plannedSessionId.localeCompare(b.plannedSessionId));
   for (const p of sorted) {
@@ -442,12 +728,12 @@ export function findConflicts(
     if (p.date < range.startDate || p.date > range.endDate) {
       const own = p.sectionId && calendar.sectionWindows?.[p.sectionId];
       conflicts.push({ ...base, kind: "CALENDAR", message: own ? `${p.date} is outside this section's semester dates (${range.startDate} to ${range.endDate})` : `${p.date} is outside the semester dates` });
-    } else if (!calendar.workingDays.includes(weekdayOf(p.date))) {
+    } else if (!specialDay(calendar, p.date) && !calendar.workingDays.includes(weekdayOf(p.date))) {
       conflicts.push({ ...base, kind: "CALENDAR", message: `${p.date} is not a working day` });
     }
-    const holiday = isHoliday(calendar, p.date);
+    const holiday = specialDay(calendar, p.date) ? undefined : isHoliday(calendar, p.date);
     if (holiday) conflicts.push({ ...base, kind: "HOLIDAY", message: `${p.date} falls on ${holiday.name}` });
-    const pattern = weekly.get(`${weekdayOf(p.date)}|${p.slotId}`);
+    const pattern = patternsOf(p.sectionId).get(`${specialDay(calendar, p.date)?.followsWeekday ?? weekdayOf(p.date)}|${p.slotId}`);
     if (!pattern || !patternAccepts(pattern, p.type)) {
       conflicts.push({ ...base, kind: "PATTERN", message: `The slot on ${p.date} does not host ${p.type === "THEORY" ? "theory" : "practical"} sessions` });
     }
@@ -532,13 +818,42 @@ export function generateTimetable(input: GenerateInput): GenerateResult {
   const { instances, excludedHolidayDates } = enumerateInstances(input.calendar);
   const from = input.fromDate && input.fromDate > input.calendar.startDate ? input.fromDate : input.calendar.startDate;
   const usable = instances.filter((i) => i.date >= from);
+  // Sections with their own weekly pattern get their own opportunities; every other section shares the default list.
+  const own = new Map<string, Instance[]>();
+  const instancesOf = (sectionId: string): Instance[] => {
+    if (!input.calendar.sectionWeekly?.[sectionId]) return usable;
+    let list = own.get(sectionId);
+    if (!list) {
+      list = enumerateInstances(input.calendar, sectionId).instances.filter((i) => i.date >= from);
+      own.set(sectionId, list);
+    }
+    return list;
+  };
 
-  const spread = runPass(input, usable, from, true);
-  const compact = spread.unscheduled.length > 0 ? runPass(input, usable, from, false) : spread;
-  const pass = compact.unscheduled.length < spread.unscheduled.length ? compact : spread;
+  // Spread first; if that leaves sessions unplaced a compact layout may do better. Capacity is never traded for evenness.
+  const attempt = (soft?: SoftConstraints) => {
+    const spread = runPass(input, instancesOf, from, true, soft);
+    const compact = spread.unscheduled.length > 0 ? runPass(input, instancesOf, from, false, soft) : spread;
+    return compact.unscheduled.length < spread.unscheduled.length ? compact : spread;
+  };
+  let pass = attempt(input.soft);
+  let relaxed = false;
+  if (input.soft && pass.unscheduled.length > 0) {
+    // Preferences must never cost a lecture: if the plain engine places more, its result wins.
+    const plain = attempt();
+    if (plain.unscheduled.length < pass.unscheduled.length) {
+      pass = plain;
+      relaxed = true;
+    }
+  }
 
   const placements = [...pass.placements].sort((a, b) => cmp(a, b) || a.plannedSessionId.localeCompare(b.plannedSessionId));
-  return { placements, unscheduled: pass.unscheduled, report: buildReport(input, usable, excludedHolidayDates, pass) };
+  const report = buildReport(input, usable, excludedHolidayDates, pass);
+  if (input.soft) {
+    report.soft = { applied: input.soft, violations: softViolations(input, input.soft, placements), relaxed };
+    if (relaxed) report.warnings.push("Scheduling preferences were relaxed so that more lectures could be placed.");
+  }
+  return { placements, unscheduled: pass.unscheduled, report };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -584,7 +899,7 @@ function replanPass(input: ReplanInput, instances: Instance[], freeMovable: bool
   const items = [...input.items].sort((a, b) => a.sequence - b.sequence);
   const busy = new BusyIndex(input.busy);
   const skipped = { faculty: 0, section: 0, room: 0 };
-  const finder = makeFinder(input.calendar, instances, busy, skipped);
+  const finder = makeFinder(input.calendar, () => instances, busy, skipped);
 
   const holdInPlace = (item: ReplanItem) => {
     const pos = item.position!;
@@ -659,7 +974,7 @@ function replanPass(input: ReplanInput, instances: Instance[], freeMovable: bool
  * option places more sessions, then moves fewer. Sessions that still sit after their predecessor never move.
  */
 export function replanPlan(input: ReplanInput): ReplanResult {
-  const { instances } = enumerateInstances(input.calendar);
+  const { instances } = enumerateInstances(input.calendar, input.plan.sectionId);
   const usable = instances.filter((i) => i.date >= input.fromDate);
   const noShift = replanPass({ ...input, allowShift: false }, usable, false);
   if (!input.allowShift) return noShift;
@@ -679,10 +994,10 @@ export function proposeSlot(
   after?: Position | null,
   before?: Position | null,
 ): Instance | null {
-  const { instances } = enumerateInstances(calendar);
+  const { instances } = enumerateInstances(calendar, booking.sectionId);
   const usable = instances.filter((i) => i.date >= fromDate);
   const skipped = { faculty: 0, section: 0, room: 0 };
-  const finder = makeFinder(calendar, usable, new BusyIndex(busy), skipped);
+  const finder = makeFinder(calendar, () => usable, new BusyIndex(busy), skipped);
   const plan: PlanInput = {
     planId: "",
     subjectId: "",

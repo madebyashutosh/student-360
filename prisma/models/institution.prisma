@@ -47,6 +47,7 @@ model Section {
   lecturePlans           SubjectLecturePlan[]
   lectureSessions        LectureSession[]
   calendarAssignments    SectionCalendarAssignment[]
+  weeklySlots            SectionWeeklySlot[]
   offerings              SubjectOffering[]
 
   @@unique([programId, admissionYear, name])

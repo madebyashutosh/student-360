@@ -40,6 +40,14 @@ export const holdsWide = (actor: Actor, permission: Permission): boolean =>
 
 export const isStudentOnly = (actor: Actor): boolean => !holdsWide(actor, "schedule:read");
 
+/**
+ * Faculty whose only schedule access comes from the FACULTY role. They see just their own classes, plans, progress
+ * and history; any other role with a department-wide or institution-wide schedule grant lifts the restriction.
+ */
+export const isFacultyOnly = (actor: Actor): boolean =>
+  actor.roles.includes("FACULTY") &&
+  !actor.roles.some((role) => role !== "FACULTY" && ROLE_GRANTS[role].some((g) => g.permission === "schedule:read" && g.scope !== "self"));
+
 /** Where-fragment for the program / admission year / section filters of lecture plans and sessions. */
 export function sectionFilter(f: { program?: string; year?: number; section?: string }): { sectionId?: string; section?: { programId?: string; admissionYear?: number } } {
   return {

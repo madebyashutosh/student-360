@@ -5,7 +5,7 @@ import type { Actor } from "@/lib/permissions/types";
 import { recordAudit } from "@/modules/audit/record";
 import { programYear } from "@/modules/institution/shared";
 import { diffDays } from "./engine";
-import { effectiveDates, lockSchedule, type Db } from "./data";
+import { assertCalendarEditable, effectiveDates, lockSchedule, type Db } from "./data";
 import type { SectionDatesInput } from "./schemas";
 import { auditActor, authorizeDepartmentWrite } from "./scope";
 import { isoDate, toDbDate, type DateImpact, type SectionDatesResult, type SectionDatesRow, type SectionDatesView } from "./shared";
@@ -69,9 +69,11 @@ export async function computeImpact(db: Db, calendarId: string, ranges: Map<stri
 }
 
 export function impactError(impact: DateImpact): AppError {
+  const sections = impact.sections.filter((s) => s.scheduled > 0).length;
+  const what = impact.byKind ? "would no longer fit the calendar (outside its dates, on a day off, or in a slot or weekly pattern that no longer applies)" : "fall outside the new semester dates";
   return new AppError(
     "CONFLICT",
-    `${impact.scheduled} scheduled lecture(s) in ${impact.sections.filter((s) => s.scheduled > 0).length} section(s) fall outside the new semester dates. Review the impact and confirm to continue; no lecture is changed automatically.`,
+    `${impact.scheduled} scheduled lecture(s) in ${sections} section(s) ${what}. Review the impact and confirm to continue; no lecture is changed automatically.`,
     { impact },
   );
 }
@@ -108,7 +110,7 @@ export async function buildSectionDatesView(db: Db, calendarId: string): Promise
 
   const rows = new Map<string, SectionDatesRow>();
   const order = new Map<string, string>();
-  const add = (section: (typeof planned)[number]["section"], override: { startDateOverride: Date | null; endDateOverride: Date | null } | null) => {
+  const add = (section: (typeof planned)[number]["section"], override: { startDateOverride: Date | null; endDateOverride: Date | null; weeklyMode: "INHERIT" | "CUSTOM" } | null) => {
     const dates = effectiveDates(calendar, override);
     rows.set(section.id, {
       sectionId: section.id,
@@ -119,6 +121,7 @@ export async function buildSectionDatesView(db: Db, calendarId: string): Promise
       startOverride: override?.startDateOverride ? isoDate(override.startDateOverride) : null,
       endOverride: override?.endDateOverride ? isoDate(override.endDateOverride) : null,
       custom: dates.custom,
+      weeklyMode: override?.weeklyMode ?? "INHERIT",
     });
     order.set(section.id, sectionLabel(section));
   };
@@ -159,6 +162,7 @@ export async function saveSectionDates(actor: Actor, calendarId: string, input: 
   const impact = await prisma.$transaction(async (tx) => {
     await lockSchedule(tx);
     const calendar = await tx.semesterCalendar.findUniqueOrThrow({ where: { id: calendarId } });
+    assertCalendarEditable(actor, calendar.status);
     const sections = await loadDepartmentSections(tx, calendar.departmentId, input.sectionIds);
     const existing = new Map((await tx.sectionCalendarAssignment.findMany({ where: { calendarId, sectionId: { in: sections.map((s) => s.id) } } })).map((a) => [a.sectionId, a]));
 

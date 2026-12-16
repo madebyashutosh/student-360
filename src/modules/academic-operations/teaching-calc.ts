@@ -4,7 +4,8 @@
  * The progress unit is the subtopic. Three different questions, three different numbers:
  * - Syllabus coverage: how much of the syllabus (completed subtopics / total subtopics) has been taught, in any order.
  * - Schedule completion: how many of the scheduled lectures were actually held.
- * - Teaching pace: actual coverage compared with the coverage the plan expected by today.
+ * - Syllabus pace: actual coverage compared with the coverage the plan expected by today. It counts subtopics, not
+ *   lectures; the lecture-based measure is Schedule pace (calc.ts). The two formulas are never combined.
  *
  * Topic and module progress is always derived from their subtopics; it is never recorded.
  */

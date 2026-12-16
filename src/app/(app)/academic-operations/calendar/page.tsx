@@ -8,11 +8,12 @@ import { Section, formatDay } from "@/components/academic-operations/ops-ui";
 import { EmptyState } from "@/components/shared/empty-state";
 import { HelpHint } from "@/components/shared/help-hint";
 import { PageHeader } from "@/components/shared/page-header";
+import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SectionTabs } from "@/components/shared/section-tabs";
 import { canAccessModule, requireModulePage } from "@/modules/access";
-import { getCalendar, getFilterOptions, getSectionDates } from "@/modules/academic-operations";
+import { CALENDAR_STATUS_LABELS, getCalendar, getFilterOptions, getSectionDates } from "@/modules/academic-operations";
 import { getCaps } from "../caps";
 
 export const metadata: Metadata = { title: "Academic Calendar · Student 360" };
@@ -69,6 +70,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                   <TableHead>Year</TableHead>
                   <TableHead>Semester</TableHead>
                   <TableHead>Dates</TableHead>
+                  <TableHead>Status</TableHead>
                   <TableHead className="text-right">Scheduled lectures</TableHead>
                   {caps.manage && <TableHead className="w-20 text-right">Open</TableHead>}
                 </TableRow>
@@ -80,6 +82,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                     <TableCell>{c.academicYear}</TableCell>
                     <TableCell>{c.semester}</TableCell>
                     <TableCell className="whitespace-nowrap">{formatDay(c.startDate)} – {formatDay(c.endDate)}</TableCell>
+                    <TableCell><StatusBadge status={c.status === "ACTIVE" ? "success" : c.status === "LOCKED" ? "warning" : "neutral"}>{CALENDAR_STATUS_LABELS[c.status]}</StatusBadge></TableCell>
                     <TableCell className="text-right tabular-nums">{c.scheduledLectures}</TableCell>
                     {caps.manage && <TableCell className="text-right"><Link href={`/academic-operations/calendar?id=${c.id}`} className="text-sm text-informational hover:underline">Edit</Link></TableCell>}
                   </TableRow>
