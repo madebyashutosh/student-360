@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { semesterNumber } from "@/modules/institution";
+import { MAX_EXPECTED_SESSIONS, MAX_LECTURES } from "@/modules/subjects";
 import { timeToMinutes } from "./engine";
 import { CANCEL_RESOLUTIONS, HOLIDAY_KINDS, LECTURE_TYPES, MAX_PLAN_SESSIONS, ROOM_KINDS, SLOT_KINDS, SLOT_PATTERNS } from "./shared";
 
@@ -180,7 +181,11 @@ export const reassignSchema = z.object({ facultyId: z.string().min(1, "Select th
 
 export const completeSchema = z.object({
   actualDate: dateOnly,
-  actualTopic: z.string().trim().min(2, "Record the topic covered").max(300),
+  /** Required for plans without a teaching plan; with one it is derived from the subtopics taught. */
+  actualTopic: z.string().trim().min(2, "Record the topic covered").max(300).optional(),
+  /** Subtopics covered, in any order and from any planned lecture; `complete: false` records one session of a multi-session subtopic. */
+  taughtSubtopics: z.array(z.object({ id: uuid, complete: z.boolean().optional() })).max(30, "Select at most 30 subtopics").optional(),
+  noSyllabusTopic: z.boolean().optional(),
   remarks: optionalText(1000),
   facultyConfirmed: z.literal(true, { error: "Confirm that the lecture was conducted" }),
   attendanceSessionId: uuid.optional(),
@@ -228,3 +233,51 @@ export const filterSchema = z.object({
   to: dateOnly.optional().catch(undefined),
 });
 export type FilterValues = z.infer<typeof filterSchema>;
+
+// Section teaching plan -----------------------------------------------------------------------
+
+const lectureTypeEnum = z.enum(["THEORY", "PRACTICAL"]);
+
+export const sectionTopicSchema = z.object({
+  name: z.string().trim().min(1, "Enter the topic name").max(200),
+  moduleTitle: z.string().trim().min(1).max(200).optional(),
+  description: optionalText(1000),
+  type: lectureTypeEnum,
+  learningOutcomes: optionalText(2000),
+  resources: optionalText(2000),
+});
+export type SectionTopicInput = z.infer<typeof sectionTopicSchema>;
+
+export const sectionTopicPatchSchema = z.object({
+  name: z.string().trim().min(1).max(200).optional(),
+  description: optionalText(1000),
+  learningOutcomes: optionalText(2000),
+  resources: optionalText(2000),
+});
+export type SectionTopicPatch = z.infer<typeof sectionTopicPatchSchema>;
+
+const plannedLecture = z.number().int().min(1, "Lecture numbers start at 1").max(MAX_LECTURES);
+
+export const sectionSubtopicSchema = z.object({
+  name: z.string().trim().min(1, "Enter the subtopic name").max(200),
+  description: optionalText(1000),
+  /** Defaults to the topic's type. */
+  type: lectureTypeEnum.optional(),
+  plannedLecture,
+  estimatedMinutes: z.number().int().min(1).max(600).optional(),
+  reference: optionalText(500),
+  expectedSessions: z.number().int().min(1).max(MAX_EXPECTED_SESSIONS).optional(),
+});
+export type SectionSubtopicInput = z.infer<typeof sectionSubtopicSchema>;
+
+export const sectionSubtopicPatchSchema = z.object({
+  name: z.string().trim().min(1).max(200).optional(),
+  description: optionalText(1000),
+  plannedLecture: plannedLecture.optional(),
+  estimatedMinutes: z.number().int().min(1).max(600).optional(),
+  reference: optionalText(500),
+  expectedSessions: z.number().int().min(1).max(MAX_EXPECTED_SESSIONS).optional(),
+});
+export type SectionSubtopicPatch = z.infer<typeof sectionSubtopicPatchSchema>;
+
+export const voidProgressSchema = z.object({ reason: reason("A reason for the correction") });

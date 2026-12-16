@@ -17,6 +17,7 @@ import type { CreateVersionInput, PlanListQuery, PublishVersionInput, VersionCon
 import { auditActor, authorizePlanWrite, authorizeSubjectRead, canSeeAllVersions } from "./scope";
 import { nextVersionNumber, type PlanListRow, type VersionDetail, type VersionRow } from "./shared";
 import type { Page } from "@/modules/institution";
+import { assertTeachingPlanConsistent, readTree, writeTree } from "./teaching-plans";
 
 const select = {
   id: true,
@@ -162,7 +163,9 @@ export async function createVersion(actor: Actor, subjectId: string, input: Crea
           updatedById: actor.userId,
         },
       });
-      await tx.lecturePlanVersionTopic.createMany({ data: topicRows(created.id, topics) });
+      const baseHierarchy = !input.topics && base ? await readTree(tx, base.id) : null;
+      if (baseHierarchy?.hierarchical) await writeTree(tx, created.id, baseHierarchy.tree);
+      else await tx.lecturePlanVersionTopic.createMany({ data: topicRows(created.id, topics) });
       await recordAudit(tx, {
         actor: auditActor(actor),
         action: "LECTURE_PLAN_VERSION_CREATED",
@@ -198,6 +201,7 @@ export async function updateVersion(actor: Actor, versionId: string, input: Vers
       data: { title: input.title, effectiveAcademicYear: input.effectiveAcademicYear ?? null, changeSummary: input.changeSummary ?? null, updatedById: actor.userId },
     });
     if (claimed.count === 0) throw AppError.conflict(`Version ${v.version} is ${v.status.toLowerCase()} and cannot be edited. Create a new version to make changes.`);
+    if ((await tx.teachingPlanTopic.count({ where: { versionId } })) > 0) throw AppError.conflict("This version has a structured teaching plan. Edit it in the teaching plan editor.");
     await tx.lecturePlanVersionTopic.deleteMany({ where: { versionId } });
     await tx.lecturePlanVersionTopic.createMany({ data: topicRows(versionId, input.topics) });
     await recordAudit(tx, {
@@ -222,6 +226,7 @@ export async function publishVersion(actor: Actor, versionId: string, input: Pub
     if (!draft) throw AppError.conflict(`Version ${v.version} is not a draft`);
     const topics = await tx.lecturePlanVersionTopic.count({ where: { versionId } });
     if (topics === 0) throw AppError.validation("Add at least one topic before publishing");
+    await assertTeachingPlanConsistent(tx, versionId);
     // Archive the current version first: only one version per subject may be published at a time.
     const previous = await tx.lecturePlanVersion.findFirst({ where: { subjectId: v.subjectId, status: "PUBLISHED", id: { not: versionId } }, select: { id: true, version: true } });
     if (previous) await tx.lecturePlanVersion.update({ where: { id: previous.id }, data: { status: "ARCHIVED", archivedAt: new Date(), archivedById: actor.userId } });
@@ -255,14 +260,20 @@ export async function archiveVersion(actor: Actor, versionId: string): Promise<V
 async function draftDeletionTarget(db: Prisma.TransactionClient | typeof prisma, versionId: string): Promise<DeletionTarget> {
   const v = await db.lecturePlanVersion.findUnique({
     where: { id: versionId },
-    select: { version: true, status: true, subject: { select: { code: true } }, topics: { select: { id: true } }, _count: { select: { plans: true } } },
+    select: { version: true, status: true, subject: { select: { code: true } }, topics: { select: { id: true } }, teachingModules: { select: { id: true, submodules: { select: { id: true } } } }, teachingTopics: { select: { id: true, subtopics: { select: { id: true } } } }, _count: { select: { plans: true } } },
   });
   if (!v) throw AppError.notFound("Lecture plan version not found");
   return {
     type: "lecture_plan_version",
     id: versionId,
     name: `${v.subject.code} version ${v.version}`,
-    cascade: [{ resourceType: "lecture_plan_topic", label: "Lecture plan topics", ids: v.topics.map((t) => t.id) }],
+    cascade: [
+      { resourceType: "lecture_plan_topic", label: "Lecture plan topics", ids: v.topics.map((t) => t.id) },
+      { resourceType: "teaching_plan_module", label: "Teaching plan modules", ids: v.teachingModules.map((m) => m.id) },
+      { resourceType: "teaching_plan_submodule", label: "Legacy teaching plan submodules", ids: v.teachingModules.flatMap((m) => m.submodules.map((s) => s.id)) },
+      { resourceType: "teaching_plan_topic", label: "Teaching plan topics", ids: v.teachingTopics.map((t) => t.id) },
+      { resourceType: "teaching_plan_subtopic", label: "Teaching plan subtopics", ids: v.teachingTopics.flatMap((t) => t.subtopics.map((s) => s.id)) },
+    ],
     blockers: [
       { label: "Section lecture plans using this draft", count: v._count.plans },
       { label: "Published or archived versions (kept as history)", count: v.status === "DRAFT" ? 0 : 1 },

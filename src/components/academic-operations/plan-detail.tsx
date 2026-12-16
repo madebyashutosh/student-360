@@ -23,7 +23,9 @@ import { LectureStatusBadge, Section, StatGrid, TypeTag, apiMessage, formatDay, 
 const NONE = "__none__";
 const base = "/api/v1/academic-operations/plans";
 
-export function PlanDetailView({ initial, rooms, canManage }: { initial: PlanDetail; faculty?: { id: string; name: string }[]; rooms: RoomView[]; canManage: boolean }) {
+export function PlanDetailView({ initial, rooms, canManage, structured = false }: { initial: PlanDetail; faculty?: { id: string; name: string }[]; rooms: RoomView[]; canManage: boolean; structured?: boolean }) {
+  // Sessions of a teaching-plan snapshot are edited through the section teaching plan, not one by one.
+  const flatEditable = canManage && !structured;
   const router = useRouter();
   const [plan, setPlan] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -155,7 +157,7 @@ export function PlanDetailView({ initial, rooms, canManage }: { initial: PlanDet
         actions={
           canManage && (
             <div className="flex gap-2">
-              <Button size="sm" onClick={() => setAdding(true)}><Plus /> Add sessions</Button>
+              {flatEditable && <Button size="sm" onClick={() => setAdding(true)}><Plus /> Add sessions</Button>}
               <Button size="sm" variant="outline" onClick={() => setDeleting(true)}><Trash2 /> Delete plan</Button>
             </div>
           )
@@ -175,7 +177,7 @@ export function PlanDetailView({ initial, rooms, canManage }: { initial: PlanDet
                   <TableHead>Topic</TableHead>
                   <TableHead className="w-24 text-right">Minutes</TableHead>
                   <TableHead>Scheduled</TableHead>
-                  {canManage && <TableHead className="w-36 text-right">Actions</TableHead>}
+                  {flatEditable && <TableHead className="w-36 text-right">Actions</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -195,7 +197,7 @@ export function PlanDetailView({ initial, rooms, canManage }: { initial: PlanDet
                         <StatusBadge status="pending">Not scheduled</StatusBadge>
                       )}
                     </TableCell>
-                    {canManage && (
+                    {flatEditable && (
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-1">
                           <Button variant="ghost" size="icon-xs" aria-label={`Move session ${s.sequence} up`} disabled={busy || i === 0} onClick={() => move(i, -1)}><ArrowUp /></Button>

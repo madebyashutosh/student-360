@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { Download, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { EntityReferences } from "@/components/shared/entity-references";
@@ -9,16 +9,16 @@ import { SectionTabs } from "@/components/shared/section-tabs";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { OfferingFormDialog, SubjectFormDialog, SubjectLifecycleButtons } from "@/components/subjects/subject-actions";
 import { OfferingsTable, PlanBadge, VersionHistoryTable } from "@/components/subjects/subject-views";
-import { DraftEditor, NewVersionButton, VersionLifecycle } from "@/components/subjects/version-actions";
+import { ImportTeachingPlanDialog, TeachingPlanEditor, TeachingPlanTreeView, TotalsStrip } from "@/components/subjects/teaching-plan-editor";
+import { NewVersionButton, VersionLifecycle } from "@/components/subjects/version-actions";
 import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AppError } from "@/lib/errors/app-error";
 import { formatDate } from "@/lib/utils";
 import { canAccessModule, requireModulePage } from "@/modules/access";
 import { getStructureTree } from "@/modules/institution";
 import { getSubjectReferences, getVersionReferences } from "@/modules/references";
 import {
-  CATEGORY_LABELS, getSubjectDetail, getVersion, listOfferings, listSubjectHistory, listSubjectOptions, listVersions, offeringListQuerySchema,
+  CATEGORY_LABELS, getSubjectDetail, getTeachingPlan, listOfferings, listSubjectHistory, listSubjectOptions, listVersions, offeringListQuerySchema,
   type SubjectTab,
 } from "@/modules/subjects";
 import { parse } from "@/lib/errors/http";
@@ -94,7 +94,8 @@ export default async function SubjectPage({ params, searchParams }: { params: Pr
       case "plans": {
         const versions = await listVersions(actor, id);
         const selected = sp.version ? versions.find((v) => v.id === sp.version) : undefined;
-        const detail = selected ? await getVersion(actor, selected.id) : null;
+        const plan = selected ? await getTeachingPlan(actor, selected.id) : null;
+        const detail = plan?.version ?? null;
         const published = versions.find((v) => v.status === "PUBLISHED");
         const hasDraft = versions.some((v) => v.status === "DRAFT");
         return (
@@ -104,6 +105,8 @@ export default async function SubjectPage({ params, searchParams }: { params: Pr
               {(create || edit) && subject.isActive && (
                 <div className="flex gap-2">
                   {published && <NewVersionButton subjectId={id} basedOn={published} disabled={hasDraft} />}
+                  <ImportTeachingPlanDialog subjectId={id} disabled={hasDraft} />
+                  <Button asChild variant="outline"><a href="/api/v1/subjects/teaching-plan-template" download><Download /> Excel template</a></Button>
                   <NewVersionButton subjectId={id} disabled={hasDraft} />
                 </div>
               )}
@@ -119,16 +122,8 @@ export default async function SubjectPage({ params, searchParams }: { params: Pr
                     {detail.status !== "DRAFT" && edit && subject.isActive && <NewVersionButton subjectId={id} basedOn={detail} disabled={hasDraft} label="Revise as new version" />}
                   </div>
                 </div>
-                {detail.status === "DRAFT" && edit ? <DraftEditor key={detail.updatedAt} version={detail} /> : (
-                  <div className="rounded-lg border">
-                    <Table>
-                      <TableHeader><TableRow><TableHead className="w-12">#</TableHead><TableHead>Type</TableHead><TableHead>Topic</TableHead><TableHead className="text-right">Minutes</TableHead></TableRow></TableHeader>
-                      <TableBody>
-                        {detail.topics.map((t, i) => <TableRow key={i}><TableCell className="tabular-nums">{i + 1}</TableCell><TableCell><StatusBadge status={t.type === "THEORY" ? "info" : "neutral"}>{t.type === "THEORY" ? "Theory" : "Practical"}</StatusBadge></TableCell><TableCell>{t.topic}</TableCell><TableCell className="text-right tabular-nums">{t.durationMinutes ?? "—"}</TableCell></TableRow>)}
-                      </TableBody>
-                    </Table>
-                  </div>
-                )}
+                {plan && <TotalsStrip totals={plan.totals} />}
+                {plan && detail.status === "DRAFT" && edit ? <TeachingPlanEditor key={detail.updatedAt} version={detail} initialTree={plan.tree} flatFallback={!plan.hierarchical} /> : plan && <TeachingPlanTreeView tree={plan.tree} />}
                 <EntityReferences title={`Version ${detail.version} references`} id="version-references" groups={(await getVersionReferences(actor, detail.id)).groups} />
               </div>
             )}

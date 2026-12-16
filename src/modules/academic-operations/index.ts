@@ -21,6 +21,9 @@ export {
   shiftPlan,
   suggestSlot,
 } from "./management";
+export { addSectionSubtopic, addSectionTopic, getLectureForSubtopics, getLectureSubtopicOptions, getSectionTeaching, getTeachingDashboard, removeSectionSubtopic, removeSectionTopic, updateSectionSubtopic, updateSectionTopic, voidProgressRecord } from "./teaching";
+export type { TeachingDashboard } from "./teaching";
+export * from "./teaching-calc";
 export { getAlertConfig, getFilterOptions, getOverview, listChanges, listLectures, saveAlertConfig } from "./progress";
 export { emitScheduleEvent, onScheduleEvent } from "./events";
 export type { ScheduleEvent, ScheduleEventType } from "./events";

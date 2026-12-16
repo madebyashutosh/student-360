@@ -10,3 +10,7 @@
 ## Cascade deletions
 
 Deletes that remove dependants write one audit entry in the delete transaction with `changes.cascade` (resource type → count) and `changes.totalAffectedRecords`; no record contents. See `cascade-deletion.md`.
+
+## Teaching plan actions
+
+`TEACHING_PLAN_SAVED`, `TEACHING_PLAN_IMPORTED` (subjects), `TEACHING_PLAN_SNAPSHOT_CREATED`, `TEACHING_PLAN_SECTION_CUSTOMIZED`, `TEACHING_PROGRESS_RECORDED` (lists the subtopics taught and whether each was complete), `TEACHING_PROGRESS_CORRECTED` (academic operations; the correction stores the reason and the voided record). Version publish/archive/delete reuse `LECTURE_PLAN_VERSION_*`. Registry: `src/modules/audit/shared.ts`.

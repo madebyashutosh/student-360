@@ -13,6 +13,7 @@ export default async function AcademicOperationsLayout({ children }: { children:
     ...(caps.faculty || (caps.staff && caps.complete && !caps.manage) ? [{ href: `${base}/my-lectures`, label: "My lectures" }] : []),
     ...(caps.manage ? [{ href: `${base}/schedule`, label: "Schedule management" }, { href: `${base}/extra-classes`, label: "Extra classes" }] : []),
     { href: `${base}/progress`, label: "Progress" },
+    { href: `${base}/teaching`, label: "Syllabus progress" },
     { href: "/subjects?tab=plans", label: "Plan versions" },
     ...(caps.staff ? [{ href: `${base}/alerts`, label: "Alerts" }, { href: `${base}/changes`, label: "Change history" }] : []),
   ];

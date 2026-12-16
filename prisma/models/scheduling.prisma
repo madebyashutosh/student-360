@@ -176,26 +176,29 @@ model AcademicHoliday {
 
 /// The curriculum of one subject for one section in one semester.
 model SubjectLecturePlan {
-  id              String                  @id @default(uuid()) @db.Uuid
-  subjectId       String                  @db.Uuid
-  subject         Subject                 @relation(fields: [subjectId], references: [id], onDelete: Restrict)
-  sectionId       String                  @db.Uuid
-  section         Section                 @relation(fields: [sectionId], references: [id], onDelete: Restrict)
-  academicYear    String
-  semester        Int
+  id                String                   @id @default(uuid()) @db.Uuid
+  subjectId         String                   @db.Uuid
+  subject           Subject                  @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  sectionId         String                   @db.Uuid
+  section           Section                  @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  academicYear      String
+  semester          Int
   /// Version of the subject's lecture plan this section plan was started from; null for plans created without one.
-  versionId       String?                 @db.Uuid
-  version         LecturePlanVersion?     @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  versionId         String?                  @db.Uuid
+  version           LecturePlanVersion?      @relation(fields: [versionId], references: [id], onDelete: Restrict)
   /// Validated against FacultySubjectAssignment; the assignment stays the source of truth for teaching rights.
-  facultyId       String
-  theoryRoomId    String?                 @db.Uuid
-  practicalRoomId String?                 @db.Uuid
-  createdAt       DateTime                @default(now())
-  updatedAt       DateTime                @updatedAt
-  createdById     String
-  updatedById     String?
-  sessions        PlannedLectureSession[]
-  lectures        LectureSession[]
+  facultyId         String
+  theoryRoomId      String?                  @db.Uuid
+  practicalRoomId   String?                  @db.Uuid
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
+  createdById       String
+  updatedById       String?
+  sessions          PlannedLectureSession[]
+  lectures          LectureSession[]
+  teachingTopics    SectionPlanTopic[]
+  teachingSubtopics SectionPlanSubtopic[]
+  progress          TeachingProgressRecord[]
 
   @@unique([subjectId, sectionId, academicYear])
   @@index([sectionId, semester])
@@ -205,20 +208,29 @@ model SubjectLecturePlan {
 }
 
 model PlannedLectureSession {
-  id              String             @id @default(uuid()) @db.Uuid
-  planId          String             @db.Uuid
-  plan            SubjectLecturePlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  id              String                   @id @default(uuid()) @db.Uuid
+  planId          String                   @db.Uuid
+  plan            SubjectLecturePlan       @relation(fields: [planId], references: [id], onDelete: Cascade)
   /// 1-based order of the topic in the curriculum; the service keeps it contiguous.
   sequence        Int
   type            LectureType
   topic           String
   /// Informational; a session occupies one slot of the calendar.
   durationMinutes Int?
-  createdAt       DateTime           @default(now())
+  createdAt       DateTime                 @default(now())
   entries         TimetableEntry[]
   lectures        LectureSession[]
+  /// Legacy (read-only): the topic this session was a lecture unit of in the previous model. A planned lecture now holds
+  /// subtopics (see `subtopics`), possibly from several topics.
+  topicId         String?                  @db.Uuid
+  teachingTopic   SectionPlanTopic?        @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  unitNumber      Int?
+  unitTitle       String?
+  progress        TeachingProgressRecord[]
+  subtopics       SectionPlanSubtopic[]
 
   @@index([planId, sequence])
+  @@index([topicId])
   @@map("planned_lecture_session")
 }
 
@@ -264,51 +276,52 @@ model TimetableEntry {
 /// What is (or was) actually timetabled. A planned session may have several rows over time (cancelled,
 /// then replaced) but at most one live row (SCHEDULED or COMPLETED).
 model LectureSession {
-  id                  String                 @id @default(uuid()) @db.Uuid
-  kind                LectureKind            @default(BASELINE)
-  plannedSessionId    String?                @db.Uuid
-  plannedSession      PlannedLectureSession? @relation(fields: [plannedSessionId], references: [id], onDelete: Restrict)
-  planId              String?                @db.Uuid
-  plan                SubjectLecturePlan?    @relation(fields: [planId], references: [id], onDelete: Restrict)
-  calendarId          String                 @db.Uuid
-  calendar            SemesterCalendar       @relation(fields: [calendarId], references: [id], onDelete: Restrict)
-  generationId        String?                @db.Uuid
-  generation          TimetableGeneration?   @relation(fields: [generationId], references: [id], onDelete: SetNull)
-  subjectId           String                 @db.Uuid
-  subject             Subject                @relation(fields: [subjectId], references: [id], onDelete: Restrict)
-  sectionId           String                 @db.Uuid
-  section             Section                @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  id                  String                   @id @default(uuid()) @db.Uuid
+  kind                LectureKind              @default(BASELINE)
+  plannedSessionId    String?                  @db.Uuid
+  plannedSession      PlannedLectureSession?   @relation(fields: [plannedSessionId], references: [id], onDelete: Restrict)
+  planId              String?                  @db.Uuid
+  plan                SubjectLecturePlan?      @relation(fields: [planId], references: [id], onDelete: Restrict)
+  calendarId          String                   @db.Uuid
+  calendar            SemesterCalendar         @relation(fields: [calendarId], references: [id], onDelete: Restrict)
+  generationId        String?                  @db.Uuid
+  generation          TimetableGeneration?     @relation(fields: [generationId], references: [id], onDelete: SetNull)
+  subjectId           String                   @db.Uuid
+  subject             Subject                  @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  sectionId           String                   @db.Uuid
+  section             Section                  @relation(fields: [sectionId], references: [id], onDelete: Restrict)
   semester            Int
   academicYear        String
   facultyId           String
   type                LectureType
   /// Own topic or purpose; baseline sessions show the planned topic instead.
   topic               String?
-  date                DateTime               @db.Date
-  slotId              String                 @db.Uuid
-  slot                AcademicTimeSlot       @relation(fields: [slotId], references: [id], onDelete: Restrict)
+  date                DateTime                 @db.Date
+  slotId              String                   @db.Uuid
+  slot                AcademicTimeSlot         @relation(fields: [slotId], references: [id], onDelete: Restrict)
   /// Snapshot of the slot's times so conflicts stay checkable if the slot grid is edited.
   startMinutes        Int
   endMinutes          Int
-  roomId              String?                @db.Uuid
-  room                AcademicRoom?          @relation(fields: [roomId], references: [id], onDelete: SetNull)
-  status              LectureStatus          @default(SCHEDULED)
+  roomId              String?                  @db.Uuid
+  room                AcademicRoom?            @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  status              LectureStatus            @default(SCHEDULED)
   /// Date first scheduled; kept across reschedules so planned-versus-actual pace stays measurable.
-  originalDate        DateTime               @db.Date
-  rescheduleCount     Int                    @default(0)
+  originalDate        DateTime                 @db.Date
+  rescheduleCount     Int                      @default(0)
   extraReason         String?
   issueReport         String?
   completedAt         DateTime?
   completedById       String?
-  actualDate          DateTime?              @db.Date
+  actualDate          DateTime?                @db.Date
   actualTopic         String?
   remarks             String?
-  facultyConfirmed    Boolean                @default(false)
-  attendanceSessionId String?                @db.Uuid
-  createdAt           DateTime               @default(now())
+  facultyConfirmed    Boolean                  @default(false)
+  attendanceSessionId String?                  @db.Uuid
+  createdAt           DateTime                 @default(now())
   createdById         String
-  updatedAt           DateTime               @updatedAt
+  updatedAt           DateTime                 @updatedAt
   changes             LectureChange[]
+  progress            TeachingProgressRecord[]
 
   @@index([calendarId, date])
   @@index([facultyId, date])

@@ -37,7 +37,7 @@ import { programYear } from "@/modules/institution/shared";
 const ATTENDANCE_LOOKUP_LIMIT = 25;
 
 /** Rows the actor may see: students their own section, everyone else their department scope. */
-async function scopedPlanWhere(actor: Actor, filter: LectureFilter): Promise<Prisma.SubjectLecturePlanWhereInput | null> {
+export async function scopedPlanWhere(actor: Actor, filter: LectureFilter): Promise<Prisma.SubjectLecturePlanWhereInput | null> {
   const and: Prisma.SubjectLecturePlanWhereInput[] = [];
   if (isStudentOnly(actor)) {
     const placement = await studentPlacement(actor.userId);

@@ -96,6 +96,9 @@ model LecturePlanVersion {
   archivedById          String?
   topics                LecturePlanVersionTopic[]
   plans                 SubjectLecturePlan[]
+  teachingModules       TeachingPlanModule[]
+  teachingTopics        TeachingPlanTopic[]
+  teachingSubtopics     TeachingPlanSubtopic[]
 
   @@unique([subjectId, version])
   @@index([subjectId, status])
@@ -111,7 +114,14 @@ model LecturePlanVersionTopic {
   type            LectureType
   topic           String
   durationMinutes Int?
+  /// Set when the row is one lecture unit of a hierarchical teaching plan topic (the rows are then derived from it).
+  teachingTopicId String?            @db.Uuid
+  teachingTopic   TeachingPlanTopic? @relation(fields: [teachingTopicId], references: [id], onDelete: Cascade)
+  /// 1-based lecture unit within the teaching topic.
+  unitNumber      Int?
+  unitTitle       String?
 
   @@unique([versionId, sequence])
+  @@unique([teachingTopicId, unitNumber])
   @@map("lecture_plan_version_topic")
 }

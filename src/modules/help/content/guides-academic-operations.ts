@@ -12,6 +12,7 @@ const ALL_RELATED = [
   "guide:ao-alerts",
   "guide:ao-changes",
   "guide:ao-my-lectures",
+  "guide:ao-teaching-plans",
 ];
 const others = (slug: string) => ALL_RELATED.filter((id) => id !== `guide:${slug}`);
 
@@ -302,6 +303,36 @@ export const ACADEMIC_OPERATIONS_GUIDES: GuideContent[] = [
       ] },
       { type: "callout", variant: "info", title: "Rescheduling is a coordinator action", text: "Faculty cannot set a Rescheduled status or move a lecture. Report an issue and ask a coordinator." },
       { type: "p", text: "Marking lectures promptly keeps progress accurate: an unmarked past lecture counts as not yet completed." },
+    ],
+  },
+  {
+    slug: "ao-teaching-plans",
+    category: "academic-operations",
+    title: "Teaching plans and syllabus progress",
+    description: "Master teaching plans, section snapshots, planned sessions, and how syllabus coverage, schedule completion and teaching pace differ.",
+    keywords: ["teaching plan", "syllabus", "module", "topic", "subtopic", "planned lecture", "coverage", "pace", "schedule completion", "excel", "import", "out of order", "snapshot"],
+    rule: RULE,
+    related: others("ao-teaching-plans"),
+    blocks: [
+      { type: "h2", text: "The pieces" },
+      { type: "list", items: [
+        "Master teaching plan: the syllabus of a subject (Module → Topic → Subtopic; every subtopic has a planned lecture number and is Theory or Practical). It lives in Subject Management › Lecture Plans, is versioned, and a published version never changes.",
+        "Section teaching plan: when a section plan is created from a published version it receives its own copy. Later master versions never change it. Coordinators can customise it; completed history is kept.",
+        "Planned lectures: one per distinct planned lecture number; a lecture can hold several subtopics, even from different topics. The existing timetable generator places them using the calendar, slots, faculty and rooms. Generated timetables are never published automatically.",
+        "Actual teaching progress: which subtopics faculty recorded as taught, and in which actual lecture, by whom and on which date. It is separate from the planned date and planned topic.",
+      ] },
+      { type: "h2", text: "Preparing a plan" },
+      { type: "p", text: "Download the Excel template, fill one row per subtopic (columns Module, Topic, Subtopic, Planned Lecture, Lecture Type, Description). Use Subject › Lecture Plans › Import Teaching Plan (Excel), upload it and review the totals and any problems before saving it as a draft. Then edit it in the table-like editor, preview it and publish. Theory and Practical totals must match the section's lecture requirement, otherwise generation stops with a clear message." },
+      { type: "h2", text: "Recording what was taught" },
+      { type: "p", text: "When you mark a lecture completed tick the subtopics you actually taught from those planned for it (nothing is ticked automatically), search for any other subtopic (including one planned for a later lecture), or record that no syllabus subtopic was covered. A subtopic that needs several sessions can be marked as only partly covered. A subtopic can be completed only once; the planned lecture is kept alongside the actual one." },
+      { type: "route", route: "/academic-operations/teaching", label: "Syllabus progress" },
+      { type: "h2", text: "Three different measures" },
+      { type: "list", items: [
+        "Syllabus coverage = completed subtopics ÷ total subtopics. Order does not matter; partly covered multi-session subtopics count proportionally and the page says so. Topic and module completion is derived from their subtopics.",
+        "Schedule completion = completed scheduled lectures ÷ scheduled lectures (cancelled lectures are not counted). It says whether classes were held, not what was taught.",
+        "Teaching pace = actual coverage minus the coverage planned by today, in percentage points. Negative means behind.",
+      ] },
+      { type: "callout", variant: "info", title: "Corrections", text: "Coordinators cannot edit a faculty record. They can void it with a reason; the original stays in the audit history and the subtopic can be recorded again." },
     ],
   },
 ];

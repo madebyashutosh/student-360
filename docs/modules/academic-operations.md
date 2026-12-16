@@ -28,12 +28,21 @@ One calendar serves every section of its department/year/semester. `SectionCalen
 - **Safety:** changing dates (section or calendar defaults) never moves, cancels or deletes lectures. If `SCHEDULED` lectures fall outside the new range the API returns 409 with `details.impact`; the coordinator must resubmit with `acknowledgeImpact: true` after reviewing the preview. Completed lectures are reported but never touched. Writes take the schedule advisory lock and are audited per section.
 - **Authorization:** `authorizeDepartmentWrite` (Administrator or the department's Academic Coordinator); sections must belong to the calendar's department.
 
+## Teaching plans and syllabus progress
+
+- **Master vs section.** A published `LecturePlanVersion` (Subject Management) carries a **Module → Topic → Subtopic** hierarchy (`TeachingPlanModule/Topic/Subtopic`, version-owned). Each subtopic has a planned lecture number. Saving the hierarchy regenerates the flat `LecturePlanVersionTopic` rows, one per distinct planned lecture, so lecture demand has **one source**; the engine and legacy flat consumers are unchanged. `createPlan` with a structured version snapshots it into `SectionPlanTopic` / `SectionPlanSubtopic` rows plus one `PlannedLectureSession` per planned lecture; each subtopic points at its planned session by id, so the display number is never an identity. `versionId` stays for traceability; audit `TEACHING_PLAN_SNAPSHOT_CREATED`. Later master versions never touch snapshots.
+- **Reconciliation.** `assertPlansReconciled` (called by `generateDraft`) compares per plan the distinct planned lectures of live subtopics with the planned sessions, by Theory/Practical; a mismatch returns 409 listing both numbers. Nothing is chosen silently. Structured plans reject flat session edits and `addClasses` (409); use the section teaching plan (`teaching.ts`): add/rename/remove topics and subtopics, move a subtopic to another planned lecture (a new lecture number creates a session, an emptied one is removed). Subtopics with progress cannot be moved or removed; ones with only voided history are archived. Audit `TEACHING_PLAN_SECTION_CUSTOMIZED`.
+- **Progress (per subtopic).** `TeachingProgressRecord` is one row per subtopic per delivered lecture. `plannedSessionId` is the **planned lecture** of the subtopic and is never overwritten; `lectureId` is the **actual lecture** in which it was taught. A partial unique index on `subtopicId WHERE voidedAt IS NULL AND isFinal` plus the schedule advisory lock make duplicate or concurrent completion impossible (409). There is no sequence check: any subtopic, including one planned for a later lecture, can be marked. `completeLecture` accepts `taughtSubtopics: [{ id, complete? }]` or `noSyllabusTopic`; nothing is recorded automatically when a lecture is completed. Optional multi-session tracking: a subtopic with `expectedSessions > 1` may receive `complete: false` records (partial sessions); the final record completes it. Explicit subtopics require the lecture's own faculty. Topic and module completion is derived from their subtopics, never stored. Corrections are an explicit, audited **void** with a reason (`schedule:write` in the department); records are never edited, and a voided subtopic can be taught again.
+- **Metrics** (`teaching-calc.ts`, pure). **Syllabus coverage** = completed subtopics ÷ total subtopics (archived excluded); when a multi-session subtopic has partial sessions it earns `sessions ÷ expectedSessions` (never full credit before its final record) and the UI says so. **Schedule completion** = completed scheduled lectures ÷ scheduled lectures, cancelled excluded. **Teaching pace** = actual coverage % − expected % (subtopics whose planned lecture date ≤ today), in percentage points; it is not derived from lectures held. Out-of-order = completed while an earlier planned subtopic is pending; different-lecture = taught in a lecture other than the planned one. Voided records are ignored. Page: `/academic-operations/teaching`; API: `GET /api/v1/academic-operations/teaching-progress`.
+- **Regeneration** never touches completed lectures or published history (existing safeguards); a unit completed out of its slot stays counted.
+
 ## Known limitations / deviations
 
 - Faculty availability is limited to existing bookings; no separate availability model.
 - Faculty cannot set a "Rescheduled" status; rescheduling is a coordinator action. Faculty use Completed / Not conducted / issue report.
 - Capacity shortfall is computed per plan and ignores competition from other subjects (conservative approximation).
 - Section date overrides have no separate impact-preview endpoint (the 409 carries it); lectures already outside a new window stay until the coordinator reschedules them. Unscheduled-session messages say "semester" generically.
+- Teaching plans: the former Submodule level cannot be represented and is kept as a read-only legacy table (old lecture units became one subtopic each, named by the unit title or `Topic (lecture i/n)`); module-less topics migrated into a module named "General"; subject category is not enforced against subtopic types; the Excel import is `.xlsx` only; a lecture holds a single type; correction is void-only.
 - Attendance-risk in the overview is limited to 25 plans with completed lectures and needs attendance access.
 
 ## Help and References
@@ -45,13 +54,13 @@ Academic Operations reuses the Help Center (no separate help system). Guides liv
 - `ao-calendar`: semester dates, working days, weekly slot pattern, holidays, rooms
 - `ao-timetable`: preview → publish, conflicts, faculty availability
 - `ao-schedule`: reschedule, cancel with shift preview, add classes, shift, reassign
-- `ao-extra-classes`, `ao-progress`, `ao-alerts` (thresholds, capacity shortfall, attendance risk), `ao-changes` (history and audit), `ao-my-lectures`
+- `ao-extra-classes`, `ao-progress`, `ao-alerts` (thresholds, capacity shortfall, attendance risk), `ao-changes` (history and audit), `ao-my-lectures`, `ao-teaching-plans` (master vs section plans, progress, coverage / schedule completion / pace)
 
 Keep these guides in step with the behaviour described above; document only implemented features.
 
 ## Tests
 
-`tests/unit/scheduling-engine.test.ts`, `tests/unit/scheduling-calc.test.ts`, `tests/integration/academic-operations.test.ts` (needs the local DB).
+`tests/unit/scheduling-engine.test.ts`, `tests/unit/scheduling-calc.test.ts`, `tests/integration/academic-operations.test.ts`, `tests/unit/teaching-plans.test.ts`, `tests/integration/teaching-plans.test.ts` (need the local DB).
 
 ## Relationship to Subject Management
 

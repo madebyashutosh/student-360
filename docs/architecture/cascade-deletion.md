@@ -8,8 +8,8 @@ Deleting a record that takes dependent records with it needs an explicit, server
 |---|---|---|---|
 | Department (`department`) | Semesters (application-level), alert configuration (DB cascade) | Programs, sections, subjects, offerings, examinations, user profiles, calendars, rooms, attendance thresholds | `institution` |
 | Subject (`subject`) | Draft lecture plan versions, their topics, offerings, prerequisite links | Results, allocations, attendance, thresholds, faculty assignments, section plans, lectures, published/archived versions, subjects that require it | `subjects` |
-| Draft lecture plan version (`lecture_plan_version`) | Topics | Section plans using it, non-draft status | `subjects` |
-| Section lecture plan (`lecture_plan`) | Planned sessions, timetable entries beneath them | Conducted/recorded lecture sessions | `academic-operations` |
+| Draft lecture plan version (`lecture_plan_version`) | Topics, teaching plan modules, topics and subtopics (and any legacy submodules) | Section plans using it, non-draft status | `subjects` |
+| Section lecture plan (`lecture_plan`) | Planned sessions, section teaching topics, timetable entries beneath them | Conducted/recorded lecture sessions, teaching progress records | `academic-operations` |
 | Planned session (`planned_session`) | Timetable entries | Lecture sessions | `academic-operations` |
 | School, program, section, semester | Nothing | Anything that references them | `institution` |
 
@@ -30,3 +30,5 @@ Everything else in the schema is `onDelete: Restrict`; the services refuse such 
 - Failed attempts are not audited (existing convention: only committed actions).
 - Mentoring, events, achievements, placement, recognition and conduct modules do not exist yet; add a `DeletionTarget` when they do.
 - Id lists are loaded into memory to count; fine at institutional scale.
+
+`section_plan_subtopic` (academic operations): removing a section plan counts its subtopics; plans or subtopics with non-voided or voided teaching progress are blocked/archived, never silently deleted.

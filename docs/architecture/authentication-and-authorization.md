@@ -11,7 +11,7 @@
 
 ## Roles — relation to Better Auth
 
-Institutional roles are stored in `UserRole (userId → user.id, role)`, one row per role. This keeps authentication data untouched. Roles: ADMINISTRATOR, STUDENT, FACULTY, MENTOR, EXAMINATION_STAFF, EVENTS_COORDINATOR, PLACEMENT_STAFF, HOD_DEAN, ACADEMIC_COORDINATOR (academic operations: `schedule:read|write|complete`).
+Institutional roles are stored in `UserRole (userId → user.id, role)`, one row per role. This keeps authentication data untouched. Roles: ADMINISTRATOR, STUDENT, FACULTY, MENTOR, EXAMINATION_STAFF, EVENTS_COORDINATOR, PLACEMENT_STAFF, HOD_DEAN, ACADEMIC_COORDINATOR (academic operations: `schedule:read|write|complete`). Teaching plans add no permissions: master plans use the lecture-plan rules (`schedule:write` in the department), section customisation and progress corrections need `schedule:write`, faculty record progress only for their own lectures (`schedule:complete`), and reads follow `schedule:read` scope.
 
 ## Authorization — `src/lib/permissions`
 
@@ -52,3 +52,5 @@ Authenticate first, then authorize in the service for every protected operation.
 - **Written content:** `src/modules/help/content/*.ts`, keyed by role and module key. Add or edit prose there; only document features that exist and mark the rest "Not yet available" (driven by `implemented`). A unit test fails if a role or module lacks a guide.
 - **Visibility:** every article has a rule (`all`, own `role` or `module-management` VIEW, or VIEW on a `module`), applied on the server to navigation, the search index and each page. `/help/roles-permissions` needs `module-management` VIEW and the service re-authorizes.
 - **Access denied:** `/access-denied?from=<path>` names only the module and links to help; it never reveals which roles hold a permission.
+
+**Teaching progress.** Teaching plans and subtopic progress reuse existing permissions: coordinators with `schedule:write` in the department edit section teaching plans and void records; only the lecture's own faculty can record taught subtopics (coordinators and other faculty get 403); `schedule:read` views the dashboard, scoped by department.

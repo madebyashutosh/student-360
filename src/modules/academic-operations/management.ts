@@ -17,6 +17,7 @@ import {
   type ReplanItem,
   type ReplanResult,
 } from "./engine";
+import { assertFlatPlan, recordTeachingProgress } from "./teaching";
 import { emitScheduleEvent, type ScheduleEventType } from "./events";
 import {
   LIVE_STATUSES,
@@ -352,6 +353,7 @@ export async function addClasses(actor: Actor, planId: string, sessions: Planned
   let preview: ChangePreview = { proposals: [], unplaced: [], shifted: 0 };
   await prisma.$transaction(async (tx) => {
     await lockSchedule(tx);
+    await assertFlatPlan(tx, planId);
     const last = await tx.plannedLectureSession.aggregate({ where: { planId }, _max: { sequence: true } });
     for (const [i, s] of sessions.entries()) {
       await tx.plannedLectureSession.create({ data: { planId, sequence: (last._max.sequence ?? 0) + i + 1, type: s.type, topic: s.topic, durationMinutes: s.durationMinutes ?? null } });
@@ -527,7 +529,7 @@ export async function reassignFaculty(actor: Actor, id: string, input: { faculty
 export async function completeLecture(
   actor: Actor,
   id: string,
-  input: { actualDate: string; actualTopic: string; remarks?: string; attendanceSessionId?: string },
+  input: { actualDate: string; actualTopic?: string; remarks?: string; attendanceSessionId?: string; taughtSubtopics?: { id: string; complete?: boolean }[]; noSyllabusTopic?: boolean },
 ): Promise<LectureView> {
   const { lecture } = await loadContext(prisma, id);
   await authorizeLectureActor(actor, lecture, "EDIT");
@@ -540,6 +542,10 @@ export async function completeLecture(
     await lockSchedule(tx);
     const current = await tx.lectureSession.findUniqueOrThrow({ where: { id } });
     if (current.status !== "SCHEDULED") throw AppError.conflict(`This lecture is already ${STATUS_LABELS[current.status].toLowerCase()}`);
+    // Syllabus progress is recorded with the completion, so either both happen or neither does.
+    const progress = await recordTeachingProgress(tx, actor, lecture, { taughtSubtopics: input.taughtSubtopics, noSyllabusTopic: input.noSyllabusTopic, actualDate: input.actualDate, note: input.remarks });
+    const actualTopic = input.actualTopic ?? (progress.topics.length ? progress.topics.join("; ").slice(0, 300) : input.noSyllabusTopic ? "No syllabus topic taught" : null);
+    if (!actualTopic) throw AppError.validation("Record the topic covered");
     await tx.lectureSession.update({
       where: { id },
       data: {
@@ -547,14 +553,14 @@ export async function completeLecture(
         completedAt: new Date(),
         completedById: actor.userId,
         actualDate: toDbDate(input.actualDate),
-        actualTopic: input.actualTopic,
+        actualTopic,
         remarks: input.remarks ?? null,
         facultyConfirmed: true,
         attendanceSessionId: input.attendanceSessionId ?? null,
       },
     });
     await logChange(tx, actor, { sessionId: id, action: "COMPLETED", fromStatus: "SCHEDULED", toStatus: "COMPLETED", reason: input.remarks ?? null });
-    await audit(tx, actor, "LECTURE_COMPLETED", lecture, `Marked ${describe(lecture)} completed`, { actualDate: input.actualDate, actualTopic: input.actualTopic });
+    await audit(tx, actor, "LECTURE_COMPLETED", lecture, `Marked ${describe(lecture)} completed`, { actualDate: input.actualDate, actualTopic, unitsRecorded: progress.recorded });
   });
   const updated = await loadLectureView(prisma, id);
   emit("LECTURE_COMPLETED", [updated], `${describe(lecture)} was completed`);

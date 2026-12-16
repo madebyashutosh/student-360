@@ -1,3 +1,4 @@
+import { assertPlansReconciled } from "./teaching";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { AppError } from "@/lib/errors/app-error";
@@ -113,7 +114,9 @@ export async function generateDraft(actor: Actor, input: z.infer<typeof generate
   await authorizeDepartmentWrite(actor, "CREATE", calendar.departmentId);
   const id = await prisma.$transaction(async (tx) => {
     await lockSchedule(tx);
-    const { inputs } = await loadPlanInputs(tx, calendar, input.planIds);
+    const { plans, inputs } = await loadPlanInputs(tx, calendar, input.planIds);
+    // One source of lecture demand: a teaching plan that disagrees with the planned sessions blocks generation.
+    await assertPlansReconciled(tx, plans.map((p) => p.id));
     const calendarInput = toCalendarInput(calendar);
     const busy = await loadBusy(tx, { start: calendarInput.startDate, end: calendarInput.endDate });
     const today = todayIso();

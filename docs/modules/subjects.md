@@ -27,13 +27,17 @@ An attendance session, import row or faculty assignment is valid only when an **
 - Drafts, archived versions and history are visible only to users with module Edit **and** `schedule:write` in the department; others see the published version. Writes use `schedule:write` (APPROVE for publish/archive).
 - Section plans (`SubjectLecturePlan`, Academic Operations) can start from a published version (`versionId`); topics are copied and stay independent. Legacy plans keep `versionId = null`.
 
+## Master teaching plan
+
+A version can hold a **teaching plan**: Module → Topic → Subtopic. Modules (name, description) contain topics (name, description, Theory/Practical, learning outcomes, resources); topics contain subtopics, the smallest trackable syllabus unit (name, description, **planned lecture number**, Theory/Practical, optional estimated minutes, reference and expected sessions). There is no topic-level lecture count: the number of planned lectures is the number of distinct planned lecture numbers, and one lecture may hold several subtopics, including from different topics. A subtopic can be assigned to only one lecture, lecture numbers run 1..N without gaps, and a lecture has one type. `saveTeachingPlan` (draft only) replaces the hierarchy and regenerates the flat `LecturePlanVersionTopic` rows (one per planned lecture) in one transaction. Excel (`.xlsx`): `GET /teaching-plan-template`, `POST /{id}/teaching-plan/preview` (parses, nothing saved, returns totals and every issue with its row number), `POST /{id}/teaching-plan/import` (saves a clean tree as a draft). Template columns, one row per subtopic: Module, Topic, Subtopic, Planned Lecture, Lecture Type, Description; repeated Module and Topic values are grouped. Revisions copy the hierarchy; publishing re-checks consistency; the flat topic editor is rejected (409) for versions with a hierarchy. UI: Subject › Lecture Plans (**Import Teaching Plan (Excel)**, **Excel template**, inline editor with expand/collapse, reorder, lecture assignment, preview). Audit: `TEACHING_PLAN_SAVED`, `TEACHING_PLAN_IMPORTED`.
+
 ## API (`/api/v1/subjects`)
 
-`GET|POST /`; `GET|PATCH|DELETE /{id}`; `POST /{id}/archive|restore`; `GET /{id}/usage|history`; `GET|POST /{id}/offerings`; `GET|POST /{id}/lecture-plan-versions`; `GET /offerings`; `PATCH|DELETE /offerings/{offeringId}` (PATCH archives); `GET /lecture-plans`; `GET|PATCH|DELETE /lecture-plan-versions/{versionId}`; `POST …/{versionId}/publish|archive`; `GET /duplicates`. Legacy `POST /api/v1/academics/subjects` is kept and creates a default offering.
+`GET|POST /`; `GET|PATCH|DELETE /{id}`; `POST /{id}/archive|restore`; `GET /{id}/usage|history`; `GET|POST /{id}/offerings`; `GET|POST /{id}/lecture-plan-versions`; `GET /offerings`; `PATCH|DELETE /offerings/{offeringId}` (PATCH archives); `GET /lecture-plans`; `GET|PATCH|DELETE /lecture-plan-versions/{versionId}`; `POST …/{versionId}/publish|archive`; `GET /duplicates`; `GET|PUT /lecture-plan-versions/{versionId}/teaching-plan`; `GET /teaching-plan-template`; `POST /{id}/teaching-plan/preview|import`. Legacy `POST /api/v1/academics/subjects` is kept and creates a default offering.
 
 ## Audit
 
-Target type `SUBJECT`: `SUBJECT_*`, `SUBJECT_OFFERING_*`, `LECTURE_PLAN_VERSION_*`.
+Target type `SUBJECT`: `SUBJECT_*`, `SUBJECT_OFFERING_*`, `LECTURE_PLAN_VERSION_*`, `TEACHING_PLAN_SAVED`, `TEACHING_PLAN_IMPORTED`. Academic Operations adds `TEACHING_PLAN_SNAPSHOT_CREATED`, `TEACHING_PLAN_SECTION_CUSTOMIZED`, `TEACHING_PROGRESS_RECORDED`, `TEACHING_PROGRESS_CORRECTED`.
 
 ## Tests
 
@@ -41,4 +45,4 @@ Target type `SUBJECT`: `SUBJECT_*`, `SUBJECT_OFFERING_*`, `LECTURE_PLAN_VERSION_
 
 ## Deletion
 
-Deleting a subject also deletes its draft versions, topics, offerings and prerequisite links; discarding a draft deletes its topics. Both use the impact confirmation (`docs/architecture/cascade-deletion.md`). Usage and published history block the delete.
+Deleting a subject also deletes its draft versions, topics, offerings and prerequisite links; discarding a draft deletes its topics and its teaching plan modules, topics and subtopics. Both use the impact confirmation (`docs/architecture/cascade-deletion.md`). Usage and published history block the delete.

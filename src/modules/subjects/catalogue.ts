@@ -314,13 +314,17 @@ export async function restoreSubject(actor: Actor, id: string): Promise<SubjectD
 async function subjectDeletionTarget(db: Db | typeof prisma, id: string): Promise<DeletionTarget & { departmentId: string; code: string; title: string }> {
   const existing = await db.subject.findUnique({ where: { id }, select: { departmentId: true, code: true, name: true } });
   if (!existing) throw AppError.notFound("Subject not found");
-  const [usage, nonDraft, versions, topics, offerings, prerequisites] = await Promise.all([
+  const [usage, nonDraft, versions, topics, offerings, prerequisites, tModules, tSubmodules, tTopics, tSubtopics] = await Promise.all([
     getSubjectUsage(db, id),
     db.lecturePlanVersion.count({ where: { subjectId: id, status: { not: "DRAFT" } } }),
     db.lecturePlanVersion.findMany({ where: { subjectId: id }, select: { id: true } }),
     db.lecturePlanVersionTopic.findMany({ where: { version: { subjectId: id } }, select: { id: true } }),
     db.subjectOffering.findMany({ where: { subjectId: id }, select: { id: true } }),
     db.subjectPrerequisite.findMany({ where: { subjectId: id }, select: { prerequisiteId: true } }),
+    db.teachingPlanModule.findMany({ where: { version: { subjectId: id } }, select: { id: true } }),
+    db.teachingPlanSubmodule.findMany({ where: { module: { version: { subjectId: id } } }, select: { id: true } }),
+    db.teachingPlanTopic.findMany({ where: { version: { subjectId: id } }, select: { id: true } }),
+    db.teachingPlanSubtopic.findMany({ where: { version: { subjectId: id } }, select: { id: true } }),
   ]);
   const blockers: DeletionBlocker[] = [
     { label: "Student allocations", count: usage.allocations },
@@ -344,6 +348,10 @@ async function subjectDeletionTarget(db: Db | typeof prisma, id: string): Promis
     cascade: [
       { resourceType: "lecture_plan_version", label: "Draft lecture plan versions", ids: versions.map((v) => v.id) },
       { resourceType: "lecture_plan_topic", label: "Lecture plan topics", ids: topics.map((t) => t.id) },
+      { resourceType: "teaching_plan_module", label: "Teaching plan modules", ids: tModules.map((m) => m.id) },
+      { resourceType: "teaching_plan_submodule", label: "Legacy teaching plan submodules", ids: tSubmodules.map((m) => m.id) },
+      { resourceType: "teaching_plan_topic", label: "Teaching plan topics", ids: tTopics.map((m) => m.id) },
+      { resourceType: "teaching_plan_subtopic", label: "Teaching plan subtopics", ids: tSubtopics.map((m) => m.id) },
       { resourceType: "subject_offering", label: "Subject offerings", ids: offerings.map((o) => o.id) },
       { resourceType: "subject_prerequisite", label: "Prerequisite links", ids: prerequisites.map((p) => compositeId(id, p.prerequisiteId)) },
     ],

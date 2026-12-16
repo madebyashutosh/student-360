@@ -1,4 +1,5 @@
-import { getPublishedTopics } from "@/modules/subjects";
+import { getPublishedTeachingTopics, getPublishedTopics } from "@/modules/subjects";
+import { assertFlatPlan, createSnapshot } from "./teaching";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import {
@@ -191,10 +192,14 @@ export async function createPlan(actor: Actor, input: PlanInputValues): Promise<
     });
     if (duplicate) throw AppError.conflict("A lecture plan already exists for this subject, section and academic year");
     let sessions = input.sessions;
+    let masterTopics: Awaited<ReturnType<typeof getPublishedTeachingTopics>> = [];
+    let lectures: Parameters<typeof createSnapshot>[2]["lectures"] = [];
     if (input.versionId) {
       if (sessions.length) throw AppError.validation("Choose either a lecture plan version or a custom list of sessions");
       const topics = await getPublishedTopics(tx, input.versionId, input.subjectId);
       sessions = topics.map((t) => ({ type: t.type, topic: t.topic, durationMinutes: t.durationMinutes ?? undefined }));
+      masterTopics = await getPublishedTeachingTopics(tx, input.versionId, input.subjectId);
+      lectures = topics.map((t) => ({ type: t.type, topic: t.topic, durationMinutes: t.durationMinutes }));
     }
     const plan = await tx.subjectLecturePlan.create({
       data: {
@@ -209,7 +214,18 @@ export async function createPlan(actor: Actor, input: PlanInputValues): Promise<
         createdById: actor.userId,
       },
     });
-    if (sessions.length) await tx.plannedLectureSession.createMany({ data: sessionRows(plan.id, sessions, 1) });
+    if (masterTopics.length) {
+      // The section gets its own copy of the master plan, so later master versions never change it.
+      const snapshot = await createSnapshot(tx, plan.id, { topics: masterTopics, lectures });
+      await recordAudit(tx, {
+        actor: auditActor(actor),
+        action: "TEACHING_PLAN_SNAPSHOT_CREATED",
+        targetType: "SCHEDULE",
+        targetId: plan.id,
+        summary: `Created the section teaching plan from master version ${input.versionId}: ${snapshot.topics} topic(s), ${snapshot.subtopics} subtopic(s), ${snapshot.lectures} planned lecture(s)`,
+        changes: { versionId: input.versionId, ...snapshot },
+      });
+    } else if (sessions.length) await tx.plannedLectureSession.createMany({ data: sessionRows(plan.id, sessions, 1) });
     await recordAudit(tx, {
       actor: auditActor(actor),
       action: "SCHEDULE_PLAN_SAVED",
@@ -248,9 +264,11 @@ export async function updatePlan(actor: Actor, id: string, input: UpdatePlanInpu
 
 async function planDeletionTarget(db: Db, id: string): Promise<DeletionTarget> {
   const row = await loadPlanRow(db, id);
-  const [entries, lectures] = await Promise.all([
+  const [entries, lectures, sectionTopics, sectionSubtopics] = await Promise.all([
     db.timetableEntry.findMany({ where: { plannedSession: { planId: id } }, select: { id: true } }),
     db.lectureSession.count({ where: { planId: id } }),
+    db.sectionPlanTopic.findMany({ where: { planId: id }, select: { id: true } }),
+    db.sectionPlanSubtopic.findMany({ where: { planId: id }, select: { id: true } }),
   ]);
   return {
     type: "lecture_plan",
@@ -259,6 +277,8 @@ async function planDeletionTarget(db: Db, id: string): Promise<DeletionTarget> {
     cascade: [
       { resourceType: "planned_session", label: "Planned sessions", ids: row.sessions.map((s) => s.id) },
       { resourceType: "timetable_entry", label: "Timetable draft entries", ids: entries.map((e) => e.id) },
+      { resourceType: "section_plan_topic", label: "Teaching plan topics", ids: sectionTopics.map((t) => t.id) },
+      { resourceType: "section_plan_subtopic", label: "Teaching plan subtopics", ids: sectionSubtopics.map((t) => t.id) },
     ],
     blockers: [{ label: "Scheduled or recorded lectures", count: lectures }],
   };
@@ -307,6 +327,7 @@ export async function addPlannedSessions(actor: Actor, planId: string, sessions:
   await authorizeDepartmentWrite(actor, "EDIT", row.subject.departmentId);
   await prisma.$transaction(async (tx) => {
     await lockSchedule(tx);
+    await assertFlatPlan(tx, planId);
     const existing = await tx.plannedLectureSession.findMany({ where: { planId }, orderBy: { sequence: "asc" }, select: { id: true } });
     const at = Math.min(position ?? existing.length + 1, existing.length + 1);
     const used = await lecturedIds(tx, planId);
@@ -331,6 +352,7 @@ export async function updatePlannedSession(actor: Actor, planId: string, session
   await authorizeDepartmentWrite(actor, "EDIT", row.subject.departmentId);
   await prisma.$transaction(async (tx) => {
     await lockSchedule(tx);
+    await assertFlatPlan(tx, planId);
     const session = await tx.plannedLectureSession.findFirst({ where: { id: sessionId, planId } });
     if (!session) throw AppError.notFound("Planned session not found");
     if (session.type !== input.type && (await lecturedIds(tx, planId)).has(sessionId)) {
@@ -370,6 +392,7 @@ export async function removePlannedSession(actor: Actor, planId: string, session
   await inDeletionTransaction(async (tx) => {
     await lockSchedule(tx);
     await lockRow(tx, "planned_lecture_session", sessionId);
+    await assertFlatPlan(tx, planId);
     if ((await lecturedIds(tx, planId)).has(sessionId)) throw AppError.conflict("This session has a lecture history and cannot be removed");
     const target = await sessionDeletionTarget(tx, planId, sessionId);
     assertDeletionConfirmed(target, confirmation);

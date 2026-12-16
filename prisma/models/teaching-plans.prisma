@@ -1,0 +1,192 @@
+// Subject teaching plans: the module → topic → subtopic structure of a lecture plan version, the per-section
+// snapshot taken when a plan is created, and the record of what faculty actually taught.
+// A subtopic is the smallest trackable syllabus unit and carries its planned lecture number. The flat
+// LecturePlanVersionTopic / PlannedLectureSession rows (one per distinct planned lecture) stay the only lecture demand
+// the timetable engine reads; they are derived from the subtopics in the same transaction, so the two cannot drift apart.
+// TeachingPlanSubmodule and the lecture-count / breakdown / unit columns are the previous module → submodule → topic
+// model, kept read-only so migrated history stays traceable; new code never writes them.
+// Actor columns are plain ids without foreign keys so history survives user removal.
+
+/// Grouping level of a master teaching plan version.
+model TeachingPlanModule {
+  id          String                  @id @default(uuid()) @db.Uuid
+  versionId   String                  @db.Uuid
+  version     LecturePlanVersion      @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  sequence    Int
+  title       String
+  description String?
+  submodules  TeachingPlanSubmodule[]
+  topics      TeachingPlanTopic[]
+
+  @@unique([versionId, sequence])
+  @@map("teaching_plan_module")
+}
+
+/// Legacy level (read-only): migrated topics keep a link to the submodule they came from.
+model TeachingPlanSubmodule {
+  id          String              @id @default(uuid()) @db.Uuid
+  moduleId    String              @db.Uuid
+  module      TeachingPlanModule  @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  sequence    Int
+  title       String
+  description String?
+  topics      TeachingPlanTopic[]
+
+  @@unique([moduleId, sequence])
+  @@map("teaching_plan_submodule")
+}
+
+/// A topic of a module. Its content is its subtopics; it has no lecture count of its own.
+model TeachingPlanTopic {
+  id               String                    @id @default(uuid()) @db.Uuid
+  versionId        String                    @db.Uuid
+  version          LecturePlanVersion        @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  moduleId         String?                   @db.Uuid
+  module           TeachingPlanModule?       @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  submoduleId      String?                   @db.Uuid
+  submodule        TeachingPlanSubmodule?    @relation(fields: [submoduleId], references: [id], onDelete: Cascade)
+  /// 1-based teaching order across the whole version.
+  sequence         Int
+  name             String
+  description      String?
+  /// Default lecture type of the topic; each subtopic carries its own authoritative type.
+  type             LectureType
+  /// Legacy (read-only): the previous required lecture count. Null for topics created in the subtopic model.
+  lectureCount     Int?
+  learningOutcomes String?
+  resources        String?
+  /// Legacy (read-only): the previous optional lecture breakdown.
+  breakdown        Json?
+  units            LecturePlanVersionTopic[]
+  subtopics        TeachingPlanSubtopic[]
+
+  @@unique([versionId, sequence])
+  @@index([moduleId])
+  @@index([submoduleId])
+  @@map("teaching_plan_topic")
+}
+
+/// Smallest independently trackable syllabus unit. `plannedLecture` is the number of the lecture (1..N, contiguous,
+/// one lecture type per number) it is planned for; many subtopics, from any topics, may share a lecture.
+model TeachingPlanSubtopic {
+  id               String             @id @default(uuid()) @db.Uuid
+  versionId        String             @db.Uuid
+  version          LecturePlanVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  topicId          String             @db.Uuid
+  topic            TeachingPlanTopic  @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  /// 1-based order within the topic.
+  sequence         Int
+  name             String
+  description      String?
+  type             LectureType
+  plannedLecture   Int
+  estimatedMinutes Int?
+  reference        String?
+  /// Lectures the subtopic is expected to need; 1 means one completion record finishes it.
+  expectedSessions Int                @default(1)
+
+  @@unique([topicId, sequence])
+  @@index([versionId, plannedLecture])
+  @@map("teaching_plan_subtopic")
+}
+
+/// Section snapshot of a teaching plan topic. Module (and the legacy submodule) are kept as labels: a snapshot is a
+/// self-contained copy and never follows later master versions. Its content is its SectionPlanSubtopic rows.
+model SectionPlanTopic {
+  id                String                   @id @default(uuid()) @db.Uuid
+  planId            String                   @db.Uuid
+  plan              SubjectLecturePlan       @relation(fields: [planId], references: [id], onDelete: Cascade)
+  /// Master topic this was copied from; kept for traceability only.
+  sourceTopicId     String?                  @db.Uuid
+  sequence          Int
+  moduleTitle       String?
+  moduleSequence    Int?
+  submoduleTitle    String?
+  submoduleSequence Int?
+  name              String
+  description       String?
+  type              LectureType
+  /// Legacy (read-only), see TeachingPlanTopic.
+  lectureCount      Int?
+  learningOutcomes  String?
+  resources         String?
+  breakdown         Json?
+  /// Set when the topic was removed from the plan after teaching progress had been recorded against it.
+  archivedAt        DateTime?
+  createdAt         DateTime                 @default(now())
+  units             PlannedLectureSession[]
+  subtopics         SectionPlanSubtopic[]
+  progress          TeachingProgressRecord[]
+
+  @@index([planId, sequence])
+  @@map("section_plan_topic")
+}
+
+/// Section snapshot of a subtopic. `plannedSessionId` is the stable identity of its planned lecture (the lecture number
+/// shown to users is that session's sequence); it is never a display number.
+model SectionPlanSubtopic {
+  id               String                   @id @default(uuid()) @db.Uuid
+  planId           String                   @db.Uuid
+  plan             SubjectLecturePlan       @relation(fields: [planId], references: [id], onDelete: Cascade)
+  topicId          String                   @db.Uuid
+  topic            SectionPlanTopic         @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  /// Master subtopic this was copied from; kept for traceability only.
+  sourceSubtopicId String?                  @db.Uuid
+  sequence         Int
+  name             String
+  description      String?
+  type             LectureType
+  plannedSessionId String?                  @db.Uuid
+  plannedSession   PlannedLectureSession?   @relation(fields: [plannedSessionId], references: [id], onDelete: SetNull)
+  estimatedMinutes Int?
+  reference        String?
+  expectedSessions Int                      @default(1)
+  /// Set when the subtopic was removed after progress had been recorded against it.
+  archivedAt       DateTime?
+  createdAt        DateTime                 @default(now())
+  progress         TeachingProgressRecord[]
+
+  @@index([planId])
+  @@index([topicId, sequence])
+  @@index([plannedSessionId])
+  @@map("section_plan_subtopic")
+}
+
+/// One subtopic taught in one delivered lecture. `plannedSessionId` is the lecture the subtopic was planned for and
+/// `lectureId` the lecture it was actually taught in; both are kept so out-of-order teaching stays visible. A subtopic
+/// that needs several sessions gets one non-final record per session and exactly one final record, at most one
+/// non-voided final record per subtopic (partial unique index in the migration), so it is never counted twice even when
+/// two faculty complete it at the same time. Records are never edited: a correction voids the record (who, why, when)
+/// and the subtopic can then be recorded again.
+model TeachingProgressRecord {
+  id               String                @id @default(uuid()) @db.Uuid
+  planId           String                @db.Uuid
+  plan             SubjectLecturePlan    @relation(fields: [planId], references: [id], onDelete: Restrict)
+  subtopicId       String                @db.Uuid
+  subtopic         SectionPlanSubtopic   @relation(fields: [subtopicId], references: [id], onDelete: Restrict)
+  /// Planned lecture of the subtopic when it was recorded.
+  plannedSessionId String                @db.Uuid
+  unit             PlannedLectureSession @relation(fields: [plannedSessionId], references: [id], onDelete: Restrict)
+  topicId          String                @db.Uuid
+  topic            SectionPlanTopic      @relation(fields: [topicId], references: [id], onDelete: Restrict)
+  /// The delivered lecture the subtopic was taught in.
+  lectureId        String                @db.Uuid
+  lecture          LectureSession        @relation(fields: [lectureId], references: [id], onDelete: Restrict)
+  /// False for a session that advanced a multi-session subtopic without finishing it.
+  isFinal          Boolean               @default(true)
+  /// Date the subtopic was actually taught; the planned date stays on the lecture (originalDate).
+  actualDate       DateTime              @db.Date
+  note             String?
+  completedById    String
+  createdAt        DateTime              @default(now())
+  voidedAt         DateTime?
+  voidedById       String?
+  voidReason       String?
+
+  @@index([planId])
+  @@index([lectureId])
+  @@index([topicId])
+  @@index([subtopicId])
+  @@index([plannedSessionId])
+  @@map("teaching_progress_record")
+}
