@@ -177,12 +177,12 @@ export function toStudentView(view: LectureView): LectureView {
   return { ...view, issueReport: null, remarks: null, completedAt: null, attendanceSessionId: null };
 }
 
-export async function loadLectureViews(db: Db, where: Prisma.LectureSessionWhereInput, take = 2000): Promise<LectureView[]> {
+export async function loadLectureViews(db: Db, where: Prisma.LectureSessionWhereInput, take?: number): Promise<LectureView[]> {
   const rows = await db.lectureSession.findMany({
     where,
     include: lectureInclude,
     orderBy: [{ date: "asc" }, { startMinutes: "asc" }],
-    take,
+    ...(take ? { take } : {}),
   });
   const names = await userNames(db, rows.map((r) => r.facultyId));
   return toLectureViews(rows, names);
@@ -214,4 +214,35 @@ export async function neighbours(
   const after = earlier.sort((a, b) => key(b).localeCompare(key(a)))[0] ?? null;
   const before = later.sort((a, b) => key(a).localeCompare(key(b)))[0] ?? null;
   return { after, before };
+}
+
+/** The semester calendar a plan is scheduled on: its department's calendar for the plan's year and semester. */
+export async function loadPlanCalendar(db: Db, plan: { academicYear: string; semester: number; subject: { departmentId: string } }): Promise<CalendarRow> {
+  const found = await db.semesterCalendar.findUnique({
+    where: { departmentId_academicYear_semester: { departmentId: plan.subject.departmentId, academicYear: plan.academicYear, semester: plan.semester } },
+    select: { id: true },
+  });
+  if (!found) throw AppError.validation("There is no semester calendar for this plan yet");
+  return loadCalendarRow(db, found.id);
+}
+
+/** Rewrites 1..n sequence numbers of planned sessions in the given order. */
+export async function resequence(tx: Prisma.TransactionClient, orderedIds: string[]): Promise<void> {
+  for (let i = 0; i < orderedIds.length; i++) await tx.plannedLectureSession.update({ where: { id: orderedIds[i] }, data: { sequence: i + 1 } });
+}
+
+/** Inserts one planned session at a 1-based position (appended by default) and renumbers the plan. Returns its id. */
+export async function insertPlannedSession(
+  tx: Prisma.TransactionClient,
+  planId: string,
+  data: { type: "THEORY" | "PRACTICAL"; topic: string; durationMinutes?: number | null },
+  position?: number,
+): Promise<string> {
+  const existing = await tx.plannedLectureSession.findMany({ where: { planId }, orderBy: { sequence: "asc" }, select: { id: true } });
+  const at = Math.min(Math.max(position ?? existing.length + 1, 1), existing.length + 1);
+  const made = await tx.plannedLectureSession.create({ data: { planId, sequence: 100000, type: data.type, topic: data.topic, durationMinutes: data.durationMinutes ?? null } });
+  const ids = existing.map((e) => e.id);
+  ids.splice(at - 1, 0, made.id);
+  await resequence(tx, ids);
+  return made.id;
 }

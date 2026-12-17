@@ -262,7 +262,7 @@ describe.skipIf(!configured)("subject teaching plans (database)", () => {
     await voidProgressRecord(coordinator, record.id, "Mistake entered");
     await expect(voidProgressRecord(coordinator, record.id, "Mistake entered")).rejects.toMatchObject({ status: 409 });
     expect(await prisma.teachingProgressRecord.findUniqueOrThrow({ where: { id: record.id } })).toMatchObject({ voidedById: coordinator.userId, voidReason: "Mistake entered", completedById: faculty.userId });
-    expect(await prisma.auditLog.count({ where: { action: "TEACHING_PROGRESS_CORRECTED", targetId: record.lectureId } })).toBe(1);
+    expect(await prisma.auditLog.count({ where: { action: "TEACHING_PROGRESS_CORRECTED", targetId: planId } })).toBe(1);
     expect((await getTeachingDashboard(coordinator, { subject: subjectId })).rows[0].coverage.completed).toBe(2);
 
     const redo = (await lectures()).find((l) => l.status === "SCHEDULED" && l.type === "THEORY")!;

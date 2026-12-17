@@ -2,11 +2,11 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
 /** Link-based pagination for server-rendered lists; keeps every other query parameter. */
-export function Pager({ page, pageCount, total, pathname, params }: { page: number; pageCount: number; total: number; pathname: string; params: Record<string, string | undefined> }) {
+export function Pager({ page, pageCount, total, pathname, params, pageParam = "page" }: { page: number; pageCount: number; total: number; pathname: string; params: Record<string, string | undefined>; pageParam?: string }) {
   const href = (p: number) => {
     const q = new URLSearchParams();
-    for (const [k, v] of Object.entries(params)) if (v && k !== "page") q.set(k, v);
-    q.set("page", String(p));
+    for (const [k, v] of Object.entries(params)) if (v && k !== pageParam) q.set(k, v);
+    q.set(pageParam, String(p));
     return `${pathname}?${q}`;
   };
   return (

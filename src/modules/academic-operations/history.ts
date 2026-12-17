@@ -1,40 +1,66 @@
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import type { Actor } from "@/lib/permissions/types";
 import { AUDIT_ACTION_LABELS, type AuditAction } from "@/modules/audit/shared";
 import { userNames } from "./data";
-import { listChanges } from "./progress";
+import { addDays } from "./engine";
+import { lectureChangeWhere, loadChangeViews } from "./progress";
 import { authorizeSchedule, departmentScope, isFacultyOnly, isStudentOnly } from "./scope";
-import { CHANGE_ACTION_LABELS, STATUS_LABELS, timeRange, type ChangeView, type HistoryEntry, type HistoryFilter } from "./shared";
+import { CHANGE_ACTION_LABELS, PLAN_FACULTY_REASON, PUBLISHED_REASON_PREFIX, STATUS_LABELS, timeRange, type ChangeView, type HistoryCategory, type HistoryEntry, type HistoryFilter } from "./shared";
 
 /**
  * Schedule-level events that live in the generic audit log. Lecture-level events (reschedule, cancel, complete, extra
  * class creation ...) are deliberately absent: they are already `LectureChange` rows, and listing both would show each
  * of them twice.
  */
+/**
+ * Schedule-level events that live in the generic audit log. Lecture-level events (reschedule, cancel, complete, class
+ * additions, extra classes ...) are deliberately absent: they are already `LectureChange` rows, and listing both would show
+ * each of them twice. For the same reason the history hides the per-class rows that publishing and plan-level faculty
+ * changes write (see PUBLISHED_REASON_PREFIX, PLAN_FACULTY_REASON): the publication and plan event say it once.
+ */
 export const HISTORY_AUDIT_ACTIONS = [
   "TIMETABLE_GENERATED",
+  "TIMETABLE_REVISION_CREATED",
+  "TIMETABLE_DRAFT_EDITED",
   "TIMETABLE_PUBLISHED",
   "SCHEDULE_CALENDAR_SAVED",
+  "SCHEDULE_CALENDAR_STATUS_CHANGED",
   "SCHEDULE_SECTION_DATES_CREATED",
   "SCHEDULE_SECTION_DATES_UPDATED",
   "SCHEDULE_SECTION_DATES_RESET",
-  "SCHEDULE_PLAN_SAVED",
-  "SCHEDULE_PLAN_DELETED",
-  "SCHEDULE_SHIFTED",
-  "TEACHING_PLAN_SNAPSHOT_CREATED",
-  "TEACHING_PLAN_SECTION_CUSTOMIZED",
-  "PLAN_FACULTY_PROPAGATED",
-  "SCHEDULE_CALENDAR_STATUS_CHANGED",
   "SCHEDULE_SECTION_WEEKLY_SAVED",
   "SCHEDULE_CALENDAR_IMPORTED",
-  "TIMETABLE_REVISION_CREATED",
   "SCHEDULE_FACULTY_UNAVAILABILITY_SAVED",
   "SCHEDULE_FACULTY_UNAVAILABILITY_REMOVED",
+  "SCHEDULE_PLAN_SAVED",
+  "SCHEDULE_PLAN_DELETED",
+  "TEACHING_PLAN_SNAPSHOT_CREATED",
+  "TEACHING_PLAN_SECTION_CUSTOMIZED",
+  "TEACHING_PROGRESS_CORRECTED",
+  "PLAN_FACULTY_PROPAGATED",
 ] as const satisfies readonly AuditAction[];
 
-const PLAN_TARGETED = new Set<string>(["SCHEDULE_PLAN_SAVED", "SCHEDULE_PLAN_DELETED", "SCHEDULE_SHIFTED", "TEACHING_PLAN_SNAPSHOT_CREATED", "TEACHING_PLAN_SECTION_CUSTOMIZED", "PLAN_FACULTY_PROPAGATED"]);
+const LECTURE_ACTIONS_BY_CATEGORY: Record<HistoryCategory, readonly string[]> = {
+  timetable: [],
+  classes: ["CREATED", "RESCHEDULED", "CANCELLED", "RESTORED", "COMPLETED", "STATUS_CHANGED", "CONVERTED", "ISSUE_REPORTED"],
+  faculty_room: ["REASSIGNED", "ROOM_CHANGED"],
+  calendar: [],
+  plans: [],
+  syllabus: [],
+};
+const AUDIT_ACTIONS_BY_CATEGORY: Record<HistoryCategory, readonly AuditAction[]> = {
+  timetable: ["TIMETABLE_GENERATED", "TIMETABLE_REVISION_CREATED", "TIMETABLE_DRAFT_EDITED", "TIMETABLE_PUBLISHED"],
+  classes: [],
+  faculty_room: ["PLAN_FACULTY_PROPAGATED"],
+  calendar: ["SCHEDULE_CALENDAR_SAVED", "SCHEDULE_CALENDAR_STATUS_CHANGED", "SCHEDULE_SECTION_DATES_CREATED", "SCHEDULE_SECTION_DATES_UPDATED", "SCHEDULE_SECTION_DATES_RESET", "SCHEDULE_SECTION_WEEKLY_SAVED", "SCHEDULE_CALENDAR_IMPORTED", "SCHEDULE_FACULTY_UNAVAILABILITY_SAVED", "SCHEDULE_FACULTY_UNAVAILABILITY_REMOVED"],
+  plans: ["SCHEDULE_PLAN_SAVED", "SCHEDULE_PLAN_DELETED", "TEACHING_PLAN_SNAPSHOT_CREATED"],
+  syllabus: ["TEACHING_PLAN_SECTION_CUSTOMIZED", "TEACHING_PROGRESS_CORRECTED"],
+};
+
+const PLAN_TARGETED = new Set<string>(["SCHEDULE_PLAN_SAVED", "SCHEDULE_PLAN_DELETED", "TEACHING_PLAN_SNAPSHOT_CREATED", "TEACHING_PLAN_SECTION_CUSTOMIZED", "TEACHING_PROGRESS_CORRECTED", "PLAN_FACULTY_PROPAGATED"]);
 const UNRESOLVED = new Set<string>(["SCHEDULE_FACULTY_UNAVAILABILITY_SAVED", "SCHEDULE_FACULTY_UNAVAILABILITY_REMOVED"]);
-const GENERATION_TARGETED = new Set<string>(["TIMETABLE_GENERATED", "TIMETABLE_PUBLISHED", "TIMETABLE_REVISION_CREATED"]);
+const GENERATION_TARGETED = new Set<string>(["TIMETABLE_GENERATED", "TIMETABLE_PUBLISHED", "TIMETABLE_REVISION_CREATED", "TIMETABLE_DRAFT_EDITED"]);
 
 const tone = (action: string): HistoryEntry["tone"] =>
   action === "CANCELLED" || action === "ISSUE_REPORTED" || action === "SCHEDULE_PLAN_DELETED" ? "error" : action === "COMPLETED" || action === "TIMETABLE_PUBLISHED" ? "success" : action === "CREATED" || action === "RESTORED" || action === "TIMETABLE_GENERATED" ? "info" : "neutral";
@@ -71,11 +97,7 @@ function lectureDiff(c: ChangeView, rooms: Map<string, string>): { before: strin
   return { before: before.length ? before.join(" · ") : null, after: after.length ? after.join(" · ") : null };
 }
 
-async function lectureEntries(actor: Actor, filter: HistoryFilter, take: number): Promise<HistoryEntry[]> {
-  const changes = await listChanges(actor, filter, take);
-  const roomIds = [...new Set(changes.flatMap((c) => [c.fromRoom, c.toRoom]).filter((id): id is string => !!id))];
-  const roomRows = roomIds.length ? await prisma.academicRoom.findMany({ where: { id: { in: roomIds } }, select: { id: true, code: true } }) : [];
-  const rooms = new Map(roomRows.map((r) => [r.id, r.code]));
+function lectureEntries(changes: Awaited<ReturnType<typeof loadChangeViews>>, rooms: Map<string, string>): HistoryEntry[] {
   return changes.map((c) => ({
     id: `lecture:${c.id}`,
     source: "LECTURE",
@@ -136,27 +158,46 @@ function facultyIdsIn(changes: unknown): string[] {
   return candidates.filter((v): v is string => typeof v === "string");
 }
 
-async function scheduleEntries(actor: Actor, filter: HistoryFilter, take: number): Promise<HistoryEntry[]> {
-  if (filter.lectureId) return [];
-  const rows = await prisma.auditLog.findMany({
-    where: { targetType: "SCHEDULE", action: { in: [...HISTORY_AUDIT_ACTIONS] }, ...(filter.planIds ? { targetId: { in: filter.planIds } } : {}) },
-    orderBy: { createdAt: "desc" },
-    // Scope is applied after resolving each target, so read a wider window than the page asks for.
-    take: Math.max(take * 4, 200),
-  });
-  const targets = await resolveTargets(rows);
+/**
+ * The audit rows the actor may see, as a database filter so paging and counting are exact. Each event targets a plan, a
+ * generation or a calendar; the department (or, for faculty-only users, the teaching faculty) of that target decides
+ * visibility. Events about a deleted plan carry their department in `changes`.
+ */
+async function scheduleWhere(actor: Actor, query: HistoryQuery, actions: readonly AuditAction[]): Promise<Prisma.AuditLogWhereInput | null> {
+  if (query.lectureId) return null;
+  const and: Prisma.AuditLogWhereInput[] = [{ targetType: "SCHEDULE", action: { in: [...actions] } }];
+  if (query.from || query.to) and.push({ createdAt: { ...(query.from ? { gte: new Date(`${query.from}T00:00:00Z`) } : {}), ...(query.to ? { lt: new Date(`${addDays(query.to, 1)}T00:00:00Z`) } : {}) } });
   const scope = departmentScope(actor, "schedule:read");
   const facultyOnly = isFacultyOnly(actor);
-  const visible = rows.filter((r) => {
-    const t = r.targetId ? targets.get(r.targetId) : undefined;
-    // A deleted plan can no longer be resolved; its audit row carries the department it belonged to.
-    const departmentId = t?.departmentId ?? (isRecord(r.changes) ? text(r.changes.departmentId) : null);
-    if (facultyOnly) return t?.facultyId === actor.userId;
-    if (scope) return !!departmentId && scope.includes(departmentId);
-    return true;
-  });
-  const names = await userNames(prisma, visible.flatMap((r) => facultyIdsIn(r.changes)));
-  return visible.slice(0, take).map((r) => {
+  const planWhere: Prisma.SubjectLecturePlanWhereInput = {
+    ...(scope ? { subject: { departmentId: { in: scope } } } : {}),
+    ...(facultyOnly ? { facultyId: actor.userId } : {}),
+    ...(query.planIds ? { id: { in: query.planIds } } : {}),
+    ...(query.section ? { sectionId: query.section } : {}),
+    ...(query.subject ? { subjectId: query.subject } : {}),
+  };
+  const narrowed = !!(query.section || query.subject || query.planIds);
+  // Plan-level events are visible through their plan; generation and calendar events through their department.
+  const plans = scope || facultyOnly || narrowed ? await prisma.subjectLecturePlan.findMany({ where: planWhere, select: { id: true } }) : null;
+  const or: Prisma.AuditLogWhereInput[] = [];
+  if (plans) or.push({ targetId: { in: plans.map((p) => p.id) } });
+  if (!facultyOnly && !narrowed) {
+    if (scope) {
+      const [generations, calendars] = await Promise.all([
+        prisma.timetableGeneration.findMany({ where: { calendar: { departmentId: { in: scope } } }, select: { id: true } }),
+        prisma.semesterCalendar.findMany({ where: { departmentId: { in: scope } }, select: { id: true } }),
+      ]);
+      or.push({ targetId: { in: [...generations.map((g) => g.id), ...calendars.map((c) => c.id)] } });
+      for (const departmentId of scope) or.push({ changes: { path: ["departmentId"], equals: departmentId } });
+    }
+  }
+  if (plans && or.length === 0) return null;
+  if (or.length) and.push({ OR: or });
+  return { AND: and };
+}
+
+function scheduleEntries(rows: Awaited<ReturnType<typeof prisma.auditLog.findMany>>, targets: Map<string, Resolved>, names: Map<string, string>): HistoryEntry[] {
+  return rows.map((r) => {
     const diff = auditDiff(r.changes, names);
     const t = r.targetId ? targets.get(r.targetId) : undefined;
     return {
@@ -175,13 +216,69 @@ async function scheduleEntries(actor: Actor, filter: HistoryFilter, take: number
   });
 }
 
+export interface HistoryQuery extends HistoryFilter {
+  category?: HistoryCategory;
+  /** ISO dates, inclusive. */
+  from?: string;
+  to?: string;
+  section?: string;
+  subject?: string;
+}
+
+export interface HistoryPage {
+  rows: HistoryEntry[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
 /**
- * The Change History: lecture changes and schedule-level events, newest first, each shown once. Scope follows the
- * viewer: students see nothing, faculty only their own lectures and plans, coordinators and deans their departments.
+ * The Change History, newest first, one line per event. Lecture changes and schedule events are filtered and counted in the
+ * database (never truncated after the fact) and merged by time. Scope follows the viewer: students see nothing, faculty
+ * only their own classes and plans, coordinators and deans their departments.
  */
-export async function listHistory(actor: Actor, filter: HistoryFilter = {}, take = 100): Promise<HistoryEntry[]> {
+export async function listHistoryPage(actor: Actor, query: HistoryQuery = {}, paging: { page?: number; pageSize?: number } = {}): Promise<HistoryPage> {
   await authorizeSchedule(actor, "VIEW", "schedule:read");
-  if (isStudentOnly(actor)) return [];
-  const [lecture, schedule] = await Promise.all([lectureEntries(actor, filter, take), scheduleEntries(actor, filter, take)]);
-  return [...lecture, ...schedule].sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, take);
+  const pageSize = Math.min(Math.max(paging.pageSize ?? 50, 1), 200);
+  const page = Math.max(paging.page ?? 1, 1);
+  if (isStudentOnly(actor)) return { rows: [], total: 0, page, pageSize };
+
+  const lectureActions = query.category ? LECTURE_ACTIONS_BY_CATEGORY[query.category] : null;
+  const auditActions = query.category ? AUDIT_ACTIONS_BY_CATEGORY[query.category] : HISTORY_AUDIT_ACTIONS;
+  const base = lectureChangeWhere(actor, { planIds: query.planIds, lectureId: query.lectureId, sectionId: query.section, subjectId: query.subject });
+  const lectureWhere: Prisma.LectureChangeWhereInput | null =
+    lectureActions && lectureActions.length === 0
+      ? null
+      : {
+          AND: [
+            base,
+            ...(lectureActions ? [{ action: { in: lectureActions as never } }] : []),
+            ...(query.from || query.to ? [{ createdAt: { ...(query.from ? { gte: new Date(`${query.from}T00:00:00Z`) } : {}), ...(query.to ? { lt: new Date(`${addDays(query.to, 1)}T00:00:00Z`) } : {}) } }] : []),
+            // Said once by the publication / plan event, so not repeated per class.
+            { NOT: [{ action: "CREATED", reason: { startsWith: PUBLISHED_REASON_PREFIX } }, { action: "REASSIGNED", reason: PLAN_FACULTY_REASON }] },
+          ],
+        };
+  const auditWhere = auditActions.length ? await scheduleWhere(actor, query, auditActions) : null;
+
+  const window = page * pageSize;
+  const [lectureTotal, auditTotal, changes, audits] = await Promise.all([
+    lectureWhere ? prisma.lectureChange.count({ where: lectureWhere }) : 0,
+    auditWhere ? prisma.auditLog.count({ where: auditWhere }) : 0,
+    lectureWhere ? loadChangeViews(lectureWhere, { take: window }) : [],
+    auditWhere ? prisma.auditLog.findMany({ where: auditWhere, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: window }) : [],
+  ]);
+
+  const roomIds = [...new Set(changes.flatMap((c) => [c.fromRoom, c.toRoom]).filter((id): id is string => !!id))];
+  const [roomRows, targets, names] = await Promise.all([
+    roomIds.length ? prisma.academicRoom.findMany({ where: { id: { in: roomIds } }, select: { id: true, code: true } }) : [],
+    resolveTargets(audits),
+    userNames(prisma, audits.flatMap((r) => facultyIdsIn(r.changes))),
+  ]);
+  const merged = [...lectureEntries(changes, new Map(roomRows.map((r) => [r.id, r.code]))), ...scheduleEntries(audits, targets, names)].sort((a, b) => b.at.getTime() - a.at.getTime() || b.id.localeCompare(a.id));
+  return { rows: merged.slice((page - 1) * pageSize, page * pageSize), total: lectureTotal + auditTotal, page, pageSize };
+}
+
+/** The newest `take` history lines, for places that show a short list (a plan's page, the Overview). */
+export async function listHistory(actor: Actor, filter: HistoryFilter = {}, take = 100): Promise<HistoryEntry[]> {
+  return (await listHistoryPage(actor, filter, { page: 1, pageSize: take })).rows;
 }

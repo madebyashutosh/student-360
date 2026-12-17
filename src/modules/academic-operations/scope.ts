@@ -4,7 +4,7 @@ import { can } from "@/lib/permissions";
 import { ROLE_GRANTS } from "@/lib/permissions/grants";
 import type { Actor, Permission, Resource } from "@/lib/permissions/types";
 import { authorizeModule, withStudentIdentity, type ModuleAction } from "@/modules/access";
-import { MODULE } from "./shared";
+import { MODULE, type LectureView } from "./shared";
 
 export const auditActor = (actor: Actor) => ({ id: actor.userId, label: actor.email });
 export const actorLabel = (actor: Actor) => actor.name ?? actor.email ?? actor.userId;
@@ -65,4 +65,20 @@ export async function studentPlacement(userId: string): Promise<{ sectionId: str
 /** Resource for a department-scoped write; rejects when the department is outside the actor's grant. */
 export async function authorizeDepartmentWrite(actor: Actor, action: ModuleAction, departmentId: string): Promise<void> {
   await authorizeSchedule(actor, action, "schedule:write", { departmentId });
+}
+
+/**
+ * Whether the actor may see one lecture at all: students their own section's, faculty-only users their own classes, and
+ * everyone else lectures of the departments their grants reach. The single visibility rule for lecture-level reads.
+ */
+export async function assertLectureVisible(actor: Actor, lecture: Pick<LectureView, "departmentId" | "sectionId" | "facultyId">): Promise<void> {
+  await authorizeSchedule(actor, "VIEW", "schedule:read");
+  if (isStudentOnly(actor)) {
+    const placement = await studentPlacement(actor.userId);
+    if (!placement.sectionId || placement.sectionId !== lecture.sectionId) throw AppError.forbidden();
+    return;
+  }
+  const scope = departmentScope(actor, "schedule:read");
+  if (scope && !scope.includes(lecture.departmentId)) throw AppError.forbidden();
+  if (isFacultyOnly(actor) && lecture.facultyId !== actor.userId) throw AppError.forbidden();
 }

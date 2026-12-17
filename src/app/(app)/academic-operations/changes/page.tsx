@@ -1,35 +1,49 @@
+import { History } from "lucide-react";
 import type { Metadata } from "next";
 import { HelpReferences } from "@/components/academic-operations/help-references";
-import { History } from "lucide-react";
+import { HistoryFilters } from "@/components/academic-operations/history-filters";
+import { OpsFilters } from "@/components/academic-operations/ops-filters";
+import { Section } from "@/components/academic-operations/ops-ui";
 import { ChangesTable } from "@/components/academic-operations/progress-tables";
 import { EmptyState } from "@/components/shared/empty-state";
 import { HelpHint } from "@/components/shared/help-hint";
 import { PageHeader } from "@/components/shared/page-header";
+import { Pager } from "@/components/shared/pager";
 import { requireModulePage } from "@/modules/access";
-import { listHistory } from "@/modules/academic-operations";
-import { Section } from "@/components/academic-operations/ops-ui";
+import { filterSchema, getFilterOptions, historyQuerySchema, listHistoryPage, pageSchema } from "@/modules/academic-operations";
 
-export const metadata: Metadata = { title: "Change history · Lecture Planning · Student 360" };
+export const metadata: Metadata = { title: "Change History · Lecture Planning · Student 360" };
 
-export default async function ChangesPage() {
+const PAGE_SIZE = 50;
+
+export default async function ChangesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const actor = await requireModulePage("academic-operations", "VIEW");
-  const changes = await listHistory(actor, {}, 200);
+  const raw = await searchParams;
+  const { page } = pageSchema.parse({ page: raw.page });
+  const query = historyQuerySchema.parse(raw);
+  const { section, subject } = filterSchema.parse(raw);
+  const [history, options] = await Promise.all([listHistoryPage(actor, { ...query, section, subject }, { page, pageSize: PAGE_SIZE }), getFilterOptions(actor)]);
+  const filtered = !!(query.category || query.from || query.to || section || subject);
+
   return (
     <>
       <PageHeader
-        title="Change history"
-        description="Lecture changes and schedule events such as timetable generation and publication, calendar and plan changes, with who made them, what changed and why."
-        breadcrumbs={[{ label: "Lecture Planning", href: "/academic-operations" }, { label: "Change history" }]}
+        title="Change History"
+        description="Every schedule event once: timetable generation, draft edits and publication, calendar changes and imports, class additions, rescheduling, cancellation, restoration, completion, faculty and room changes, conversions and syllabus corrections."
+        breadcrumbs={[{ label: "Lecture Planning", href: "/academic-operations" }, { label: "Change History" }]}
         actions={<HelpHint to="aoChanges" />}
       />
-      {changes.length === 0 ? (
-        <EmptyState icon={History} title="No changes recorded" description="Schedule changes show up here as soon as they are made." />
+      <HistoryFilters />
+      <OpsFilters options={options} keys={["section", "subject"]} keep={["category", "from", "to"]} />
+      {history.total === 0 ? (
+        <EmptyState icon={History} title={filtered ? "No changes match" : "No changes recorded"} description={filtered ? "Try another category or date range." : "Schedule changes show up here as soon as they are made."} />
       ) : (
-        <Section title={`Latest ${changes.length} change(s)`}>
-          <div className="overflow-x-auto"><ChangesTable changes={changes} /></div>
+        <Section title={`${history.total.toLocaleString()} change(s)`}>
+          <div className="overflow-x-auto"><ChangesTable changes={history.rows} /></div>
+          <Pager page={history.page} pageCount={Math.ceil(history.total / history.pageSize)} total={history.total} pathname="/academic-operations/changes" params={raw} />
         </Section>
       )}
-      <HelpReferences actor={actor} to={["aoChanges", "aoSchedule", "aoOverview"]} />
+      <HelpReferences actor={actor} to={["aoChanges", "aoTimetable", "aoOverview"]} />
     </>
   );
 }

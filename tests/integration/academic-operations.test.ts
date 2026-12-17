@@ -6,7 +6,6 @@ import { ensureRegistry } from "@/modules/access";
 import { allocateSubjects, createSubject, subjectSchema } from "@/modules/academics";
 import { assignFaculty } from "@/modules/attendance";
 import {
-  addClasses,
   calendarSchema,
   changeRoom,
   getTeachingDashboard,
@@ -16,7 +15,13 @@ import {
   reassignFaculty,
   reportLectureIssue,
   restoreLecture,
-  setLectureStatus,
+  markNotConducted,
+  placeRequiredClass,
+  getPlanClassOptions,
+  getLectureDetail,
+  previewLectureChange,
+  getTimetable,
+  assertStaffLecture,
   updatePlan,
   updatePlanSchema,
   cancelLecture,
@@ -258,12 +263,98 @@ describe.skipIf(!configured)("academic operations (database)", () => {
     expect(progress.progress.total.required).toBe(6);
   });
 
-  it("adds classes through a preview-able replan", async () => {
-    const result = await addClasses(coordinator, planId, [{ type: "THEORY", topic: "Extra topic" }], false);
-    expect(result.proposals).toHaveLength(1);
-    expect(result.unplaced).toHaveLength(0);
-    const progress = (await getOverview(coordinator, { subject: subjectId })).subjects[0];
-    expect(progress.progress.total.required).toBe(7);
+  it("adds a new required lecture to the plan and places it in one operation", async () => {
+    const options = await getPlanClassOptions(coordinator, planId);
+    expect(options.structured).toBe(false);
+    const day = addDays(start, 24);
+    await expect(placeRequiredClass(faculty, { mode: "NEW", planId, type: "THEORY", topic: "Revision", facultyId: faculty.userId, date: day, slotId: slot1, reason: "Syllabus gap" })).rejects.toMatchObject({ status: 403 });
+    await expect(placeRequiredClass(coordinator, { mode: "NEW", planId, type: "THEORY", topic: "Revision", facultyId: student.userId, date: day, slotId: slot1, reason: "Syllabus gap" })).rejects.toMatchObject({ status: 400 });
+    // A failed placement must not leave the new lecture in the plan's demand.
+    await expect(placeRequiredClass(coordinator, { mode: "NEW", planId, type: "THEORY", topic: "Revision", facultyId: faculty.userId, date: addDays(todayIso(), -1), slotId: slot1, reason: "Syllabus gap" })).rejects.toMatchObject({ status: 400 });
+    expect((await getOverview(coordinator, { subject: subjectId })).subjects[0].progress.total.required).toBe(6);
+
+    const placed = await placeRequiredClass(coordinator, { mode: "NEW", planId, type: "THEORY", topic: "Revision", facultyId: faculty.userId, date: day, slotId: slot1, reason: "Syllabus gap" });
+    expect(placed).toMatchObject({ kind: "BASELINE", status: "SCHEDULED", date: day });
+    const total = (await getOverview(coordinator, { subject: subjectId })).subjects[0].progress.total;
+    expect(total.required).toBe(7);
+    expect(total.completed).toBe(1);
+    expect(await prisma.lectureChange.count({ where: { sessionId: placed.id, action: "CREATED" } })).toBe(1);
+    expect(await prisma.auditLog.count({ where: { action: "REQUIRED_CLASS_ADDED", targetId: placed.id } })).toBe(1);
+    const order = (await lectures()).map((l) => `${l.date}|${String(l.startMinutes).padStart(5, "0")}`);
+    expect(order).toEqual([...order].sort());
+  });
+
+  it("places an existing planned session that has no lecture, once", async () => {
+    const [victim] = (await scheduledFuture()).slice(-1);
+    await cancelLecture(coordinator, victim.id, { reason: "Speaker unwell", resolution: "LEAVE" });
+    const options = await getPlanClassOptions(coordinator, planId);
+    const open = options.unscheduled.find((u) => u.id === victim.plannedSessionId)!;
+    expect(open).toBeDefined();
+    const suggestion = (await suggestSlot(coordinator, victim.id))!;
+    const input = { mode: "EXISTING" as const, plannedSessionId: open.id, facultyId: faculty.userId, date: suggestion.date, slotId: suggestion.slotId };
+    const placed = await placeRequiredClass(coordinator, input);
+    expect(placed.plannedSessionId).toBe(open.id);
+    // Cancelled history survives, and the session cannot get a second live lecture.
+    expect(await prisma.lectureSession.count({ where: { plannedSessionId: open.id, status: "CANCELLED" } })).toBe(1);
+    await expect(placeRequiredClass(coordinator, input)).rejects.toMatchObject({ status: 409 });
+    await expect(restoreLecture(coordinator, victim.id, { reason: "Put it back" })).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("never lets an extra class reduce pending required counts, and counts it only after an audited conversion", async () => {
+    const before = (await getOverview(coordinator, { subject: subjectId })).subjects[0].progress.total;
+    const extra = (await listLectures(admin, { calendarId, kind: "EXTRA" })).find((l) => l.sectionId === sectionId)!;
+    await completeLecture(faculty, extra.id, { actualDate: todayIso(), actualTopic: "Doubt clearing" });
+    const after = (await getOverview(coordinator, { subject: subjectId })).subjects[0].progress.total;
+    expect(after.pending).toBe(before.pending);
+    expect(after.required).toBe(before.required);
+  });
+
+  it("previews a change with the checks the change itself applies, and writes nothing", async () => {
+    const [l] = await scheduledFuture();
+    const [other] = (await scheduledFuture()).filter((x) => x.id !== l.id);
+    const clash = await previewLectureChange(coordinator, l.id, { kind: "RESCHEDULE", date: other.date, slotId: other.slotId });
+    expect(clash.ok).toBe(false);
+    expect(clash.conflicts.length + clash.affected.length).toBeGreaterThan(0);
+    const past = await previewLectureChange(coordinator, l.id, { kind: "RESCHEDULE", date: addDays(todayIso(), -1), slotId: slot1 });
+    expect(past.errors.length).toBeGreaterThan(0);
+    const same = await previewLectureChange(coordinator, l.id, { kind: "FACULTY", facultyId: l.facultyId });
+    expect(same.errors).toContain("Select a different faculty member");
+    expect((await listLectures(admin, { calendarId })).find((x) => x.id === l.id)).toMatchObject({ date: l.date, slotId: l.slotId });
+    await expect(previewLectureChange(faculty, l.id, { kind: "ROOM", roomId: null })).rejects.toMatchObject({ status: 403 });
+    await expect(previewLectureChange(otherCoordinator, l.id, { kind: "ROOM", roomId: null })).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("describes a class with history and only the actions its viewer may take", async () => {
+    const [l] = await scheduledFuture();
+    const manager = await getLectureDetail(coordinator, l.id);
+    expect(manager.lecture.id).toBe(l.id);
+    expect(manager.actions).toMatchObject({ reschedule: true, cancel: true, changeFaculty: true, changeRoom: true, markNotConducted: true, reportIssue: true, restore: false });
+    expect(manager.history.some((h) => h.action === "CREATED")).toBe(true);
+
+    const own = await getLectureDetail(faculty, l.id);
+    expect(own.actions).toMatchObject({ reschedule: false, cancel: false, changeFaculty: false, changeRoom: false, markNotConducted: true, reportIssue: true });
+    await expect(getLectureDetail(otherFaculty, (await lectures()).find((x) => x.facultyId === faculty.userId)!.id)).rejects.toMatchObject({ status: 403 });
+    await expect(getLectureDetail(otherCoordinator, l.id)).rejects.toMatchObject({ status: 403 });
+
+    const seen = await getLectureDetail(student, l.id);
+    expect(seen.history).toHaveLength(0);
+    expect(seen.syllabus).toBeNull();
+    expect(Object.values(seen.actions).some(Boolean)).toBe(false);
+    await expect(assertStaffLecture(student, l.id)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("returns timetable data within the viewer's scope with calendar context for staff", async () => {
+    const range = { start, end: end };
+    const staff = await getTimetable(coordinator, { calendarId }, range);
+    expect(staff.calendar?.id).toBe(calendarId);
+    expect(staff.days.length).toBeGreaterThan(20);
+    expect(staff.lectures.length).toBeGreaterThan(0);
+    const mine = await getTimetable(faculty, { calendarId }, range);
+    expect(mine.lectures.every((x) => x.facultyId === faculty.userId)).toBe(true);
+    const seen = await getTimetable(student, { calendarId }, range);
+    expect(seen.calendar).toBeNull();
+    expect(seen.lectures.every((x) => x.sectionId === sectionId)).toBe(true);
+    await expect(getTimetable(otherCoordinator, { calendarId }, range)).rejects.toMatchObject({ status: 403 });
   });
 
   it("shows students only their own division's timetable", async () => {
@@ -282,7 +373,7 @@ describe.skipIf(!configured)("academic operations (database)", () => {
     await expect(previewCancel(otherCoordinator, lecture.id, "SHIFT")).rejects.toMatchObject({ status: 403 });
     await expect(suggestSlot(otherCoordinator, lecture.id)).rejects.toMatchObject({ status: 403 });
     await expect(generateDraft(otherCoordinator, { calendarId })).rejects.toMatchObject({ status: 403 });
-    await expect(addClasses(otherCoordinator, planId, [{ type: "THEORY", topic: "Nope" }], false)).rejects.toMatchObject({ status: 403 });
+    await expect(placeRequiredClass(otherCoordinator, { mode: "NEW", planId, type: "THEORY", topic: "Nope", facultyId: faculty.userId, date: addDays(start, 3), slotId: slot1, reason: "Not allowed" })).rejects.toMatchObject({ status: 403 });
     await expect(listEligibleFaculty(otherCoordinator, { subjectId, sectionId, academicYear: YEAR })).rejects.toMatchObject({ status: 403 });
     await expect(listEligibleFaculty(student, { subjectId, sectionId, academicYear: YEAR })).rejects.toMatchObject({ status: 403 });
     expect((await getOverview(otherCoordinator, {})).subjects).toHaveLength(0);
@@ -291,7 +382,8 @@ describe.skipIf(!configured)("academic operations (database)", () => {
     expect(options.academicYears).not.toContain(YEAR);
     expect(await listLectures(otherCoordinator, { dept: deptA, section: sectionId })).toHaveLength(0);
     expect(await listChanges(student, {})).toHaveLength(0);
-    expect((await getOverview(student, {})).recentChanges).toHaveLength(0);
+    // Staff reports are not for students.
+    await expect(getOverview(student, {})).rejects.toMatchObject({ status: 403 });
   });
 
   it("offers only faculty assigned to the subject and division, and never completes a cancelled lecture", async () => {
@@ -373,7 +465,7 @@ describe.skipIf(!configured)("academic operations (database)", () => {
     await expect(restoreLecture(coordinator, e.id, { reason: "In the past", date: addDays(todayIso(), -1), slotId: slot1 })).rejects.toMatchObject({ status: 400 });
     await restoreLecture(coordinator, e.id, { reason: "Back" });
 
-    await setLectureStatus(coordinator, f.id, { status: "NOT_CONDUCTED", reason: "Faculty on leave" });
+    await markNotConducted(coordinator, f.id, { reason: "Faculty on leave" });
     expect((await restoreLecture(coordinator, f.id, { reason: "Held after all" })).status).toBe("SCHEDULED");
     expect(await prisma.lectureChange.count({ where: { sessionId: f.id, action: "RESTORED", fromStatus: "NOT_CONDUCTED" } })).toBe(1);
     expect(await prisma.auditLog.count({ where: { action: "LECTURE_RESTORED", targetId: f.id } })).toBe(1);

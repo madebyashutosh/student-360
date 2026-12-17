@@ -112,7 +112,8 @@ export interface Placement {
   sectionId: string;
 }
 
-export type UnscheduledReason = "NO_CAPACITY" | "SEQUENCE_BLOCKED";
+/** REMOVED_FROM_DRAFT: a coordinator took the session out of the draft; the reason is in `detail`. */
+export type UnscheduledReason = "NO_CAPACITY" | "SEQUENCE_BLOCKED" | "REMOVED_FROM_DRAFT";
 
 /** Why no slot was left for a session, in more detail than `reason`. */
 export type UnscheduledCause =

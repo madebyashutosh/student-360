@@ -4,13 +4,14 @@ import { prisma } from "@/lib/db/prisma";
 import { AppError } from "@/lib/errors/app-error";
 import type { Actor } from "@/lib/permissions/types";
 import { recordAudit } from "@/modules/audit/record";
-import { findConflicts, type GenerationReport } from "./engine";
+import { findConflicts, weekStart, type BusyInterval, type GenerationReport } from "./engine";
 import { emitScheduleEvent } from "./events";
 import { assertCalendarUsable, LIVE_STATUSES, loadBusy, loadCalendarRow, lockSchedule, toCalendarInput, userNames, type Db } from "./data";
 import { planGeneration, posKey, scopeKey, scopeOf, scopesOverlap } from "./generation-plan";
 import { assertSectionsOfDepartment, assessSetup } from "./readiness";
-import { auditActor, authorizeDepartmentWrite } from "./scope";
-import { isoDate, todayIso, toDbDate, type DraftSummary, type GenerationPreview, type PreviewEntry } from "./shared";
+import { checkPlacement, orderIssue, type Position } from "./placement";
+import { actorLabel, auditActor, authorizeDepartmentWrite } from "./scope";
+import { isoDate, PUBLISHED_REASON_PREFIX, todayIso, toDbDate, type DraftSummary, type GenerationPreview, type PreviewEntry, type PublishPreview } from "./shared";
 import type { z } from "zod";
 import type { generateSchema } from "./schemas";
 
@@ -227,8 +228,218 @@ export async function discardDraft(actor: Actor, generationId: string): Promise<
   });
 }
 
-/** Re-validates the draft against the current bookings, then turns it into live lectures in one transaction. */
-export async function publishDraft(actor: Actor, generationId: string): Promise<{ published: number }> {
+// Draft editing ------------------------------------------------------------------------------------
+
+const draftInclude = {
+  entries: {
+    include: {
+      slot: { select: { startMinutes: true, endMinutes: true } },
+      plannedSession: { select: { id: true, sequence: true, type: true, plan: { select: { id: true, subjectId: true, sectionId: true, semester: true, academicYear: true, facultyId: true } } } },
+    },
+  },
+} satisfies Prisma.TimetableGenerationInclude;
+
+type DraftRow = Prisma.TimetableGenerationGetPayload<{ include: typeof draftInclude }>;
+
+async function loadDraft(db: Db, generationId: string): Promise<DraftRow> {
+  const generation = await db.timetableGeneration.findUnique({ where: { id: generationId }, include: draftInclude });
+  if (!generation) throw AppError.notFound("Timetable draft not found");
+  if (generation.status !== "DRAFT") throw AppError.conflict("This draft is no longer available");
+  return generation;
+}
+
+const busyOf = (e: DraftRow["entries"][number]): BusyInterval => ({ date: isoDate(e.date), startMinutes: e.slot.startMinutes, endMinutes: e.slot.endMinutes, facultyId: e.plannedSession.plan.facultyId, sectionId: e.plannedSession.plan.sectionId, roomId: e.roomId });
+
+/** Totals and per-subject distribution follow the entries that remain, so the report always describes the draft as it is now. */
+function refreshReport(report: GenerationReport, placed: { planId: string; type: string; date: string }[]): GenerationReport {
+  const perSubject = report.perSubject.map((s) => {
+    const mine = placed.filter((p) => p.planId === s.planId);
+    const perWeek: Record<string, number> = {};
+    for (const p of mine) perWeek[weekStart(p.date)] = (perWeek[weekStart(p.date)] ?? 0) + 1;
+    const dates = mine.map((p) => p.date).sort();
+    return {
+      ...s,
+      scheduled: mine.length,
+      unscheduled: s.required - mine.length,
+      theoryScheduled: mine.filter((p) => p.type === "THEORY").length,
+      practicalScheduled: mine.filter((p) => p.type === "PRACTICAL").length,
+      firstDate: dates[0] ?? null,
+      lastDate: dates[dates.length - 1] ?? null,
+      perWeek,
+    };
+  });
+  const totals = {
+    ...report.totals,
+    scheduled: placed.length,
+    unscheduled: report.totals.required - placed.length,
+    scheduledTheory: placed.filter((p) => p.type === "THEORY").length,
+    scheduledPractical: placed.filter((p) => p.type === "PRACTICAL").length,
+  };
+  return { ...report, totals, perSubject };
+}
+
+const reportOf = (generation: DraftRow): GenerationReport => generation.report as unknown as GenerationReport;
+
+/**
+ * Moves one entry of a draft. The new placement is checked like any booking against the published lectures and the other
+ * entries of the draft, and must keep the plan's topic order. Nothing else in the draft moves.
+ */
+export async function moveDraftEntry(actor: Actor, generationId: string, plannedSessionId: string, input: { date: string; slotId: string; roomId?: string | null }): Promise<GenerationPreview> {
+  const head = await prisma.timetableGeneration.findUnique({ where: { id: generationId }, select: { calendarId: true } });
+  if (!head) throw AppError.notFound("Timetable draft not found");
+  const calendar = await loadCalendarRow(prisma, head.calendarId);
+  await authorizeDepartmentWrite(actor, "EDIT", calendar.departmentId);
+
+  await prisma.$transaction(async (tx) => {
+    await lockSchedule(tx);
+    const generation = await loadDraft(tx, generationId);
+    const entry = generation.entries.find((e) => e.plannedSessionId === plannedSessionId);
+    if (!entry) throw AppError.notFound("This session is not in the draft");
+    const plan = entry.plannedSession.plan;
+    const roomId = input.roomId === undefined ? entry.roomId : input.roomId;
+    const check = await checkPlacement(
+      tx,
+      await loadCalendarRow(tx, generation.calendarId),
+      { type: entry.plannedSession.type, date: input.date, slotId: input.slotId, roomId, facultyId: plan.facultyId, sectionId: plan.sectionId },
+      { extraBusy: generation.entries.filter((e) => e.plannedSessionId !== plannedSessionId).map(busyOf) },
+    );
+    if (check.errors.length) throw AppError.validation(check.errors[0]);
+    if (check.conflicts.length || !check.times) throw new AppError("CONFLICT", check.conflicts[0]?.message ?? "The slot is not available", check.conflicts);
+
+    // Neighbours in the plan: live lectures, or the draft's own entries for sessions without one.
+    const sessions = await tx.plannedLectureSession.findMany({
+      where: { planId: plan.id, id: { not: plannedSessionId } },
+      select: { sequence: true, lectures: { where: { kind: "BASELINE", status: { in: [...LIVE_STATUSES] } }, select: { date: true, startMinutes: true, endMinutes: true }, take: 1 }, id: true },
+    });
+    const positions = sessions.flatMap((sess): { sequence: number; pos: Position }[] => {
+      const live = sess.lectures[0];
+      if (live) return [{ sequence: sess.sequence, pos: { date: isoDate(live.date), startMinutes: live.startMinutes, endMinutes: live.endMinutes } }];
+      const planned = generation.entries.find((e) => e.plannedSessionId === sess.id);
+      return planned ? [{ sequence: sess.sequence, pos: { date: isoDate(planned.date), startMinutes: planned.slot.startMinutes, endMinutes: planned.slot.endMinutes } }] : [];
+    });
+    const key = (p: Position) => `${p.date}|${String(p.startMinutes).padStart(5, "0")}`;
+    const mine = entry.plannedSession.sequence;
+    const after = positions.filter((p) => p.sequence < mine).map((p) => p.pos).sort((a, b) => key(b).localeCompare(key(a)))[0] ?? null;
+    const before = positions.filter((p) => p.sequence > mine).map((p) => p.pos).sort((a, b) => key(a).localeCompare(key(b)))[0] ?? null;
+    const issue = orderIssue(after, before, input.date, check.times);
+    if (issue) throw AppError.conflict(issue);
+
+    await tx.timetableEntry.update({ where: { id: entry.id }, data: { date: toDbDate(input.date), slotId: input.slotId, roomId } });
+    const placed = generation.entries.map((e) => ({ planId: e.plannedSession.plan.id, type: e.plannedSession.type, date: e.plannedSessionId === plannedSessionId ? input.date : isoDate(e.date) }));
+    await tx.timetableGeneration.update({ where: { id: generationId }, data: { report: refreshReport(reportOf(generation), placed) as unknown as Prisma.InputJsonValue } });
+    await recordAudit(tx, {
+      actor: auditActor(actor),
+      action: "TIMETABLE_DRAFT_EDITED",
+      targetType: "SCHEDULE",
+      targetId: generationId,
+      summary: `Moved session ${mine} of draft v${generation.version} from ${isoDate(entry.date)} to ${input.date}`,
+      changes: { plannedSessionId, from: { date: isoDate(entry.date), slotId: entry.slotId, roomId: entry.roomId }, to: { date: input.date, slotId: input.slotId, roomId } },
+    });
+  });
+  return previewOf(prisma, generationId);
+}
+
+/** Takes one session out of the draft. It never disappears silently: it is listed as unscheduled with the reason given. */
+export async function removeDraftEntry(actor: Actor, generationId: string, plannedSessionId: string, input: { reason: string }): Promise<GenerationPreview> {
+  const head = await prisma.timetableGeneration.findUnique({ where: { id: generationId }, select: { calendarId: true } });
+  if (!head) throw AppError.notFound("Timetable draft not found");
+  const calendar = await loadCalendarRow(prisma, head.calendarId);
+  await authorizeDepartmentWrite(actor, "EDIT", calendar.departmentId);
+
+  await prisma.$transaction(async (tx) => {
+    await lockSchedule(tx);
+    const generation = await loadDraft(tx, generationId);
+    const entry = generation.entries.find((e) => e.plannedSessionId === plannedSessionId);
+    if (!entry) throw AppError.notFound("This session is not in the draft");
+    await tx.timetableEntry.delete({ where: { id: entry.id } });
+    const report = reportOf(generation);
+    const remaining = generation.entries.filter((e) => e.id !== entry.id).map((e) => ({ planId: e.plannedSession.plan.id, type: e.plannedSession.type, date: isoDate(e.date) }));
+    const next = refreshReport(report, remaining);
+    next.unscheduled = [
+      ...report.unscheduled,
+      { plannedSessionId, planId: entry.plannedSession.plan.id, sequence: entry.plannedSession.sequence, type: entry.plannedSession.type, reason: "REMOVED_FROM_DRAFT", message: `Removed from the draft by ${actorLabel(actor)}`, detail: input.reason },
+    ];
+    await tx.timetableGeneration.update({ where: { id: generationId }, data: { report: next as unknown as Prisma.InputJsonValue } });
+    await recordAudit(tx, {
+      actor: auditActor(actor),
+      action: "TIMETABLE_DRAFT_EDITED",
+      targetType: "SCHEDULE",
+      targetId: generationId,
+      summary: `Removed session ${entry.plannedSession.sequence} (${isoDate(entry.date)}) from draft v${generation.version}`,
+      changes: { plannedSessionId, date: isoDate(entry.date), reason: input.reason },
+    });
+  });
+  return previewOf(prisma, generationId);
+}
+
+// Publishing ---------------------------------------------------------------------------------------
+
+/** The one revalidation of a draft against today's bookings, used by both the preview and the publish itself. */
+async function validateDraft(db: Db, calendar: Awaited<ReturnType<typeof loadCalendarRow>>, generation: DraftRow) {
+  const calendarInput = toCalendarInput(calendar);
+  const placements = generation.entries.map((e) => ({
+    plannedSessionId: e.plannedSessionId,
+    type: e.plannedSession.type,
+    date: isoDate(e.date),
+    slotId: e.slotId,
+    startMinutes: e.slot.startMinutes,
+    endMinutes: e.slot.endMinutes,
+    roomId: e.roomId,
+    facultyId: e.plannedSession.plan.facultyId,
+    sectionId: e.plannedSession.plan.sectionId,
+  }));
+  const taken = await db.lectureSession.count({ where: { kind: "BASELINE", status: { in: [...LIVE_STATUSES] }, plannedSessionId: { in: placements.map((p) => p.plannedSessionId) } } });
+  const today = todayIso();
+  const past = placements.filter((p) => p.date < today).length;
+  const busy = await loadBusy(db, { start: calendarInput.startDate, end: calendarInput.endDate });
+  return { placements, taken, past, conflicts: findConflicts(calendarInput, placements, busy) };
+}
+
+/** What publishing would do now: counts, unscheduled sessions needing acknowledgement, and any conflict that blocks it. */
+export async function previewPublish(actor: Actor, generationId: string): Promise<PublishPreview> {
+  const head = await prisma.timetableGeneration.findUnique({ where: { id: generationId }, select: { calendarId: true } });
+  if (!head) throw AppError.notFound("Timetable draft not found");
+  const calendar = await loadCalendarRow(prisma, head.calendarId);
+  await authorizeDepartmentWrite(actor, "VIEW", calendar.departmentId);
+  const generation = await loadDraft(prisma, generationId);
+  const { taken, past, conflicts } = await validateDraft(prisma, calendar, generation);
+  const preview = await previewOf(prisma, generationId);
+  const report = preview.report;
+
+  const bySection = new Map<string, { sectionId: string; sectionName: string; lectures: number }>();
+  const bySubject = new Map<string, PublishPreview["bySubject"][number]>();
+  for (const e of preview.entries) {
+    const sec = bySection.get(e.sectionId) ?? { sectionId: e.sectionId, sectionName: e.sectionName, lectures: 0 };
+    sec.lectures++;
+    bySection.set(e.sectionId, sec);
+    const sub = bySubject.get(e.planId) ?? { planId: e.planId, subjectCode: e.subjectCode, sectionName: e.sectionName, lectures: 0, first: e.date, last: e.date };
+    sub.lectures++;
+    if (e.date < sub.first) sub.first = e.date;
+    if (e.date > sub.last) sub.last = e.date;
+    bySubject.set(e.planId, sub);
+  }
+  const label = (planId: string) => report.perSubject.find((s) => s.planId === planId)?.subjectLabel ?? "Subject";
+  const unscheduled = report.unscheduled.map((u) => ({ plannedSessionId: u.plannedSessionId, subjectLabel: label(u.planId), sequence: u.sequence, type: u.type, reason: u.reason, detail: u.detail ?? u.message }));
+  return {
+    generationId,
+    version: preview.version,
+    lectures: preview.entries.length,
+    bySection: [...bySection.values()].sort((a, b) => a.sectionName.localeCompare(b.sectionName)),
+    bySubject: [...bySubject.values()].sort((a, b) => a.subjectCode.localeCompare(b.subjectCode) || a.sectionName.localeCompare(b.sectionName)),
+    unscheduled,
+    taken,
+    past,
+    conflicts,
+    canPublish: preview.entries.length > 0 && taken === 0 && past === 0 && conflicts.length === 0,
+    requiresAcknowledgement: unscheduled.length > 0,
+  };
+}
+
+/**
+ * Re-validates the draft against the current bookings, then turns it into live lectures in one transaction. Completed,
+ * cancelled and other existing lectures are untouched. Sessions that stay unscheduled must be acknowledged.
+ */
+export async function publishDraft(actor: Actor, generationId: string, opts: { acknowledgeUnscheduled?: boolean } = {}): Promise<{ published: number }> {
   const head = await prisma.timetableGeneration.findUnique({ where: { id: generationId }, select: { calendarId: true } });
   if (!head) throw AppError.notFound("Timetable draft not found");
   const calendar = await loadCalendarRow(prisma, head.calendarId);
@@ -237,47 +448,19 @@ export async function publishDraft(actor: Actor, generationId: string): Promise<
 
   const result = await prisma.$transaction(async (tx) => {
     await lockSchedule(tx);
-    const generation = await tx.timetableGeneration.findUnique({
-      where: { id: generationId },
-      include: {
-        entries: {
-          include: {
-            slot: { select: { startMinutes: true, endMinutes: true } },
-            plannedSession: { select: { id: true, type: true, plan: { select: { id: true, subjectId: true, sectionId: true, semester: true, academicYear: true, facultyId: true } } } },
-          },
-        },
-      },
-    });
+    const generation = await tx.timetableGeneration.findUnique({ where: { id: generationId }, include: draftInclude });
     if (!generation || generation.status !== "DRAFT") throw AppError.conflict("This draft is no longer available to publish");
     if (!generation.entries.length) throw AppError.validation("The draft has no lectures to publish");
+    const unscheduled = reportOf(generation).unscheduled?.length ?? 0;
+    if (unscheduled > 0 && !opts.acknowledgeUnscheduled) throw AppError.validation(`${unscheduled} session(s) stay unscheduled. Review them and acknowledge before publishing.`);
 
-    const taken = await tx.lectureSession.findMany({
-      where: { kind: "BASELINE", status: { in: [...LIVE_STATUSES] }, plannedSessionId: { in: generation.entries.map((e) => e.plannedSessionId) } },
-      select: { plannedSessionId: true },
-    });
-    if (taken.length) throw AppError.conflict("Some topics were scheduled after this draft was generated. Regenerate the timetable.");
+    const { taken, past, conflicts } = await validateDraft(tx, calendar, generation);
+    if (taken > 0) throw AppError.conflict("Some topics were scheduled after this draft was generated. Regenerate the timetable.");
+    if (past > 0) throw AppError.conflict("Some lectures in this draft are now in the past. Regenerate the timetable.");
+    if (conflicts.length) throw new AppError("CONFLICT", `Publishing would create ${conflicts.length} conflict(s). Regenerate the timetable.`, conflicts.slice(0, 20));
 
-    const calendarInput = toCalendarInput(calendar);
-    const placements = generation.entries.map((e) => ({
-      plannedSessionId: e.plannedSessionId,
-      type: e.plannedSession.type,
-      date: isoDate(e.date),
-      slotId: e.slotId,
-      startMinutes: e.slot.startMinutes,
-      endMinutes: e.slot.endMinutes,
-      roomId: e.roomId,
-      facultyId: e.plannedSession.plan.facultyId,
-      sectionId: e.plannedSession.plan.sectionId,
-    }));
-    const today = todayIso();
-    if (placements.some((p) => p.date < today)) throw AppError.conflict("Some lectures in this draft are now in the past. Regenerate the timetable.");
-    const busy = await loadBusy(tx, { start: calendarInput.startDate, end: calendarInput.endDate });
-    const conflicts = findConflicts(calendarInput, placements, busy);
-    if (conflicts.length) {
-      throw new AppError("CONFLICT", `Publishing would create ${conflicts.length} conflict(s). Regenerate the timetable.`, conflicts.slice(0, 20));
-    }
-
-    await tx.lectureSession.createMany({
+    const created = await tx.lectureSession.createManyAndReturn({
+      select: { id: true, date: true, startMinutes: true, endMinutes: true, roomId: true },
       data: generation.entries.map((e) => ({
         kind: "BASELINE" as const,
         plannedSessionId: e.plannedSessionId,
@@ -299,14 +482,18 @@ export async function publishDraft(actor: Actor, generationId: string): Promise<
         createdById: actor.userId,
       })),
     });
+    // Every published lecture starts its own change history, so "original schedule" is always answerable.
+    await tx.lectureChange.createMany({
+      data: created.map((l) => ({ sessionId: l.id, action: "CREATED" as const, toDate: l.date, toStart: l.startMinutes, toEnd: l.endMinutes, toRoom: l.roomId, reason: `${PUBLISHED_REASON_PREFIX} v${generation.version}`, actorId: actor.userId, actorLabel: actorLabel(actor) })),
+    });
     await tx.timetableGeneration.update({ where: { id: generation.id }, data: { status: "PUBLISHED", publishedAt: new Date(), publishedById: actor.userId } });
     await recordAudit(tx, {
       actor: auditActor(actor),
       action: "TIMETABLE_PUBLISHED",
       targetType: "SCHEDULE",
       targetId: generation.id,
-      summary: `Published timetable v${generation.version} (${generation.entries.length} lectures)`,
-      changes: { lectures: generation.entries.length },
+      summary: `Published timetable v${generation.version} (${generation.entries.length} lectures${unscheduled ? `, ${unscheduled} left unscheduled` : ""})`,
+      changes: { lectures: generation.entries.length, unscheduled, acknowledgedUnscheduled: unscheduled > 0 },
     });
     return {
       published: generation.entries.length,

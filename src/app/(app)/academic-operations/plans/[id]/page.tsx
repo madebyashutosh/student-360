@@ -33,7 +33,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
           <div className="overflow-x-auto"><ChangesTable changes={changes} /></div>
         </Section>
       )}
-      <HelpReferences actor={actor} to={["aoPlans", "aoPlanEdits", "aoSchedule", "aoChanges", "aoProgress"]} />
+      <HelpReferences actor={actor} to={["aoPlans", "aoPlanEdits", "aoTimetable", "aoChanges", "aoProgress"]} />
     </>
   );
 }

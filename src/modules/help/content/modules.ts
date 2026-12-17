@@ -114,7 +114,7 @@ export const MODULE_GUIDES: Record<string, ModuleGuideContent> = {
       "Every reschedule, cancellation and completion keeps the original schedule and is audited.",
     ],
     errors: [NOT_VISIBLE, FORBIDDEN],
-    related: ["guide:ao-overview", "guide:ao-plans", "guide:ao-calendar", "guide:ao-timetable", "guide:ao-schedule", "guide:ao-extra-classes", "guide:ao-progress", "guide:ao-alerts", "guide:ao-changes", "guide:ao-my-lectures", "role:ACADEMIC_COORDINATOR", ...COMMON],
+    related: ["guide:ao-overview", "guide:ao-plans", "guide:ao-calendar", "guide:ao-timetable", "guide:ao-progress", "guide:ao-changes", "role:ACADEMIC_COORDINATOR", ...COMMON],
   },
   attendance: {
     summary: "Session-wise attendance, percentages, configurable eligibility thresholds, imports and reports.",

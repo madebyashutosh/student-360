@@ -1,4 +1,4 @@
-import type { GenerationReport, LectureTypeValue, SlotPatternValue } from "./engine";
+import type { Conflict, GenerationReport, LectureTypeValue, SlotPatternValue, UnscheduledReason } from "./engine";
 import type { HealthStatus, ProgressSummary, WeekPoint } from "./calc";
 
 export const MODULE = "academic-operations";
@@ -65,6 +65,11 @@ export const CHANGE_ACTION_LABELS = {
 export type ChangeActionValue = keyof typeof CHANGE_ACTION_LABELS;
 
 export const MAX_PLAN_SESSIONS = 300;
+
+/** Reasons the publish step and plan-faculty propagation write on the per-class rows they create. The Change History hides
+ *  those rows because the publication / plan event already says it once. */
+export const PUBLISHED_REASON_PREFIX = "Published in timetable";
+export const PLAN_FACULTY_REASON = "Plan faculty changed";
 
 // ---------------------------------------------------------------------------------------------
 // Views
@@ -301,6 +306,8 @@ export interface LectureView {
 }
 
 export interface LectureFilter {
+  /** One lecture plan (a subject in a section). Narrows plan-based reports; scope is still applied first. */
+  plan?: string;
   calendarId?: string;
   dept?: string;
   program?: string;
@@ -394,6 +401,9 @@ export interface SubjectProgress {
   health: { status: HealthStatus; behindPercent: number; reasons: string[] };
   upcoming: { id: string; date: string; startMinutes: number; type: LectureTypeValue; topic: string | null }[];
   attendance: AttendanceRisk | null;
+  /** Required sessions that cannot fit in the remaining free slots. */
+  capacityShortfall: number;
+  timetable: TimetableState;
 }
 
 export interface AttendanceRisk {
@@ -403,22 +413,85 @@ export interface AttendanceRisk {
   threshold: number | null;
 }
 
+/** Whether a section's required lectures are all on the timetable, and if not, why. */
+export type TimetableState = "COMPLETE" | "INCOMPLETE" | "INSUFFICIENT_CAPACITY" | "NO_PLAN";
+export const TIMETABLE_STATE_LABELS: Record<TimetableState, string> = {
+  COMPLETE: "Timetable complete",
+  INCOMPLETE: "Incomplete timetable",
+  INSUFFICIENT_CAPACITY: "Insufficient capacity",
+  NO_PLAN: "No lecture plan",
+};
+
+/** One section in one semester: its subjects' required and extra counts added up, with schedule pace computed on the sums. */
+export interface SectionProgress {
+  sectionId: string;
+  sectionName: string;
+  programLabel: string;
+  departmentId: string;
+  academicYear: string;
+  semester: number;
+  plans: number;
+  progress: ProgressSummary;
+  completionPercent: number | null;
+  expectedPercent: number | null;
+  /** Schedule pace of the whole section, from the same formula as a subject's. */
+  health: { status: HealthStatus; behindPercent: number; reasons: string[] };
+  timetable: TimetableState;
+  capacityShortfall: number;
+  attendanceBelow: number;
+  /** Subjects of the section by schedule pace. */
+  subjectHealth: { onTrack: number; attention: number; critical: number };
+}
+
+export type AttentionKind = "NO_PLAN" | "INCOMPLETE_TIMETABLE" | "CAPACITY" | "SCHEDULE_PACE" | "ATTENDANCE" | "UNMARKED";
+export const ATTENTION_LABELS: Record<AttentionKind, string> = {
+  NO_PLAN: "No lecture plan",
+  INCOMPLETE_TIMETABLE: "Unscheduled required lectures",
+  CAPACITY: "Capacity shortage",
+  SCHEDULE_PACE: "Schedule pace below expectation",
+  ATTENDANCE: "Attendance risk",
+  UNMARKED: "Past classes not marked",
+};
+
+export interface AttentionItem {
+  kind: AttentionKind;
+  severity: "CRITICAL" | "ATTENTION";
+  sectionId: string;
+  sectionName: string;
+  programLabel: string;
+  subjectCode: string | null;
+  message: string;
+}
+
 export interface OverviewData {
   totals: {
     required: number;
     scheduled: number;
     completed: number;
     pending: number;
+    /** Required sessions with no live lecture. */
+    unscheduled: number;
+    extraScheduled: number;
     extraCompleted: number;
+    /** Required lecture records that were cancelled or not conducted. */
     cancelled: number;
+    /** Every class, required and extra, by status. */
+    upcomingClasses: number;
+    cancelledClasses: number;
+    notConductedClasses: number;
+    overdueUnmarked: number;
     onTrack: number;
     attention: number;
     critical: number;
     plans: number;
   };
+  timetable: { sections: number; complete: number; incomplete: number; insufficientCapacity: number; noPlan: number };
   subjects: SubjectProgress[];
+  sections: SectionProgress[];
+  attention: AttentionItem[];
   weekly: WeekPoint[];
-  recentChanges: HistoryEntry[];
+  /** Attendance risk was worked out from a truncated attendance report, so some subjects may be missing from it. */
+  attendanceTruncated: boolean;
 }
 
 export interface FilterOptions {
@@ -538,7 +611,7 @@ export interface ReadinessUnscheduled {
   subjectCode: string;
   sequence: number;
   type: LectureTypeValue;
-  reason: "NO_CAPACITY" | "SEQUENCE_BLOCKED";
+  reason: UnscheduledReason;
   cause: string | null;
   message: string;
   detail: string | null;
@@ -578,3 +651,34 @@ export interface ChangePreview {
   unplaced: { plannedSessionId: string; sequence: number; message: string }[];
   shifted: number;
 }
+
+/** What publishing a draft would do right now, computed with the same validation publishing applies. */
+export interface PublishPreview {
+  generationId: string;
+  version: number;
+  /** Required lectures that would be created. Existing, completed and cancelled lectures are never touched. */
+  lectures: number;
+  bySection: { sectionId: string; sectionName: string; lectures: number }[];
+  bySubject: { planId: string; subjectCode: string; sectionName: string; lectures: number; first: string; last: string }[];
+  /** Planned sessions that stay unscheduled, including ones removed from the draft. Publishing needs acknowledgement. */
+  unscheduled: { plannedSessionId: string; subjectLabel: string; sequence: number; type: LectureTypeValue; reason: UnscheduledReason; detail: string }[];
+  /** Planned sessions that have since received a lecture. */
+  taken: number;
+  /** Entries whose date has passed. */
+  past: number;
+  conflicts: Conflict[];
+  canPublish: boolean;
+  requiresAcknowledgement: boolean;
+}
+
+export const HISTORY_CATEGORIES = ["timetable", "classes", "faculty_room", "calendar", "plans", "syllabus"] as const;
+export type HistoryCategory = (typeof HISTORY_CATEGORIES)[number];
+export const HISTORY_CATEGORY_LABELS: Record<HistoryCategory, string> = {
+  timetable: "Timetable generation and publication",
+  classes: "Classes: added, rescheduled, cancelled, restored, completed",
+  faculty_room: "Faculty and room changes",
+  calendar: "Calendars, section dates and imports",
+  plans: "Lecture plans",
+  syllabus: "Syllabus and teaching progress",
+};
+

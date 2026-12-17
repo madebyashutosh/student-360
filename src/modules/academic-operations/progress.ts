@@ -8,6 +8,7 @@ import { listCalendars, listRooms } from "./calendar";
 import {
   classifyHealth,
   DEFAULT_ALERT_CONFIG,
+  mergeProgress,
   percent,
   sectionShortfall,
   summarizeProgress,
@@ -19,7 +20,6 @@ import {
   type WeekPoint,
 } from "./calc";
 import { BusyIndex, enumerateInstances, freeCapacity, sectionRange, type CalendarInput } from "./engine";
-import { listHistory } from "./history";
 import { loadBusy, loadCalendarRow, loadLectureViews, toCalendarInput, toStudentView, userNames } from "./data";
 import type { AlertConfigInput } from "./schemas";
 import { auditActor, authorizeDepartmentWrite, authorizeSchedule, departmentScope, holdsWide, isFacultyOnly, isStudentOnly, studentPlacement, sectionFilter } from "./scope";
@@ -27,17 +27,18 @@ import {
   isoDate,
   todayIso,
   type AttendanceRisk,
+  type AttentionItem,
   type ChangeView,
   type FilterOptions,
   type LectureFilter,
   type LectureStatusValue,
   type LectureView,
   type OverviewData,
+  type SectionProgress,
+  type TimetableState,
   type SubjectProgress,
 } from "./shared";
 import { programYear } from "@/modules/institution/shared";
-
-const ATTENDANCE_LOOKUP_LIMIT = 25;
 
 /** Rows the actor may see: students their own section, everyone else their department scope. */
 export async function scopedPlanWhere(actor: Actor, filter: LectureFilter): Promise<Prisma.SubjectLecturePlanWhereInput | null> {
@@ -54,6 +55,7 @@ export async function scopedPlanWhere(actor: Actor, filter: LectureFilter): Prom
   }
   if (filter.dept) and.push({ subject: { departmentId: filter.dept } });
   return {
+    ...(filter.plan ? { id: filter.plan } : {}),
     ...sectionFilter(filter),
     ...(filter.semester ? { semester: filter.semester } : {}),
     ...(filter.academicYear ? { academicYear: filter.academicYear } : {}),
@@ -126,13 +128,12 @@ async function loadConfigs(): Promise<{ byDept: Map<string, AlertConfigValues>; 
 
 // Lecture listing -------------------------------------------------------------------------------
 
-/** Timetable data: scheduled and recorded lectures filtered by the usual dimensions and the viewer's scope. */
-export async function listLectures(actor: Actor, filter: LectureFilter): Promise<LectureView[]> {
-  await authorizeSchedule(actor, "VIEW", "schedule:read");
+/** Lecture rows the actor may see, narrowed by the usual filters: students their own section, faculty-only users their own classes, others their departments. */
+export async function scopedLectureWhere(actor: Actor, filter: LectureFilter): Promise<Prisma.LectureSessionWhereInput | null> {
   const and: Prisma.LectureSessionWhereInput[] = [];
   if (isStudentOnly(actor)) {
     const placement = await studentPlacement(actor.userId);
-    if (!placement.sectionId) return [];
+    if (!placement.sectionId) return null;
     and.push({ sectionId: placement.sectionId });
   } else {
     const scope = departmentScope(actor, "schedule:read");
@@ -140,7 +141,7 @@ export async function listLectures(actor: Actor, filter: LectureFilter): Promise
     if (isFacultyOnly(actor)) and.push({ facultyId: actor.userId });
   }
   if (filter.dept) and.push({ subject: { departmentId: filter.dept } });
-  const where: Prisma.LectureSessionWhereInput = {
+  return {
     ...(filter.calendarId ? { calendarId: filter.calendarId } : {}),
     ...sectionFilter(filter),
     ...(filter.semester ? { semester: filter.semester } : {}),
@@ -155,26 +156,62 @@ export async function listLectures(actor: Actor, filter: LectureFilter): Promise
       : {}),
     AND: and,
   };
+}
+
+/**
+ * Timetable data: scheduled and recorded lectures filtered by the usual dimensions and the viewer's scope. Every matching
+ * lecture is returned (callers bound it with a date range), so a large department is never silently cut off.
+ */
+export async function listLectures(actor: Actor, filter: LectureFilter): Promise<LectureView[]> {
+  await authorizeSchedule(actor, "VIEW", "schedule:read");
+  const where = await scopedLectureWhere(actor, filter);
+  if (!where) return [];
   const views = await loadLectureViews(prisma, where);
   return isStudentOnly(actor) ? views.map(toStudentView) : views;
 }
 
 // Progress --------------------------------------------------------------------------------------
 
-async function attendanceRisk(actor: Actor, plan: { subjectId: string; sectionId: string; semester: number; academicYear: string }, margin: number): Promise<AttendanceRisk | null> {
-  try {
-    const report = await getEligibilityReport(actor, { subject: plan.subjectId, section: plan.sectionId, semester: plan.semester, academicYear: plan.academicYear }, "subject");
-    const evaluated = report.rows.filter((r) => r.status !== "NOT_EVALUATED");
-    return {
-      evaluated: evaluated.length,
-      below: evaluated.filter((r) => r.status === "BELOW_THRESHOLD").length,
-      approaching: evaluated.filter((r) => r.status === "ELIGIBLE" && r.percent !== null && r.threshold !== null && r.percent - r.threshold <= margin).length,
-      threshold: report.rows.find((r) => r.threshold !== null)?.threshold ?? null,
-    };
-  } catch {
-    // The viewer has no attendance access, so no indicator is shown.
-    return null;
+/** Staff-level reports are for people who run or teach the schedule; students see their own timetable only. */
+export function assertStaffReport(actor: Actor): void {
+  if (isStudentOnly(actor)) throw AppError.forbidden("Academic operations reports are available to staff only");
+}
+
+/**
+ * Attendance risk for many plans at once: one eligibility report per department, year and semester instead of one per
+ * plan. Rows are matched to a plan by subject, program, admission year and section name. A viewer without attendance
+ * access gets no indicator. `truncated` reports when the attendance report itself was cut off.
+ */
+async function attendanceRiskByPlan(
+  actor: Actor,
+  plans: { id: string; subjectId: string; sectionName: string; admissionYear: number; programName: string; departmentId: string; academicYear: string; semester: number; margin: number }[],
+): Promise<{ risks: Map<string, AttendanceRisk>; truncated: boolean }> {
+  const risks = new Map<string, AttendanceRisk>();
+  let truncated = false;
+  const groups = new Map<string, typeof plans>();
+  for (const p of plans) groups.set(`${p.departmentId}|${p.academicYear}|${p.semester}`, [...(groups.get(`${p.departmentId}|${p.academicYear}|${p.semester}`) ?? []), p]);
+  for (const group of groups.values()) {
+    const { departmentId, academicYear, semester } = group[0];
+    try {
+      const report = await getEligibilityReport(actor, { dept: departmentId, academicYear, semester }, "subject");
+      truncated ||= report.truncated;
+      const bySubject = new Map<string, typeof report.rows>();
+      for (const r of report.rows) if (r.subjectId) bySubject.set(r.subjectId, [...(bySubject.get(r.subjectId) ?? []), r]);
+      for (const plan of group) {
+        const rows = (bySubject.get(plan.subjectId) ?? []).filter((r) => r.section === plan.sectionName && r.admissionYear === plan.admissionYear && r.program === plan.programName);
+        const evaluated = rows.filter((r) => r.status !== "NOT_EVALUATED");
+        risks.set(plan.id, {
+          evaluated: evaluated.length,
+          below: evaluated.filter((r) => r.status === "BELOW_THRESHOLD").length,
+          approaching: evaluated.filter((r) => r.status === "ELIGIBLE" && r.percent !== null && r.threshold !== null && r.percent - r.threshold <= plan.margin).length,
+          threshold: rows.find((r) => r.threshold !== null)?.threshold ?? null,
+        });
+      }
+    } catch {
+      // No attendance access for this viewer: no indicator is shown.
+    }
   }
+  return { risks, truncated };
 }
 
 function dateRange(calendars: { start: string; end: string }[]) {
@@ -183,33 +220,49 @@ function dateRange(calendars: { start: string; end: string }[]) {
   return starts.length ? { start: starts[0], end: ends[ends.length - 1] } : null;
 }
 
+const timetableState = (p: { required: number; unscheduled: number }, shortfall: number): TimetableState => (p.required === 0 ? "NO_PLAN" : shortfall > 0 ? "INSUFFICIENT_CAPACITY" : p.unscheduled > 0 ? "INCOMPLETE" : "COMPLETE");
+
+/**
+ * The one calculation behind Overview, Progress and the progress API: every plan in the viewer's scope (no row limit), its
+ * required and extra counts, schedule pace, capacity and attendance risk, rolled up by section. Required and extra lectures
+ * stay in separate counters throughout. Queries are batched per report, never per plan.
+ */
 export async function getOverview(actor: Actor, filter: LectureFilter): Promise<OverviewData> {
   await authorizeSchedule(actor, "VIEW", "schedule:read");
+  assertStaffReport(actor);
   const where = await scopedPlanWhere(actor, filter);
-  const empty: OverviewData = { totals: { required: 0, scheduled: 0, completed: 0, pending: 0, extraCompleted: 0, cancelled: 0, onTrack: 0, attention: 0, critical: 0, plans: 0 }, subjects: [], weekly: [], recentChanges: [] };
+  const empty: OverviewData = {
+    totals: { required: 0, scheduled: 0, completed: 0, pending: 0, unscheduled: 0, extraScheduled: 0, extraCompleted: 0, cancelled: 0, upcomingClasses: 0, cancelledClasses: 0, notConductedClasses: 0, overdueUnmarked: 0, onTrack: 0, attention: 0, critical: 0, plans: 0 },
+    timetable: { sections: 0, complete: 0, incomplete: 0, insufficientCapacity: 0, noPlan: 0 },
+    subjects: [],
+    sections: [],
+    attention: [],
+    weekly: [],
+    attendanceTruncated: false,
+  };
   if (!where) return empty;
 
   const plans = await prisma.subjectLecturePlan.findMany({
     where,
     include: {
       subject: { select: { code: true, name: true, departmentId: true } },
-      section: { select: { name: true, admissionYear: true, program: { select: { code: true } } } },
+      section: { select: { name: true, admissionYear: true, program: { select: { code: true, name: true } } } },
       sessions: { select: { id: true, type: true, sequence: true }, orderBy: { sequence: "asc" } },
-      lectures: { select: { kind: true, type: true, status: true, plannedSessionId: true, date: true, originalDate: true, actualDate: true, id: true, startMinutes: true, endMinutes: true, facultyId: true } },
+      lectures: { select: { id: true, kind: true, type: true, status: true, plannedSessionId: true, date: true, originalDate: true, actualDate: true, startMinutes: true, topic: true, plannedSession: { select: { topic: true } } } },
     },
     orderBy: [{ subject: { code: "asc" } }, { section: { name: "asc" } }],
-    take: 300,
   });
-  if (!plans.length) return empty;
 
   const today = todayIso();
   const [names, configs] = await Promise.all([userNames(prisma, plans.map((p) => p.facultyId)), loadConfigs()]);
 
   // Free capacity per calendar, computed once and filtered per plan.
-  const calendarRows = await prisma.semesterCalendar.findMany({
-    where: { OR: plans.map((p) => ({ departmentId: p.subject.departmentId, academicYear: p.academicYear, semester: p.semester })) },
-    select: { id: true, departmentId: true, academicYear: true, semester: true },
-  });
+  const calendarRows = plans.length
+    ? await prisma.semesterCalendar.findMany({
+        where: { OR: [...new Map(plans.map((p) => [`${p.subject.departmentId}|${p.academicYear}|${p.semester}`, { departmentId: p.subject.departmentId, academicYear: p.academicYear, semester: p.semester }])).values()] },
+        select: { id: true, departmentId: true, academicYear: true, semester: true },
+      })
+    : [];
   const calendars = new Map<string, { id: string; input: CalendarInput; start: string; end: string; instancesOf: (sectionId: string) => ReturnType<typeof enumerateInstances>["instances"]; busy: BusyIndex }>();
   for (const c of calendarRows) {
     const row = await loadCalendarRow(prisma, c.id);
@@ -264,25 +317,25 @@ export async function getOverview(actor: Actor, filter: LectureFilter): Promise<
     for (const [planId, share] of byPlan) shortfalls.set(planId, share);
   }
 
+  const { risks, truncated } = await attendanceRiskByPlan(
+    actor,
+    plans
+      .filter((p) => (prepared.get(p.id)?.progress.total.completed ?? 0) > 0)
+      .map((p) => ({ id: p.id, subjectId: p.subjectId, sectionName: p.section.name, admissionYear: p.section.admissionYear, programName: p.section.program.name, departmentId: p.subject.departmentId, academicYear: p.academicYear, semester: p.semester, margin: (configs.byDept.get(p.subject.departmentId) ?? configs.institution).attendanceMarginPercent })),
+  );
+
   const subjects: SubjectProgress[] = [];
   const allFacts: SessionFact[] = [];
-  let lookups = 0;
   for (const plan of plans) {
     const { facts, progress } = prepared.get(plan.id) as NonNullable<ReturnType<typeof prepared.get>>;
     allFacts.push(...facts);
     const config = configs.byDept.get(plan.subject.departmentId) ?? configs.institution;
     const shortfall = shortfalls.get(plan.id) ?? 0;
     const health = classifyHealth({ required: progress.total.required, completed: progress.total.completed, expected: progress.total.expected, cancelled: progress.total.cancelled, unscheduled: progress.total.unscheduled, capacityShortfall: shortfall }, config);
-
     const upcoming = plan.lectures
       .filter((l) => l.status === "SCHEDULED" && isoDate(l.date) >= today)
       .sort((a, b) => a.date.getTime() - b.date.getTime() || a.startMinutes - b.startMinutes)
       .slice(0, 3);
-    const upcomingTopics = upcoming.length
-      ? await prisma.lectureSession.findMany({ where: { id: { in: upcoming.map((u) => u.id) } }, select: { id: true, topic: true, plannedSession: { select: { topic: true } } } })
-      : [];
-
-    const risk = lookups < ATTENDANCE_LOOKUP_LIMIT && progress.total.completed > 0 ? (lookups++, await attendanceRisk(actor, plan, config.attendanceMarginPercent)) : null;
 
     subjects.push({
       planId: plan.id,
@@ -301,54 +354,149 @@ export async function getOverview(actor: Actor, filter: LectureFilter): Promise<
       completionPercent: percent(progress.total.completed, progress.total.required),
       expectedPercent: percent(progress.total.expected, progress.total.required),
       health,
-      upcoming: upcoming.map((u) => ({ id: u.id, date: isoDate(u.date), startMinutes: u.startMinutes, type: u.type, topic: upcomingTopics.find((t) => t.id === u.id)?.plannedSession?.topic ?? upcomingTopics.find((t) => t.id === u.id)?.topic ?? null })),
-      attendance: risk,
+      upcoming: upcoming.map((u) => ({ id: u.id, date: isoDate(u.date), startMinutes: u.startMinutes, type: u.type, topic: u.plannedSession?.topic ?? u.topic ?? null })),
+      attendance: risks.get(plan.id) ?? null,
+      capacityShortfall: shortfall,
+      timetable: timetableState(progress.total, shortfall),
     });
   }
 
-  const totals = subjects.reduce(
-    (acc, s) => ({
-      required: acc.required + s.progress.total.required,
-      scheduled: acc.scheduled + s.progress.total.scheduled,
-      completed: acc.completed + s.progress.total.completed,
-      pending: acc.pending + s.progress.total.pending,
-      extraCompleted: acc.extraCompleted + s.progress.total.extraCompleted,
-      cancelled: acc.cancelled + s.progress.total.cancelled,
-      onTrack: acc.onTrack + (s.health.status === "ON_TRACK" ? 1 : 0),
-      attention: acc.attention + (s.health.status === "ATTENTION" ? 1 : 0),
-      critical: acc.critical + (s.health.status === "CRITICAL" ? 1 : 0),
-      plans: acc.plans + 1,
-    }),
-    { required: 0, scheduled: 0, completed: 0, pending: 0, extraCompleted: 0, cancelled: 0, onTrack: 0, attention: 0, critical: 0, plans: 0 },
-  );
+  // Section roll-up: the same schedule-pace formula applied to the section's summed counts.
+  const bySection = new Map<string, SubjectProgress[]>();
+  for (const s of subjects) bySection.set(`${s.sectionId}|${s.academicYear}|${s.semester}`, [...(bySection.get(`${s.sectionId}|${s.academicYear}|${s.semester}`) ?? []), s]);
+  const sections: SectionProgress[] = [...bySection.values()].map((list) => {
+    const progress = mergeProgress(list.map((s) => s.progress));
+    const shortfall = list.reduce((n, s) => n + s.capacityShortfall, 0);
+    const config = configs.byDept.get(list[0].departmentId) ?? configs.institution;
+    const t = progress.total;
+    return {
+      sectionId: list[0].sectionId,
+      sectionName: list[0].sectionName,
+      programLabel: list[0].programLabel,
+      departmentId: list[0].departmentId,
+      academicYear: list[0].academicYear,
+      semester: list[0].semester,
+      plans: list.length,
+      progress,
+      completionPercent: percent(t.completed, t.required),
+      expectedPercent: percent(t.expected, t.required),
+      health: classifyHealth({ required: t.required, completed: t.completed, expected: t.expected, cancelled: t.cancelled, unscheduled: t.unscheduled, capacityShortfall: shortfall }, config),
+      timetable: timetableState(t, shortfall),
+      capacityShortfall: shortfall,
+      attendanceBelow: list.reduce((n, s) => n + (s.attendance?.below ?? 0), 0),
+      subjectHealth: { onTrack: list.filter((s) => s.health.status === "ON_TRACK").length, attention: list.filter((s) => s.health.status === "ATTENTION").length, critical: list.filter((s) => s.health.status === "CRITICAL").length },
+    };
+  });
+
+  // Sections that are on a semester calendar but have no lecture plan at all are not ready either. Only reported for an
+  // unnarrowed view, because a subject or faculty filter would make every other section look planless.
+  if (!filter.subject && !filter.faculty && !isFacultyOnly(actor)) {
+    const scope = departmentScope(actor, "schedule:read");
+    const assignments = await prisma.sectionCalendarAssignment.findMany({
+      where: {
+        calendar: { ...(scope ? { departmentId: { in: scope } } : {}), ...(filter.dept ? { departmentId: filter.dept } : {}), ...(filter.academicYear ? { academicYear: filter.academicYear } : {}), ...(filter.semester ? { semester: filter.semester } : {}) },
+        section: { isActive: true, ...sectionFilter(filter).section, ...(filter.section ? { id: filter.section } : {}) },
+      },
+      select: { sectionId: true, calendar: { select: { departmentId: true, academicYear: true, semester: true } }, section: { select: { name: true, admissionYear: true, program: { select: { code: true } } } } },
+    });
+    for (const a of assignments) {
+      if (bySection.has(`${a.sectionId}|${a.calendar.academicYear}|${a.calendar.semester}`)) continue;
+      sections.push({
+        sectionId: a.sectionId,
+        sectionName: a.section.name,
+        programLabel: programYear(a.section.program.code, a.section.admissionYear),
+        departmentId: a.calendar.departmentId,
+        academicYear: a.calendar.academicYear,
+        semester: a.calendar.semester,
+        plans: 0,
+        progress: mergeProgress([]),
+        completionPercent: null,
+        expectedPercent: null,
+        health: { status: "NOT_PLANNED", behindPercent: 0, reasons: ["No lecture plan exists for this section and semester"] },
+        timetable: "NO_PLAN",
+        capacityShortfall: 0,
+        attendanceBelow: 0,
+        subjectHealth: { onTrack: 0, attention: 0, critical: 0 },
+      });
+    }
+  }
+  sections.sort((a, b) => a.programLabel.localeCompare(b.programLabel) || a.sectionName.localeCompare(b.sectionName));
+
+  const attention: AttentionItem[] = [];
+  for (const sec of sections) {
+    const base = { sectionId: sec.sectionId, sectionName: sec.sectionName, programLabel: sec.programLabel };
+    if (sec.timetable === "NO_PLAN") attention.push({ ...base, kind: "NO_PLAN", severity: "ATTENTION", subjectCode: null, message: "No lecture plan exists for this section and semester" });
+  }
+  for (const s of subjects) {
+    const base = { sectionId: s.sectionId, sectionName: s.sectionName, programLabel: s.programLabel, subjectCode: s.subjectCode };
+    const t = s.progress.total;
+    if (s.timetable === "INSUFFICIENT_CAPACITY") attention.push({ ...base, kind: "CAPACITY", severity: "CRITICAL", message: `${s.capacityShortfall} required lecture(s) may not fit in the remaining free slots` });
+    else if (t.unscheduled > 0) attention.push({ ...base, kind: "INCOMPLETE_TIMETABLE", severity: "ATTENTION", message: `${t.unscheduled} required lecture(s) are not scheduled` });
+    if (s.health.behindPercent > 0 && (s.health.status === "CRITICAL" || s.health.status === "ATTENTION") && s.health.reasons.some((r) => r.includes("behind the schedule"))) {
+      attention.push({ ...base, kind: "SCHEDULE_PACE", severity: s.health.status === "CRITICAL" ? "CRITICAL" : "ATTENTION", message: `Schedule pace is ${s.health.behindPercent} points behind the expected completion` });
+    }
+    if ((s.attendance?.below ?? 0) > 0) attention.push({ ...base, kind: "ATTENDANCE", severity: "ATTENTION", message: `${s.attendance?.below} student(s) below the attendance threshold` });
+    if (s.progress.overdueUnmarked > 0) attention.push({ ...base, kind: "UNMARKED", severity: "ATTENTION", message: `${s.progress.overdueUnmarked} past class(es) are not marked yet` });
+  }
+  attention.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === "CRITICAL" ? -1 : 1));
+
+  const merged = mergeProgress(subjects.map((s) => s.progress));
+  const totals = {
+    required: merged.total.required,
+    scheduled: merged.total.scheduled,
+    completed: merged.total.completed,
+    pending: merged.total.pending,
+    unscheduled: merged.total.unscheduled,
+    extraScheduled: merged.total.extraScheduled,
+    extraCompleted: merged.total.extraCompleted,
+    cancelled: merged.total.cancelled,
+    upcomingClasses: merged.records.upcoming,
+    cancelledClasses: merged.records.cancelled,
+    notConductedClasses: merged.records.notConducted,
+    overdueUnmarked: merged.overdueUnmarked,
+    onTrack: subjects.filter((s) => s.health.status === "ON_TRACK").length,
+    attention: subjects.filter((s) => s.health.status === "ATTENTION").length,
+    critical: subjects.filter((s) => s.health.status === "CRITICAL").length,
+    plans: subjects.length,
+  };
+  const timetable = {
+    sections: sections.length,
+    complete: sections.filter((s) => s.timetable === "COMPLETE").length,
+    incomplete: sections.filter((s) => s.timetable === "INCOMPLETE").length,
+    insufficientCapacity: sections.filter((s) => s.timetable === "INSUFFICIENT_CAPACITY").length,
+    noPlan: sections.filter((s) => s.timetable === "NO_PLAN").length,
+  };
 
   const planIds = plans.map((p) => p.id);
-  const changeRows = await prisma.lectureChange.findMany({ where: { session: { planId: { in: planIds } } }, select: { action: true, toDate: true } });
   const range = dateRange([...calendars.values()]);
-  const weekly: WeekPoint[] = range
-    ? weeklySeries(allFacts, changeRows.filter((c) => c.action === "RESCHEDULED" && c.toDate).map((c) => isoDate(c.toDate as Date)), range)
-    : [];
-  const recentChanges = await listHistory(actor, { planIds }, 12);
-  return { totals, subjects, weekly, recentChanges };
+  const changeRows = planIds.length ? await prisma.lectureChange.findMany({ where: { action: "RESCHEDULED", toDate: { not: null }, session: { planId: { in: planIds } } }, select: { toDate: true } }) : [];
+  const weekly: WeekPoint[] = range ? weeklySeries(allFacts, changeRows.map((c) => isoDate(c.toDate as Date)), range) : [];
+  return { totals, timetable, subjects, sections, attention, weekly, attendanceTruncated: truncated };
 }
 
 // Changes / history -------------------------------------------------------------------------------
 
-export async function listChanges(actor: Actor, filter: { planIds?: string[]; lectureId?: string }, take = 50): Promise<ChangeView[]> {
-  await authorizeSchedule(actor, "VIEW", "schedule:read");
-  // Change history names staff and reasons; students never see it.
-  if (isStudentOnly(actor)) return [];
+/** Lecture-change rows the actor may see (students none; faculty-only users their own classes; others their departments). */
+export function lectureChangeWhere(actor: Actor, filter: { planIds?: string[]; lectureId?: string; sectionId?: string; subjectId?: string }): Prisma.LectureChangeWhereInput {
   const and: Prisma.LectureChangeWhereInput[] = [];
   const scope = departmentScope(actor, "schedule:read");
   if (scope) and.push({ session: { subject: { departmentId: { in: scope } } } });
   if (isFacultyOnly(actor)) and.push({ session: { facultyId: actor.userId } });
   if (filter.planIds) and.push({ session: { planId: { in: filter.planIds } } });
   if (filter.lectureId) and.push({ sessionId: filter.lectureId });
+  if (filter.sectionId) and.push({ session: { sectionId: filter.sectionId } });
+  if (filter.subjectId) and.push({ session: { subjectId: filter.subjectId } });
+  return { AND: and };
+}
+
+/** Lecture changes as readable rows, newest first. The caller supplies an already scoped `where`. */
+export async function loadChangeViews(where: Prisma.LectureChangeWhereInput, page: { take: number; skip?: number }): Promise<ChangeView[]> {
   const rows = await prisma.lectureChange.findMany({
-    where: { AND: and },
+    where,
     include: { session: { select: { type: true, subject: { select: { code: true, name: true } }, section: { select: { name: true } } } } },
-    orderBy: { createdAt: "desc" },
-    take,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: page.take,
+    skip: page.skip ?? 0,
   });
   const names = await userNames(prisma, rows.flatMap((r) => [r.fromFacultyId, r.toFacultyId]));
   const iso = (d: Date | null) => (d ? isoDate(d) : null);
@@ -378,6 +526,14 @@ export async function listChanges(actor: Actor, filter: { planIds?: string[]; le
   }));
 }
 
+/** One class's change history (the class drawer) or a plan's. Not paginated: a single class has a short history. */
+export async function listChanges(actor: Actor, filter: { planIds?: string[]; lectureId?: string }, take = 100): Promise<ChangeView[]> {
+  await authorizeSchedule(actor, "VIEW", "schedule:read");
+  // Change history names staff and reasons; students never see it.
+  if (isStudentOnly(actor)) return [];
+  return loadChangeViews(lectureChangeWhere(actor, filter), { take });
+}
+
 // Filter options ----------------------------------------------------------------------------------
 
 export async function getFilterOptions(actor: Actor): Promise<FilterOptions> {
@@ -392,11 +548,11 @@ export async function getFilterOptions(actor: Actor): Promise<FilterOptions> {
       select: { id: true, programId: true, name: true, admissionYear: true, program: { select: { code: true, departmentId: true } } },
       orderBy: [{ program: { code: "asc" } }, { admissionYear: "desc" }, { name: "asc" }],
     }),
-    prisma.subject.findMany({ where: { isActive: true, ...(scope ? { departmentId: { in: scope } } : {}) }, select: { id: true, code: true, name: true, departmentId: true, semester: true }, orderBy: { code: "asc" }, take: 1000 }),
+    prisma.subject.findMany({ where: { isActive: true, ...(scope ? { departmentId: { in: scope } } : {}) }, select: { id: true, code: true, name: true, departmentId: true, semester: true }, orderBy: { code: "asc" } }),
     isFacultyOnly(actor)
       ? Promise.resolve([{ id: actor.userId, name: actor.name ?? actor.email ?? "Me" }])
       : holdsWide(actor, "schedule:read")
-      ? prisma.user.findMany({ where: { roles: { some: { role: "FACULTY" } }, profile: { status: "ACTIVE", ...(scope ? { departmentId: { in: scope } } : {}) } }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 500 })
+      ? prisma.user.findMany({ where: { roles: { some: { role: "FACULTY" } }, profile: { status: "ACTIVE", ...(scope ? { departmentId: { in: scope } } : {}) } }, select: { id: true, name: true }, orderBy: { name: "asc" } })
       : Promise.resolve([]),
     prisma.subjectLecturePlan.findMany({ where: scope ? { subject: { departmentId: { in: scope } } } : {}, distinct: ["academicYear"], select: { academicYear: true }, orderBy: { academicYear: "desc" } }),
     listRooms(actor),

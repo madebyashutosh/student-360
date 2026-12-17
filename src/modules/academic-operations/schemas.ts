@@ -214,6 +214,12 @@ export const generateSchema = z.object({
 /** NEW_ONLY schedules only the sessions that still have no lecture. A later REVISE mode may also move future lectures. */
 export const REVISION_MODES = ["NEW_ONLY"] as const;
 export const revisionSchema = z.object({ mode: z.enum(REVISION_MODES).default("NEW_ONLY"), fromDate: dateOnly.optional(), softPreferences: z.boolean().optional() });
+export const draftMoveSchema = z.object({ date: dateOnly, slotId: uuid, roomId: optionalUuid });
+export const draftRemoveSchema = z.object({ reason: reason("A reason for removing the session from the draft") });
+export const publishSchema = z.object({
+  /** Required when sessions stay unscheduled (including ones removed from the draft). */
+  acknowledgeUnscheduled: z.boolean().default(false),
+});
 export const readinessSchema = z.object({ calendarId: uuid, sectionIds: z.array(uuid).max(200).optional(), fromDate: dateOnly.optional(), softPreferences: z.boolean().optional() });
 
 // Schedule changes ----------------------------------------------------------------------------
@@ -245,6 +251,56 @@ export const extraClassSchema = z.object({
 });
 export type ExtraClassInput = z.infer<typeof extraClassSchema>;
 
+const placementFields = { date: dateOnly, slotId: uuid, facultyId: z.string().min(1, "Select the faculty"), roomId: optionalUuid };
+
+/**
+ * Places a required class on the timetable: either a planned session that has no lecture yet, or a new lecture that is first
+ * added to the plan's demand. A structured plan names the topic (existing or new) and the subtopic the lecture covers.
+ */
+export const requiredClassSchema = z.discriminatedUnion("mode", [
+  z.object({ mode: z.literal("EXISTING"), plannedSessionId: uuid, reason: reason("A reason").optional(), ...placementFields }),
+  z.object({
+    mode: z.literal("NEW"),
+    planId: uuid,
+    type: z.enum(LECTURE_TYPES),
+    topic: z.string().trim().min(2, "Enter a topic").max(200).optional(),
+    durationMinutes: z.coerce.number().int().min(15).max(240).optional(),
+    structure: z
+      .object({
+        topicId: uuid.optional(),
+        newTopic: z.object({ name: z.string().trim().min(1, "Enter the topic name").max(200), moduleTitle: z.string().trim().min(1).max(200).optional() }).optional(),
+        subtopic: z.object({
+          name: z.string().trim().min(1, "Enter the subtopic name").max(200),
+          description: optionalText(1000),
+          estimatedMinutes: z.number().int().min(1).max(600).optional(),
+          expectedSessions: z.number().int().min(1).max(MAX_EXPECTED_SESSIONS).optional(),
+          reference: optionalText(500),
+        }),
+      })
+      .optional(),
+    reason: reason("A reason for the additional lecture"),
+    ...placementFields,
+  }),
+]);
+export type RequiredClassInput = z.infer<typeof requiredClassSchema>;
+
+export const placementPreviewSchema = z.object({
+  subjectId: uuid,
+  sectionId: uuid,
+  academicYear,
+  type: z.enum(LECTURE_TYPES),
+  date: dateOnly,
+  slotId: uuid,
+  facultyId: z.string().min(1),
+  roomId: optionalUuid,
+});
+
+export const lectureChangePreviewSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.enum(["RESCHEDULE", "RESTORE"]), date: dateOnly.optional(), slotId: uuid.optional(), roomId: optionalUuid }),
+  z.object({ kind: z.literal("ROOM"), roomId: z.union([uuid, z.null()]) }),
+  z.object({ kind: z.literal("FACULTY"), facultyId: z.string().min(1, "Select the faculty") }),
+]);
+
 export const convertExtraSchema = z.object({ plannedSessionId: uuid, reason: reason("A reason") });
 
 export const restoreSchema = z.object({
@@ -273,10 +329,7 @@ export const completeSchema = z.object({
   attendanceSessionId: uuid.optional(),
 });
 
-export const statusSchema = z.object({
-  status: z.enum(["SCHEDULED", "NOT_CONDUCTED"]),
-  reason: reason("A reason"),
-});
+export const notConductedSchema = z.object({ reason: reason("A reason") });
 
 export const issueSchema = z.object({ note: reason("A description of the issue") });
 
@@ -299,6 +352,7 @@ export type AlertConfigInput = z.infer<typeof alertConfigSchema>;
 // Filters -------------------------------------------------------------------------------------
 
 export const filterSchema = z.object({
+  plan: z.string().uuid().optional().catch(undefined),
   calendarId: z.string().uuid().optional().catch(undefined),
   dept: z.string().uuid().optional().catch(undefined),
   program: z.string().uuid().optional().catch(undefined),
@@ -315,6 +369,17 @@ export const filterSchema = z.object({
   to: dateOnly.optional().catch(undefined),
 });
 export type FilterValues = z.infer<typeof filterSchema>;
+
+/** Paging for the reports. */
+export const pageSchema = z.object({ page: z.coerce.number().int().min(1).max(100000).catch(1), pageSize: z.coerce.number().int().min(1).max(200).optional().catch(undefined) });
+
+export const historyQuerySchema = z.object({
+  category: z.enum(["timetable", "classes", "faculty_room", "calendar", "plans", "syllabus"]).optional().catch(undefined),
+  from: dateOnly.optional().catch(undefined),
+  to: dateOnly.optional().catch(undefined),
+  section: z.string().uuid().optional().catch(undefined),
+  subject: z.string().uuid().optional().catch(undefined),
+});
 
 // Section teaching plan -----------------------------------------------------------------------
 

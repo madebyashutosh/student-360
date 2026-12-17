@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, ClipboardCheck, Loader2, RefreshCw } from "lucide-react";
+import { CalendarClock, ClipboardCheck, Loader2, MoreHorizontal, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,17 +11,21 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { apiRequest } from "@/lib/api/client";
 import { formatDateTime } from "@/lib/utils";
 import type { SubjectDistribution } from "@/modules/academic-operations/engine";
-import { timeRange, type GenerationPreview, type Readiness } from "@/modules/academic-operations/shared";
+import { timeRange, type GenerationPreview, type PreviewEntry, type PublishPreview, type Readiness, type RoomView, type SlotView } from "@/modules/academic-operations/shared";
 import { Section, StatGrid, TypeTag, apiMessage, dateToIso, formatDay, formatShort, isoToDate } from "./ops-ui";
 
 const PREVIEW_ROWS = 150;
 const ALL = "__all__";
+const NO_ROOM = "__none__";
 const base = "/api/v1/academic-operations/generation";
 
 /** What a dry run of generation says: problems that stop it, notes that do not, and what would be placed or left over. */
@@ -109,15 +113,23 @@ function WeekBars({ perWeek }: { perWeek: SubjectDistribution["perWeek"] }) {
   );
 }
 
-export function TimetableGenerator({ calendarId, calendarLabel, initial, sections = [], latestPublished = null }: { calendarId: string; calendarLabel: string; initial: GenerationPreview | null; sections?: { id: string; label: string }[]; latestPublished?: { id: string; version: number } | null }) {
+export function TimetableGenerator({ calendarId, calendarLabel, initial, sections = [], latestPublished = null, slots, rooms }: { calendarId: string; calendarLabel: string; initial: GenerationPreview | null; sections?: { id: string; label: string }[]; latestPublished?: { id: string; version: number } | null; slots: SlotView[]; rooms: RoomView[] }) {
   const router = useRouter();
   const [draft, setDraft] = useState(initial);
   const [fromDate, setFromDate] = useState("");
   const [scope, setScope] = useState(ALL);
   const [preferences, setPreferences] = useState(true);
   const [readiness, setReadiness] = useState<Readiness | null>(null);
-  const [busy, setBusy] = useState<"generate" | "publish" | "discard" | "readiness" | "revise" | null>(null);
-  const [confirm, setConfirm] = useState<"publish" | "discard" | null>(null);
+  const [busy, setBusy] = useState<"generate" | "publish" | "discard" | "readiness" | "revise" | "edit" | null>(null);
+  const [confirm, setConfirm] = useState<"discard" | null>(null);
+  const [publishPreview, setPublishPreview] = useState<PublishPreview | null>(null);
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [moving, setMoving] = useState<PreviewEntry | null>(null);
+  const [removing, setRemoving] = useState<PreviewEntry | null>(null);
+  const [moveDate, setMoveDate] = useState("");
+  const [moveSlot, setMoveSlot] = useState("");
+  const [moveRoom, setMoveRoom] = useState(NO_ROOM);
+  const [removeReason, setRemoveReason] = useState("");
 
   const scoped = () => (scope === ALL ? {} : { sectionIds: [scope] });
   const options = () => ({ calendarId, ...scoped(), ...(fromDate ? { fromDate } : {}), softPreferences: preferences });
@@ -172,17 +184,68 @@ export function TimetableGenerator({ calendarId, calendarLabel, initial, section
     }
   }
 
+  /** Revalidates the draft against today's bookings and shows what publishing would do before anything is written. */
+  async function openPublish() {
+    if (!draft) return;
+    setBusy("publish");
+    try {
+      setPublishPreview(await apiRequest<PublishPreview>(`/api/v1/academic-operations/generation/${draft.id}/publish`, "GET"));
+      setAcknowledged(false);
+    } catch (err) {
+      toast.error(apiMessage(err, "The draft could not be checked"));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function publish() {
     if (!draft) return;
     setBusy("publish");
     try {
-      const result = await apiRequest<{ published: number }>(`/api/v1/academic-operations/generation/${draft.id}/publish`, "POST");
-      toast.success(`Published ${result.published} lecture(s)`);
+      const result = await apiRequest<{ published: number }>(`/api/v1/academic-operations/generation/${draft.id}/publish`, "POST", { acknowledgeUnscheduled: acknowledged });
+      toast.success(`Published ${result.published} class(es)`);
       setDraft(null);
-      setConfirm(null);
+      setPublishPreview(null);
       router.refresh();
     } catch (err) {
       toast.error(apiMessage(err, "The draft could not be published"));
+      await openPublish();
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function startMove(entry: PreviewEntry) {
+    setMoving(entry);
+    setMoveDate(entry.date);
+    setMoveSlot(entry.slotId);
+    setMoveRoom(entry.roomId ?? NO_ROOM);
+  }
+
+  async function moveEntry() {
+    if (!draft || !moving) return;
+    setBusy("edit");
+    try {
+      setDraft(await apiRequest<GenerationPreview>(`${base}/${draft.id}/entries/${moving.plannedSessionId}`, "PATCH", { date: moveDate, slotId: moveSlot, roomId: moveRoom === NO_ROOM ? null : moveRoom }));
+      toast.success("Session moved in the draft");
+      setMoving(null);
+    } catch (err) {
+      toast.error(apiMessage(err, "The session could not be moved"));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function removeEntry() {
+    if (!draft || !removing) return;
+    setBusy("edit");
+    try {
+      setDraft(await apiRequest<GenerationPreview>(`${base}/${draft.id}/entries/${removing.plannedSessionId}`, "DELETE", { reason: removeReason }));
+      toast.success("Session removed from the draft and listed as unscheduled");
+      setRemoving(null);
+      setRemoveReason("");
+    } catch (err) {
+      toast.error(apiMessage(err, "The session could not be removed"));
     } finally {
       setBusy(null);
     }
@@ -208,7 +271,7 @@ export function TimetableGenerator({ calendarId, calendarLabel, initial, section
 
   return (
     <Section
-      title={`Auto-fill timetable · ${calendarLabel}`}
+      title={`Generate timetable · ${calendarLabel}`}
       actions={
         <div className="flex flex-wrap items-center gap-2">
           {sections.length > 0 && (
@@ -242,7 +305,7 @@ export function TimetableGenerator({ calendarId, calendarLabel, initial, section
             <p className="text-sm text-muted-foreground">Draft v{draft.version}{draft.mode === "NEW_ONLY" ? " (revision: new sessions only)" : ""} · {draft.sectionIds ? `${draft.sectionIds.length} section(s)` : "whole department"} · generated {formatDateTime(draft.createdAt)} · <StatusBadge status="pending">Not published</StatusBadge></p>
             <div className="flex gap-2">
               <Button variant="outline" size="sm" onClick={() => setConfirm("discard")} disabled={busy !== null}>Discard</Button>
-              <Button size="sm" onClick={() => setConfirm("publish")} disabled={busy !== null || draft.entries.length === 0}>Publish</Button>
+              <Button size="sm" onClick={openPublish} disabled={busy !== null || draft.entries.length === 0}>{busy === "publish" && <Loader2 className="animate-spin" />} Review and publish</Button>
             </div>
           </div>
           <StatGrid
@@ -304,7 +367,7 @@ export function TimetableGenerator({ calendarId, calendarLabel, initial, section
                         <TableCell className="max-w-56 truncate">{subjectLabel(u.planId)}</TableCell>
                         <TableCell className="tabular-nums">{u.sequence}</TableCell>
                         <TableCell><TypeTag type={u.type} /></TableCell>
-                        <TableCell className="whitespace-normal text-xs">{u.detail ?? u.message}</TableCell>
+                        <TableCell className="whitespace-normal text-xs">{u.reason === "REMOVED_FROM_DRAFT" ? <><StatusBadge status="neutral">Removed</StatusBadge> {u.detail}</> : (u.detail ?? u.message)}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -344,7 +407,7 @@ export function TimetableGenerator({ calendarId, calendarLabel, initial, section
             <div className="max-h-96 overflow-auto">
               <Table>
                 <TableHeader>
-                  <TableRow><TableHead>Date</TableHead><TableHead>Time</TableHead><TableHead>Subject</TableHead><TableHead>Section</TableHead><TableHead>#</TableHead><TableHead>Type</TableHead><TableHead>Topic</TableHead></TableRow>
+                  <TableRow><TableHead>Date</TableHead><TableHead>Time</TableHead><TableHead>Subject</TableHead><TableHead>Section</TableHead><TableHead>#</TableHead><TableHead>Type</TableHead><TableHead>Topic</TableHead><TableHead className="w-10"><span className="sr-only">Edit</span></TableHead></TableRow>
                 </TableHeader>
                 <TableBody>
                   {draft.entries.slice(0, PREVIEW_ROWS).map((e) => (
@@ -356,6 +419,15 @@ export function TimetableGenerator({ calendarId, calendarLabel, initial, section
                       <TableCell className="tabular-nums">{e.sequence}</TableCell>
                       <TableCell><TypeTag type={e.type} /></TableCell>
                       <TableCell className="max-w-64 truncate">{e.topic}</TableCell>
+                      <TableCell>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-xs" aria-label={`Edit ${e.subjectCode} session ${e.sequence}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onSelect={() => startMove(e)}>Move</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => { setRemoving(e); setRemoveReason(""); }}>Remove from draft</DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -364,15 +436,90 @@ export function TimetableGenerator({ calendarId, calendarLabel, initial, section
           </div>
         </div>
       )}
-      <ConfirmDialog
-        open={confirm === "publish"}
-        onOpenChange={(v) => !v && setConfirm(null)}
-        title="Publish this timetable?"
-        description={`${draft?.entries.length ?? 0} lecture(s) become visible to faculty and students.${draft && draft.report.totals.unscheduled > 0 ? ` ${draft.report.totals.unscheduled} session(s) stay unscheduled.` : ""}`}
-        confirmLabel="Publish timetable"
-        pending={busy === "publish"}
-        onConfirm={publish}
-      />
+      <Dialog open={!!publishPreview} onOpenChange={(v) => !v && busy !== "publish" && setPublishPreview(null)}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Publish draft v{publishPreview?.version}?</DialogTitle>
+            <DialogDescription>Checked against the current bookings just now. Completed, cancelled and already scheduled classes are not touched.</DialogDescription>
+          </DialogHeader>
+          {publishPreview && (
+            <div className="space-y-3">
+              <p className="text-sm"><span className="font-semibold tabular-nums">{publishPreview.lectures}</span> required class(es) become visible to faculty and students.</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <ul className="space-y-1 rounded-md border p-2 text-xs">{publishPreview.bySection.map((x) => <li key={x.sectionId} className="flex justify-between"><span>Section {x.sectionName}</span><span className="tabular-nums">{x.lectures}</span></li>)}</ul>
+                <ul className="max-h-40 space-y-1 overflow-auto rounded-md border p-2 text-xs">{publishPreview.bySubject.map((x) => <li key={x.planId} className="flex justify-between gap-2"><span className="truncate">{x.subjectCode} · {x.sectionName}</span><span className="tabular-nums">{x.lectures} · {formatShort(x.first)}–{formatShort(x.last)}</span></li>)}</ul>
+              </div>
+              {(publishPreview.taken > 0 || publishPreview.past > 0) && (
+                <Alert variant="destructive"><AlertTitle>The draft is out of date</AlertTitle><AlertDescription>{publishPreview.taken > 0 && `${publishPreview.taken} session(s) have been scheduled since. `}{publishPreview.past > 0 && `${publishPreview.past} class(es) are now in the past. `}Regenerate the draft.</AlertDescription></Alert>
+              )}
+              {publishPreview.conflicts.length > 0 && (
+                <Alert variant="destructive">
+                  <AlertTitle>{publishPreview.conflicts.length} conflict(s) block publishing</AlertTitle>
+                  <AlertDescription><ul className="list-disc pl-4">{publishPreview.conflicts.slice(0, 8).map((c, i) => <li key={i}>{c.message}</li>)}</ul>Move or remove those sessions, or regenerate the draft.</AlertDescription>
+                </Alert>
+              )}
+              {publishPreview.unscheduled.length > 0 && (
+                <Alert variant="warning">
+                  <AlertTitle>{publishPreview.unscheduled.length} session(s) stay unscheduled</AlertTitle>
+                  <AlertDescription>
+                    <ul className="max-h-32 list-disc overflow-auto pl-4">{publishPreview.unscheduled.map((u) => <li key={u.plannedSessionId}>{u.subjectLabel} #{u.sequence}{u.reason === "REMOVED_FROM_DRAFT" ? " (removed)" : ""}: {u.detail}</li>)}</ul>
+                    <Label className="mt-2 flex items-center gap-2 font-normal" htmlFor="ack-unscheduled"><Checkbox id="ack-unscheduled" checked={acknowledged} onCheckedChange={(v) => setAcknowledged(v === true)} /> I understand these sessions still need to be scheduled</Label>
+                  </AlertDescription>
+                </Alert>
+              )}
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPublishPreview(null)} disabled={busy === "publish"}>Back to draft</Button>
+            <Button onClick={publish} disabled={busy === "publish" || !publishPreview?.canPublish || (publishPreview.requiresAcknowledgement && !acknowledged)}>{busy === "publish" && <Loader2 className="animate-spin" />} Publish timetable</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!moving} onOpenChange={(v) => !v && busy !== "edit" && setMoving(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Move session in the draft</DialogTitle>
+            <DialogDescription>{moving?.subjectCode} · Section {moving?.sectionName} · lecture {moving?.sequence}. The new slot is checked against published classes and the rest of the draft.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5"><Label htmlFor="mv-date">Date</Label><DatePicker id="mv-date" className="w-full" value={moveDate ? isoToDate(moveDate) : undefined} onChange={(d) => setMoveDate(d ? dateToIso(d) : "")} /></div>
+            <div className="space-y-1.5">
+              <Label htmlFor="mv-slot">Slot</Label>
+              <Select value={moveSlot} onValueChange={setMoveSlot}>
+                <SelectTrigger id="mv-slot" className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>{slots.filter((x) => x.kind === "LECTURE").map((x) => <SelectItem key={x.id} value={x.id}>{x.label ?? `Slot ${x.number}`} · {timeRange(x.startMinutes, x.endMinutes)}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="mv-room">Room</Label>
+              <Select value={moveRoom} onValueChange={setMoveRoom}>
+                <SelectTrigger id="mv-room" className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent><SelectItem value={NO_ROOM}>No room</SelectItem>{rooms.filter((r) => r.isActive).map((r) => <SelectItem key={r.id} value={r.id}>{r.code} · {r.name}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setMoving(null)} disabled={busy === "edit"}>Cancel</Button>
+            <Button onClick={moveEntry} disabled={busy === "edit" || !moveDate || !moveSlot}>{busy === "edit" && <Loader2 className="animate-spin" />} Move</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!removing} onOpenChange={(v) => !v && busy !== "edit" && setRemoving(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Remove session from the draft</DialogTitle>
+            <DialogDescription>{removing?.subjectCode} · Section {removing?.sectionName} · lecture {removing?.sequence}. It is listed as unscheduled with your reason and can be scheduled later with Add class.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="rm-reason">Reason</Label>
+            <Textarea id="rm-reason" rows={3} value={removeReason} onChange={(e) => setRemoveReason(e.target.value)} />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRemoving(null)} disabled={busy === "edit"}>Cancel</Button>
+            <Button variant="destructive" onClick={removeEntry} disabled={busy === "edit" || removeReason.trim().length < 3}>{busy === "edit" && <Loader2 className="animate-spin" />} Remove</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <ConfirmDialog open={confirm === "discard"} onOpenChange={(v) => !v && setConfirm(null)} title="Discard this draft?" description="The draft is deleted. Published lectures are not affected." confirmLabel="Discard draft" destructive pending={busy === "discard"} onConfirm={discard} />
     </Section>
   );

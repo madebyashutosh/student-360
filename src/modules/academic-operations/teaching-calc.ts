@@ -270,6 +270,8 @@ export interface TeachingDashboardRow {
   departmentId: string;
   sectionId: string;
   sectionName: string;
+  programLabel: string;
+  academicYear: string;
   semester: number;
   facultyId: string;
   facultyName: string;

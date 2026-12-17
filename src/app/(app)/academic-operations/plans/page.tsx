@@ -71,7 +71,7 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
           </div>
         </Section>
       )}
-      <HelpReferences actor={actor} to={["aoPlans", "aoPlanEdits", "aoOverview", "aoTimetable", "aoSchedule"]} />
+      <HelpReferences actor={actor} to={["aoPlans", "aoPlanEdits", "aoOverview", "aoTimetable", "aoAddClass"]} />
     </>
   );
 }

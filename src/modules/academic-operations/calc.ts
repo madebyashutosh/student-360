@@ -70,6 +70,8 @@ export interface ProgressSummary {
   total: TypeProgress;
   /** Scheduled lectures dated before today that nobody has marked yet. */
   overdueUnmarked: number;
+  /** Every lecture record, required and extra, by how it ended or what is still ahead. Kept apart from the required counts. */
+  records: { upcoming: number; cancelled: number; notConducted: number };
 }
 
 const blank = (): TypeProgress => ({
@@ -131,7 +133,12 @@ export function summarizeProgress(planned: PlannedFact[], sessions: SessionFact[
   const total = blank();
   for (const key of Object.keys(total) as (keyof TypeProgress)[]) total[key] = out.THEORY[key] + out.PRACTICAL[key];
   const overdueUnmarked = sessions.filter((s) => s.status === "SCHEDULED" && s.date < today).length;
-  return { theory: out.THEORY, practical: out.PRACTICAL, total, overdueUnmarked };
+  const records = {
+    upcoming: sessions.filter((s) => s.status === "SCHEDULED" && s.date >= today).length,
+    cancelled: sessions.filter((s) => s.status === "CANCELLED").length,
+    notConducted: sessions.filter((s) => s.status === "NOT_CONDUCTED").length,
+  };
+  return { theory: out.THEORY, practical: out.PRACTICAL, total, overdueUnmarked, records };
 }
 
 export const percent = (part: number, whole: number): number | null => (whole === 0 ? null : Math.round((part / whole) * 1000) / 10);
@@ -281,4 +288,24 @@ export function weeklySeries(
   for (const date of firstSeen.values()) at(date).planned++;
   for (const date of rescheduledOn) at(date).rescheduled++;
   return [...points.values()].sort((a, b) => a.weekStart.localeCompare(b.weekStart));
+}
+
+/** Adds up the progress of several plans (the subjects of one section, or every section in a report). */
+export function mergeProgress(list: ProgressSummary[]): ProgressSummary {
+  const sum = (pick: (p: ProgressSummary) => TypeProgress): TypeProgress => {
+    const out = blank();
+    for (const p of list) for (const key of Object.keys(out) as (keyof TypeProgress)[]) out[key] += pick(p)[key];
+    return out;
+  };
+  return {
+    theory: sum((p) => p.theory),
+    practical: sum((p) => p.practical),
+    total: sum((p) => p.total),
+    overdueUnmarked: list.reduce((n, p) => n + p.overdueUnmarked, 0),
+    records: {
+      upcoming: list.reduce((n, p) => n + p.records.upcoming, 0),
+      cancelled: list.reduce((n, p) => n + p.records.cancelled, 0),
+      notConducted: list.reduce((n, p) => n + p.records.notConducted, 0),
+    },
+  };
 }

@@ -20,8 +20,8 @@ import { emitScheduleEvent } from "./events";
 import { BusyIndex } from "./engine";
 import type { PlanInputValues, PlannedSessionInput, UpdatePlanInput } from "./schemas";
 import { auditActor, authorizeDepartmentWrite, authorizeSchedule, departmentScope, isFacultyOnly, isStudentOnly, studentPlacement, sectionFilter } from "./scope";
-import { LIVE_STATUSES, loadBusy, lockSchedule, userNames, type Db } from "./data";
-import { isoDate, todayIso, toDbDate, type FacultyImpactItem, type PlanDetail, type PlanFacultyImpact, type PlanSummary } from "./shared";
+import { LIVE_STATUSES, loadBusy, lockSchedule, resequence, userNames, type Db } from "./data";
+import { isoDate, PLAN_FACULTY_REASON, todayIso, toDbDate, type FacultyImpactItem, type PlanDetail, type PlanFacultyImpact, type PlanSummary } from "./shared";
 import { programYear } from "@/modules/institution/shared";
 
 const planInclude = {
@@ -330,7 +330,7 @@ export async function updatePlan(actor: Actor, id: string, input: UpdatePlanInpu
       updatedIds = impact.updatable.map((i) => i.lectureId);
       for (const item of impact.updatable) {
         await tx.lectureSession.update({ where: { id: item.lectureId }, data: { facultyId: input.facultyId } });
-        await logChange(tx, actor, { sessionId: item.lectureId, action: "REASSIGNED", fromFacultyId: current.facultyId, toFacultyId: input.facultyId, reason: "Plan faculty changed" });
+        await logChange(tx, actor, { sessionId: item.lectureId, action: "REASSIGNED", fromFacultyId: current.facultyId, toFacultyId: input.facultyId, reason: PLAN_FACULTY_REASON });
       }
       propagation = { updated: updatedIds.length, overridden: impact.overridden.length, clashing: impact.clashing.length };
       await recordAudit(tx, {
@@ -406,11 +406,6 @@ async function lecturedIds(tx: Db, planId: string): Promise<Set<string>> {
   return new Set(rows.flatMap((r) => (r.plannedSessionId ? [r.plannedSessionId] : [])));
 }
 
-/** Rewrites 1..n sequence numbers in the given order. Uses a temporary offset to avoid transient clashes. */
-async function resequence(tx: Prisma.TransactionClient, orderedIds: string[]): Promise<void> {
-  for (let i = 0; i < orderedIds.length; i++) await tx.plannedLectureSession.update({ where: { id: orderedIds[i] }, data: { sequence: i + 1 } });
-}
-
 export async function addPlannedSessions(actor: Actor, planId: string, sessions: PlannedSessionInput[], position?: number): Promise<PlanDetail> {
   const row = await loadPlanRow(prisma, planId);
   await authorizeDepartmentWrite(actor, "EDIT", row.subject.departmentId);
@@ -421,7 +416,7 @@ export async function addPlannedSessions(actor: Actor, planId: string, sessions:
     const at = Math.min(position ?? existing.length + 1, existing.length + 1);
     const used = await lecturedIds(tx, planId);
     if (existing.slice(at - 1).some((s) => used.has(s.id))) {
-      throw AppError.conflict("New topics cannot be inserted before sessions that already have a lecture. Add them at the end or use Schedule Management.");
+      throw AppError.conflict("New topics cannot be inserted before sessions that already have a lecture. Add them at the end, or use Add class on the Timetable.");
     }
     const created: string[] = [];
     for (const [i, s] of sessions.entries()) {

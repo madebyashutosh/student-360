@@ -16,10 +16,8 @@ const PAGES = [
   { path: "/academic-operations/plans", title: /lecture plans/i },
   { path: "/academic-operations/calendar", title: /academic calendar/i },
   { path: "/academic-operations/timetable", title: /timetable/i },
-  { path: "/academic-operations/schedule", title: /schedule management/i },
-  { path: "/academic-operations/extra-classes", title: /extra classes?/i },
   { path: "/academic-operations/progress", title: /progress/i },
-  { path: "/academic-operations/alerts", title: /alerts/i },
+  { path: "/academic-operations/teaching", title: /syllabus progress/i },
   { path: "/academic-operations/changes", title: /change history/i },
 ];
 
@@ -45,6 +43,29 @@ test.describe("academic coordinator", () => {
     expect(problems).toEqual([]);
   });
 
+  test("has one entry point per task: retired pages redirect and the navigation lists only the final tabs", async ({ page }) => {
+    await signIn(page, "coordinator@example.edu");
+    for (const old of ["schedule", "extra-classes", "my-lectures"]) {
+      await page.goto(`/academic-operations/${old}`);
+      await expect(page, old).toHaveURL(/\/academic-operations\/timetable/);
+    }
+    await page.goto("/academic-operations/alerts");
+    await expect(page).toHaveURL(/\/academic-operations$/);
+    const nav = page.getByRole("navigation", { name: "Lecture Planning sections" });
+    await expect(nav.getByRole("link")).toHaveText(["Overview", "Section Plans", "Timetable", "Progress", "Syllabus Progress", "Change History"]);
+  });
+
+  test("the timetable opens the unified Add class dialog", async ({ page }) => {
+    await signIn(page, "coordinator@example.edu");
+    await page.goto("/academic-operations/timetable?view=month");
+    await expect(page.getByRole("heading", { level: 1 }).first()).toHaveText(/timetable/i);
+    await page.getByRole("button", { name: "Add class" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Add class" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText("Required class", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Extra class", { exact: true })).toBeVisible();
+  });
+
   test("help links open an existing guide", async ({ page }) => {
     await signIn(page, "coordinator@example.edu");
     await page.goto("/academic-operations/progress");
@@ -67,6 +88,13 @@ test.describe("student", () => {
     await signIn(page, process.env.E2E_STUDENT_EMAIL ?? "student@example.edu");
     await page.goto("/academic-operations/timetable");
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+    // Staff reports are not for students: the pages send them to the timetable and the API refuses.
+    for (const staffPage of ["progress", "teaching"]) {
+      await page.goto(`/academic-operations/${staffPage}`);
+      await expect(page).toHaveURL(/\/academic-operations\/timetable/);
+    }
+    expect((await page.request.get("/api/v1/academic-operations/overview")).status()).toBe(403);
+    expect((await page.request.get("/api/v1/academic-operations/extra-class-report")).status()).toBe(403);
 
     const write = await page.request.post("/api/v1/academic-operations/rooms", { data: { code: "X1", name: "Room X", kind: "CLASSROOM" } });
     expect(write.status()).toBe(403);

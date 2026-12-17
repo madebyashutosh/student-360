@@ -1,10 +1,10 @@
 # Module: Academic Operations (`src/modules/academic-operations`)
 
-**Purpose:** lecture planning, semester calendar, auto-fill timetable (preview → publish), rescheduling / cancellation / extra classes, completion tracking, progress and pace alerts.
+**Purpose:** lecture planning, semester calendar, the unified Timetable workspace (week / day / month / semester views, class drawer, Add class, generation with draft editing and publish review), rescheduling / cancellation / restoration / faculty and room changes, completion tracking, progress and pace alerts.
 **Owns:** `Room`, `AcademicCalendar` (+ slots, weekly pattern, holidays, `SectionCalendarAssignment`), `SubjectLecturePlan`, `PlannedSession`, `TimetableGeneration` (+ entries), `LectureSession`, `LectureChange`, `AlertConfig` — `prisma/models/scheduling.prisma`.
 **Roles:** new institutional role `ACADEMIC_COORDINATOR` (seed: `coordinator@example.edu`); Administrator has full access; Faculty complete their own lectures; students read their own section.
 **Permissions:** `schedule:read`, `schedule:write` (department scope), `schedule:complete` (own lectures); module actions VIEW / CREATE / EDIT / MANAGE. Sensitive operations are audited (19 `SCHEDULE_*` actions, incl. `SCHEDULE_SECTION_DATES_CREATED/_UPDATED/_RESET`).
-**API:** `/api/v1/academic-operations/*` (rooms, calendars, `calendars/[id]/sections`, plans, generation, lectures, overview, changes, options, alert-config).
+**API:** `/api/v1/academic-operations/*` (rooms, calendars, `calendars/[id]/sections`, plans, `plans/[id]/class-options`, generation (`[id]/entries/[sessionId]` move / remove, `[id]/publish` preview + publish), `lectures`, `lectures/[id]` detail, `lectures/[id]/preview`, `required-classes`, `placement-preview`, `timetable`, overview, changes, options, alert-config).
 **Depends on:** institution, academics (subjects), attendance (faculty assignments, eligibility report), students, access, audit.
 
 ## Rules
@@ -17,6 +17,29 @@
 - `originalDate` is preserved across reschedules; every change writes a `LectureChange` row.
 - Progress, health and attendance-risk figures are derived from persisted rows; thresholds come from `AlertConfig` (department → institution → documented defaults). No mock data.
 - Notifications: schedule events are emitted in-process (`onScheduleEvent`); no delivery channel is implemented yet.
+
+## Timetable workspace (the one place for class operations)
+
+Navigation: Overview, Section Plans, Timetable ("My Classes" for faculty-only users), Progress, Syllabus Progress, Change History. Academic Calendar is its own sidebar entry; Plan Versions lives in Subject Management. The former Schedule Management, Extra Classes, My Lectures and Alerts pages are gone: their URLs redirect (`next.config.ts`) and their features moved as below.
+
+- **Data.** `getTimetable` (`timetable.ts`) wraps `listLectures` (the single scoped list: students their own section, faculty-only users their own classes, departments by grant) and adds calendar day kinds (holiday, vacation, non-working, special working day) and the count of required sessions without a live lecture. Filters (calendar, academic year, semester, department, program, section, subject, faculty, class type Required/Extra, Theory/Practical, status) are URL parameters; scope is applied server-side first.
+- **Class drawer** (`class-drawer.tsx`, data from `getLectureDetail`): class facts, linked plan topic and subtopics, original schedule, completion, and the full change history. `LectureActions` is computed on the server with the same authorization the write paths use (`permitted(...)` over `authorizeDepartmentWrite` / `authorizeLectureActor`); the UI only hides what the server would refuse. Students get timetable facts only (no history, no syllabus, no actions).
+- **Add class** (`add-class-dialog.tsx`): Required (an existing unscheduled planned session, or a *new* lecture) or Extra. `placeRequiredClass` (`required-class.ts`) adds a new lecture to the plan's demand (`addRequiredLectureTx`: a planned session on a flat plan; a subtopic, and a topic when new, on a structured plan, with sessions re-synced) and places it in the **same transaction**, so no separate shift or replan is needed. It is inserted right after the last required lecture that ends before it, so topic order holds, and `assertTopicOrder` re-checks. Extra classes use `createExtraClass` and never touch required demand.
+- **One validation path.** `placement.ts` owns `checkPlacement` / `validateSlot` (slot kind, past dates, room active and in the department, calendar, holidays, weekly pattern, faculty / section / room clashes including faculty unavailability) and the topic-order rule. Rescheduling, restoring, adding required or extra classes, editing a draft entry, and the dry runs (`previewLectureChange`, `previewPlacement`) all call it. `insertBaselineLecture` is the one place a required lecture row is created (replanning and placing a class both use it).
+- **Restore.** `restoreLecture` is the only way back from CANCELLED / NOT_CONDUCTED (`markNotConducted` only goes the other way). Managers may move the class; a faculty member can only undo their own NOT_CONDUCTED in place. Putting a class back exactly where it was is not "scheduling into the past".
+- **Faculty and room.** A single class: `reassignFaculty` / `changeRoom`. Plan level: `previewPlanFacultyChange` + `updatePlan` with `propagate: FUTURE_UNCHANGED`, which leaves individually reassigned classes alone and never touches completed ones. The drawer offers both with an impact preview.
+- **Generation and drafts.** The generator lives on the Timetable. A draft entry can be moved (`moveDraftEntry`, validated against published lectures and the rest of the draft, topic order kept) or removed (`removeDraftEntry`, which lists the session as `REMOVED_FROM_DRAFT` with the reason, so nothing is silently dropped). `previewPublish` and `publishDraft` share one revalidation (`validateDraft`); publishing needs `acknowledgeUnscheduled` when sessions stay unscheduled, is one transaction, writes a `CREATED` change row per lecture (so every class has its original placement) and never touches existing lectures. Draft edits are audited (`TIMETABLE_DRAFT_EDITED`) and appear in the change history.
+- **Audit.** Placing a class: `LectureChange` CREATED plus audit `REQUIRED_CLASS_ADDED` (and `SCHEDULE_PLAN_SAVED` when the plan's demand grew). `getLectureSubtopicOptions` is reached through `assertStaffLecture`, which applies `assertLectureVisible` (the shared per-lecture visibility rule) and refuses students.
+
+## Reporting: Overview, Progress, Syllabus Progress, Change History
+
+- **One calculation.** `getOverview` (`progress.ts`) loads every plan in the viewer's scope (no row limit), computes required / scheduled / completed / pending / unscheduled and extra scheduled / completed, cancelled and not-conducted counts (`summarizeProgress`, `mergeProgress` in `calc.ts`), schedule pace (`classifyHealth`), capacity shortfall and attendance risk, and rolls them up per section (`SectionProgress`, schedule pace recomputed on the section's sums). The Overview page, `getProgressReport` (section rows, or one section's subjects, paged) and the API all use it. Required and extra counters are never mixed; `TypeProgress.cancelled` is required lectures cancelled or not conducted, `ProgressSummary.records` counts every class by status.
+- **Labels.** "Schedule pace" (lecture-based, `classifyHealth`) and "Syllabus pace" (subtopic-based, `teachingPace`) are different formulas on different records and are always labelled in full with an explanation (`help-label.tsx`). Syllabus-recorded subtopics from extra classes count towards Syllabus pace only.
+- **Health indicators instead of Alerts.** Incomplete timetable, capacity shortage, schedule pace below expectation, attendance risk, unscheduled required lectures and unmarked classes are `AttentionItem`s on the Overview and risk columns on Progress. Thresholds (`AlertConfig`) are edited in a manager-only panel on the Overview; `/academic-operations/alert-config` stays as its API.
+- **Extra classes.** `getExtraClassReport` (`reporting.ts`) groups in the database (`groupBy`) for the subject / section / faculty breakdown and pages a list with each class's reason.
+- **Syllabus.** `getTeachingDashboard` (per plan) and `getSyllabusDetail` (topics, subtopics, partial sessions and every `TeachingProgressRecord`, voided ones included) read the same records the class drawer and completion write. There is no second completion store.
+- **Change History.** `listHistoryPage` filters and counts `LectureChange` and audit rows in the database (category, date range, section, subject; scope applied through plan / generation / calendar ids), merges by time and pages exactly. Per-class rows that publishing and plan-level faculty changes write (`PUBLISHED_REASON_PREFIX`, `PLAN_FACULTY_REASON`) are hidden because the publication and plan events already say it; `REQUIRED_CLASS_ADDED` and similar lecture-level audit rows are not listed because the lecture change is. Draft edits (`TIMETABLE_DRAFT_EDITED`) and progress corrections (`TEACHING_PROGRESS_CORRECTED`, targeted at the plan) are listed.
+- **Scope and truncation.** Reports are staff-only (`assertStaffReport`: students get 403 and are redirected). Department grants and the faculty-only rule are applied in the queries (`scopedPlanWhere`, `scopedLectureWhere`, `lectureChangeWhere`), never from request parameters. There are no fixed result limits: `listLectures` returns every lecture in the requested range, filter options are unlimited, and long lists are paged. Attendance risk is one eligibility report per department, year and semester (not per plan); if that report reports itself truncated the pages say so.
 
 ## Section date overrides
 
@@ -98,12 +121,11 @@ The formulas are not merged.
 
 Academic Operations reuses the Help Center (no separate help system). Guides live in `src/modules/help/content/guides-academic-operations.ts`, are visible to anyone with View on the module, and are reachable from each page's help link and the compact References area (`HelpReferences`) at the bottom of every page:
 
-- `/help/guides/ao-overview`: required / scheduled / completed / pending / extra, Theory vs Practical, pace statuses
+- `/help/guides/ao-overview`: required / scheduled / completed / pending / extra, Theory vs Practical, pace statuses, alerts and thresholds
 - `ao-plans`: lecture plans and the effect of plan edits
 - `ao-calendar`: semester dates, working days, weekly slot pattern, holidays, rooms
-- `ao-timetable`: preview → publish, conflicts, faculty availability
-- `ao-schedule`: reschedule, cancel with shift preview, add classes, shift, reassign
-- `ao-extra-classes`, `ao-progress`, `ao-alerts` (thresholds, capacity shortfall, attendance risk), `ao-changes` (history and audit), `ao-my-lectures`, `ao-teaching-plans` (master vs section plans, progress, coverage / schedule completion / pace)
+- `ao-timetable`: views, class drawer, Add class, rescheduling / cancel / restore, faculty and room changes, preview → draft editing → publish, conflicts, faculty availability
+- `ao-progress`, `ao-changes` (history and audit), `ao-teaching-plans` (master vs section plans, progress, coverage / schedule completion / pace)
 
 Keep these guides in step with the behaviour described above; document only implemented features.
 

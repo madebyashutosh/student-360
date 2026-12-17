@@ -88,6 +88,8 @@ export const AUDIT_ACTIONS = [
   "SCHEDULE_FACULTY_UNAVAILABILITY_REMOVED",
   "LECTURE_RESTORED",
   "LECTURE_ROOM_CHANGED",
+  "REQUIRED_CLASS_ADDED",
+  "TIMETABLE_DRAFT_EDITED",
   "ACADEMIC_ALERT_CONFIG_SAVED",
 ] as const;
 
@@ -183,6 +185,8 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   SCHEDULE_FACULTY_UNAVAILABILITY_REMOVED: "Faculty unavailability removed",
   LECTURE_RESTORED: "Lecture restored",
   LECTURE_ROOM_CHANGED: "Lecture room changed",
+  REQUIRED_CLASS_ADDED: "Required class added",
+  TIMETABLE_DRAFT_EDITED: "Timetable draft edited",
   ACADEMIC_ALERT_CONFIG_SAVED: "Academic alert thresholds saved",
 };
 

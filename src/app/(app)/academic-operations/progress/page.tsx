@@ -1,62 +1,96 @@
-import type { Metadata } from "next";
-import { HelpReferences } from "@/components/academic-operations/help-references";
 import { BarChart3 } from "lucide-react";
-import { HealthSplit, RequiredVsCompleted, TypeSplit, WeeklyTrend } from "@/components/academic-operations/progress-charts";
-import { SubjectProgressTable } from "@/components/academic-operations/progress-tables";
-import { OpsFilters } from "@/components/academic-operations/ops-filters";
-import { Section, StatGrid } from "@/components/academic-operations/ops-ui";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { HelpLabel, SCHEDULE_PACE_HELP } from "@/components/academic-operations/help-label";
+import { HelpReferences } from "@/components/academic-operations/help-references";
+import { OpsFilters, type OpsFilterKey } from "@/components/academic-operations/ops-filters";
+import { HealthBadge, Section, StatGrid, TimetableStateBadge, percent } from "@/components/academic-operations/ops-ui";
+import { HealthSplit, TypeSplit, WeeklyTrend } from "@/components/academic-operations/progress-charts";
+import { SectionProgressTable, SubjectProgressTable } from "@/components/academic-operations/progress-tables";
 import { EmptyState } from "@/components/shared/empty-state";
 import { HelpHint } from "@/components/shared/help-hint";
 import { PageHeader } from "@/components/shared/page-header";
+import { Pager } from "@/components/shared/pager";
 import { requireModulePage } from "@/modules/access";
-import { filterSchema, getFilterOptions, getOverview } from "@/modules/academic-operations";
+import { getFilterOptions, getProgressReport, pageSchema } from "@/modules/academic-operations";
 import { getCaps } from "../caps";
+import { resolveReportFilter } from "../period";
 
 export const metadata: Metadata = { title: "Progress · Lecture Planning · Student 360" };
 
 export default async function ProgressPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const actor = await requireModulePage("academic-operations", "VIEW");
   const caps = await getCaps(actor);
-  const filter = filterSchema.parse(await searchParams);
-  const [overview, options] = await Promise.all([getOverview(actor, filter), getFilterOptions(actor)]);
-  const { totals } = overview;
-  const filterKeys = caps.staff ? (["academicYear", "dept", "program", "section", "semester", "subject", "faculty"] as const) : (["subject"] as const);
+  // Progress is a staff report; students see their own timetable.
+  if (!caps.staff) redirect("/academic-operations/timetable");
+  const raw = await searchParams;
+  const options = await getFilterOptions(actor);
+  const { filter, defaults } = resolveReportFilter(raw, options);
+  const { page } = pageSchema.parse({ page: raw.page });
+  const report = await getProgressReport(actor, filter, { sectionId: filter.section, page });
+  const { totals } = report;
+  const keys: OpsFilterKey[] = caps.facultyOnly ? ["academicYear", "semester", "section", "subject"] : ["academicYear", "semester", "dept", "program", "section", "subject", "faculty"];
+  const query = (patch: Record<string, string | undefined>) => {
+    const q = new URLSearchParams(Object.entries(raw).flatMap(([k, v]) => (v && k !== "page" ? [[k, v]] : [])));
+    for (const [k, v] of Object.entries(patch)) {
+      if (v) q.set(k, v);
+      else q.delete(k);
+    }
+    return `/academic-operations/progress?${q}`;
+  };
+  const sectionHref = (s: { sectionId: string; academicYear: string; semester: number }) => query({ section: s.sectionId, academicYear: s.academicYear, semester: String(s.semester) });
+  const pageCount = Math.ceil(report.total / report.pageSize);
+  const drilled = report.level === "SUBJECTS";
 
   return (
     <>
       <PageHeader
         title="Progress"
-        description="Required, scheduled and completed lectures. Extra classes are tracked apart and never count towards the requirement."
-        breadcrumbs={[{ label: "Lecture Planning", href: "/academic-operations" }, { label: "Progress" }]}
+        description="Required, scheduled and completed lectures by section, then by subject. Extra classes are shown apart and never count towards the requirement."
+        breadcrumbs={[{ label: "Lecture Planning", href: "/academic-operations" }, { label: "Progress", href: drilled ? query({ section: undefined }) : undefined }, ...(drilled && report.section ? [{ label: `Section ${report.section.sectionName}` }] : [])]}
         actions={<HelpHint to="aoProgress" />}
       />
-      <OpsFilters options={options} keys={[...filterKeys]} />
-      {totals.plans === 0 ? (
+      <OpsFilters options={options} keys={keys} defaults={defaults} />
+      {totals.plans === 0 && report.total === 0 ? (
         <EmptyState icon={BarChart3} title="No progress to show" description="Progress appears once a lecture plan exists for the selected subjects." />
       ) : (
         <>
+          {drilled && report.section && (
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-card px-4 py-2 text-sm">
+              <Link href={query({ section: undefined })} className="text-informational hover:underline">All sections</Link>
+              <span className="font-medium">Section {report.section.sectionName} · {report.section.programLabel}</span>
+              <span className="text-muted-foreground">{report.section.academicYear} · Semester {report.section.semester}</span>
+              <span className="inline-flex items-center gap-1.5"><HelpLabel label="Schedule pace" help={SCHEDULE_PACE_HELP} className="text-xs text-muted-foreground" /><HealthBadge status={report.section.health.status} /></span>
+              <TimetableStateBadge state={report.section.timetable} />
+              <span className="text-xs text-muted-foreground">{percent(report.section.completionPercent)} done · {percent(report.section.expectedPercent)} expected</span>
+            </div>
+          )}
           <StatGrid
             stats={[
-              { label: "Required", value: totals.required.toLocaleString(), hint: "Planned sessions" },
-              { label: "Scheduled", value: totals.scheduled.toLocaleString(), hint: "Required with a live slot" },
-              { label: "Completed", value: totals.completed.toLocaleString(), hint: "Required, conducted" },
+              { label: "Required scheduled", value: `${totals.scheduled.toLocaleString()} / ${totals.required.toLocaleString()}`, hint: `${totals.unscheduled} unscheduled` },
+              { label: "Required completed", value: totals.completed.toLocaleString(), hint: "Conducted required lectures" },
               { label: "Pending", value: totals.pending.toLocaleString(), hint: "Required minus completed" },
-              { label: "Extra completed", value: totals.extraCompleted.toLocaleString(), hint: "Supplementary only" },
-              { label: "Cancelled", value: totals.cancelled.toLocaleString(), hint: "Cancelled or not conducted" },
+              { label: "Extra scheduled", value: totals.extraScheduled.toLocaleString(), hint: "Held outside the plan" },
+              { label: "Extra completed", value: totals.extraCompleted.toLocaleString(), hint: "Never reduces pending" },
+              { label: "Cancelled / not conducted", value: `${totals.cancelledClasses} / ${totals.notConductedClasses}`, hint: "Required and extra" },
             ]}
           />
           <div className="grid gap-4 lg:grid-cols-3">
-            <Section title="Theory and practical" className="lg:col-span-1"><TypeSplit subjects={overview.subjects} /></Section>
-            {caps.staff && <Section title="Schedule pace distribution" className="lg:col-span-1"><HealthSplit totals={totals} /></Section>}
-            <Section title="Weekly trend" className={caps.staff ? "lg:col-span-1" : "lg:col-span-2"}><WeeklyTrend weekly={overview.weekly} /></Section>
+            {drilled && <Section title="Theory and practical"><TypeSplit subjects={report.subjects} /></Section>}
+            <Section title="Schedule pace by subject"><HealthSplit totals={totals} /></Section>
+            <Section title="Weekly trend" className={drilled ? "" : "lg:col-span-2"}><WeeklyTrend weekly={report.weekly} /></Section>
           </div>
-          <Section title="Required vs completed by subject"><RequiredVsCompleted subjects={overview.subjects} /></Section>
-          <Section title="Subject-wise progress">
-            <div className="overflow-x-auto"><SubjectProgressTable subjects={overview.subjects} /></div>
+          <Section title={drilled ? `Subject-wise progress (${report.total})` : `Section-wise progress (${report.total})`}>
+            <div className="overflow-x-auto">
+              {drilled ? <SubjectProgressTable subjects={report.subjects} linkPlans syllabusLinks /> : <SectionProgressTable sections={report.sections} hrefFor={sectionHref} />}
+            </div>
+            <Pager page={report.page} pageCount={pageCount} total={report.total} pathname="/academic-operations/progress" params={raw} />
           </Section>
+          {report.attendanceTruncated && <p className="text-xs text-muted-foreground">The attendance report was too large to read in full, so attendance risk may be incomplete. Narrow the selection by department, program or section.</p>}
         </>
       )}
-      <HelpReferences actor={actor} to={["aoProgress", "aoPaceStatus", "aoAlerts", "aoExtra"]} />
+      <HelpReferences actor={actor} to={["aoProgress", "aoPaceStatus", "aoThresholds", "aoTimetable"]} />
     </>
   );
 }

@@ -3,7 +3,8 @@ import { ApiClientError } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { HEALTH_LABELS, type HealthStatus } from "@/modules/academic-operations/calc";
 import type { LectureTypeValue } from "@/modules/academic-operations/engine";
-import { CHANGE_ACTION_LABELS, STATUS_LABELS, TYPE_LABELS, TYPE_SHORT, type LectureStatusValue } from "@/modules/academic-operations/shared";
+import { CHANGE_ACTION_LABELS, STATUS_LABELS, TIMETABLE_STATE_LABELS, TYPE_LABELS, TYPE_SHORT, type LectureStatusValue, type TimetableState } from "@/modules/academic-operations/shared";
+import { HelpLabel } from "./help-label";
 
 export const apiMessage = (err: unknown, fallback: string) => (err instanceof ApiClientError ? err.message : fallback);
 
@@ -71,12 +72,15 @@ export function Meter({
   );
 }
 
-export function StatGrid({ stats }: { stats: { label: string; value: string; hint?: string }[] }) {
+const TIMETABLE_STATE: Record<TimetableState, Status> = { COMPLETE: "success", INCOMPLETE: "warning", INSUFFICIENT_CAPACITY: "error", NO_PLAN: "neutral" };
+export const TimetableStateBadge = ({ state }: { state: TimetableState }) => <StatusBadge status={TIMETABLE_STATE[state]}>{TIMETABLE_STATE_LABELS[state]}</StatusBadge>;
+
+export function StatGrid({ stats }: { stats: { label: string; value: string; hint?: string; help?: string }[] }) {
   return (
-    <dl className="grid grid-cols-2 divide-x divide-y rounded-lg border bg-card sm:grid-cols-3 lg:grid-cols-6 lg:divide-y-0">
+    <dl className="grid grid-cols-2 divide-x divide-y rounded-lg border bg-card sm:grid-cols-3 lg:grid-flow-col lg:auto-cols-fr lg:grid-cols-none lg:divide-y-0">
       {stats.map((s) => (
         <div key={s.label} className="px-4 py-3">
-          <dt className="text-xs text-muted-foreground">{s.label}</dt>
+          <dt className="text-xs text-muted-foreground">{s.help ? <HelpLabel label={s.label} help={s.help} /> : s.label}</dt>
           <dd className="text-2xl font-semibold tabular-nums">{s.value}</dd>
           {s.hint && <p className="truncate text-xs text-muted-foreground">{s.hint}</p>}
         </div>

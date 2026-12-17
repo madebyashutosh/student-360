@@ -22,9 +22,10 @@ import {
   type TeachingDashboardRow,
   type TopicFact,
 } from "./teaching-calc";
-import { loadLectureView, lockSchedule, userNames, type Db } from "./data";
-import { scopedPlanWhere } from "./progress";
+import { insertPlannedSession, lockSchedule, userNames, type Db } from "./data";
+import { assertStaffReport, scopedPlanWhere } from "./progress";
 import type { SectionSubtopicInput, SectionSubtopicPatch, SectionTopicInput, SectionTopicPatch } from "./schemas";
+import { programYear } from "@/modules/institution/shared";
 import { auditActor, authorizeDepartmentWrite, authorizeSchedule, isFacultyOnly, isStudentOnly, studentPlacement } from "./scope";
 import { isoDate, toDbDate, todayIso, type LectureFilter, type LectureView } from "./shared";
 
@@ -368,29 +369,94 @@ async function requireStructured(tx: Tx, planId: string) {
   if (!(await planIsStructured(tx, planId))) throw AppError.conflict("This plan was not created from a teaching plan");
 }
 
+/** Adds an (initially empty) topic to a section plan. Callers hold the schedule lock and have checked authorization. */
+async function createTopicTx(tx: Tx, planId: string, input: { name: string; moduleTitle?: string; description?: string; type: LectureType; learningOutcomes?: string; resources?: string }) {
+  const existing = await tx.sectionPlanTopic.findMany({ where: { planId, archivedAt: null }, select: { sequence: true, moduleTitle: true, moduleSequence: true, name: true } });
+  const mod = input.moduleTitle ?? null;
+  if (existing.some((t) => t.name.toLowerCase() === input.name.toLowerCase() && (t.moduleTitle ?? "") === (mod ?? ""))) throw AppError.conflict("A topic with this name already exists in that module");
+  const sameModule = existing.find((t) => t.moduleTitle === mod);
+  return tx.sectionPlanTopic.create({
+    data: {
+      planId,
+      sequence: Math.max(0, ...existing.map((t) => t.sequence)) + 1,
+      moduleTitle: mod,
+      moduleSequence: mod ? (sameModule?.moduleSequence ?? Math.max(0, ...existing.map((t) => t.moduleSequence ?? 0)) + 1) : null,
+      name: input.name,
+      description: input.description ?? null,
+      type: input.type,
+      learningOutcomes: input.learningOutcomes ?? null,
+      resources: input.resources ?? null,
+    },
+  });
+}
+
+/** Adds a subtopic to a topic and links it to a planned lecture. Callers hold the schedule lock; sessions are re-synced by the caller. */
+async function createSubtopicTx(tx: Tx, planId: string, topic: { id: string; type: LectureType }, input: { name: string; description?: string; type?: LectureType; estimatedMinutes?: number; reference?: string; expectedSessions?: number }, plannedSessionId: string) {
+  const siblings = await tx.sectionPlanSubtopic.findMany({ where: { topicId: topic.id }, select: { sequence: true, name: true, archivedAt: true } });
+  if (siblings.some((s) => !s.archivedAt && s.name.toLowerCase() === input.name.toLowerCase())) throw AppError.conflict("This topic already has a subtopic with that name");
+  return tx.sectionPlanSubtopic.create({
+    data: {
+      planId,
+      topicId: topic.id,
+      sequence: Math.max(0, ...siblings.map((s) => s.sequence)) + 1,
+      name: input.name,
+      description: input.description ?? null,
+      type: input.type ?? topic.type,
+      plannedSessionId,
+      estimatedMinutes: input.estimatedMinutes ?? null,
+      reference: input.reference ?? null,
+      expectedSessions: input.expectedSessions ?? 1,
+    },
+  });
+}
+
+export interface RequiredLectureStructure {
+  /** An existing topic of the section plan, or a new one to create. */
+  topicId?: string;
+  newTopic?: { name: string; moduleTitle?: string };
+  subtopic: { name: string; description?: string; estimatedMinutes?: number; expectedSessions?: number; reference?: string };
+}
+
+/**
+ * Adds one required lecture to a plan's demand inside the caller's transaction, at a 1-based position. A flat plan gets a
+ * planned session; a structured plan gets the subtopic the lecture covers (and a topic when new), and its planned session
+ * is derived like every other. Callers hold the schedule lock and have authorized the change.
+ */
+export async function addRequiredLectureTx(
+  tx: Tx,
+  planId: string,
+  input: { type: LectureType; topic?: string; durationMinutes?: number; position: number; structure?: RequiredLectureStructure },
+): Promise<{ plannedSessionId: string; structured: boolean }> {
+  if (!(await planIsStructured(tx, planId))) {
+    if (!input.topic) throw AppError.validation("Enter the topic of the new lecture");
+    return { plannedSessionId: await insertPlannedSession(tx, planId, { type: input.type, topic: input.topic, durationMinutes: input.durationMinutes }, input.position), structured: false };
+  }
+  const structure = input.structure;
+  if (!structure) throw AppError.validation("This plan follows a teaching plan. Choose the topic and enter the subtopic the new lecture covers.");
+  let topic: { id: string; type: LectureType };
+  if (structure.topicId) {
+    const found = await tx.sectionPlanTopic.findFirst({ where: { id: structure.topicId, planId } });
+    if (!found) throw AppError.notFound("Topic not found");
+    if (found.archivedAt) throw AppError.conflict("An archived topic cannot be used");
+    topic = found;
+  } else if (structure.newTopic) {
+    topic = await createTopicTx(tx, planId, { name: structure.newTopic.name, moduleTitle: structure.newTopic.moduleTitle, type: input.type });
+  } else {
+    throw AppError.validation("Choose an existing topic or enter a new one");
+  }
+  const plannedSessionId = await insertPlannedSession(tx, planId, { type: input.type, topic: "Lecture" }, input.position);
+  await createSubtopicTx(tx, planId, topic, { ...structure.subtopic, type: input.type }, plannedSessionId);
+  await syncSessions(tx, planId);
+  return { plannedSessionId, structured: true };
+}
+
 /** Adds an (initially empty) topic to one section's plan only. The master plan and other sections are untouched. */
 export async function addSectionTopic(actor: Actor, planId: string, input: SectionTopicInput): Promise<SectionTeachingView> {
   const head = await authorizeCustomize(actor, planId);
   await prisma.$transaction(async (tx) => {
     await lockSchedule(tx);
     await requireStructured(tx, planId);
-    const existing = await tx.sectionPlanTopic.findMany({ where: { planId, archivedAt: null }, select: { sequence: true, moduleTitle: true, moduleSequence: true, name: true } });
-    const mod = input.moduleTitle ?? null;
-    if (existing.some((t) => t.name.toLowerCase() === input.name.toLowerCase() && (t.moduleTitle ?? "") === (mod ?? ""))) throw AppError.conflict("A topic with this name already exists in that module");
-    const sameModule = existing.find((t) => t.moduleTitle === mod);
-    const topic = await tx.sectionPlanTopic.create({
-      data: {
-        planId,
-        sequence: Math.max(0, ...existing.map((t) => t.sequence)) + 1,
-        moduleTitle: mod,
-        moduleSequence: mod ? (sameModule?.moduleSequence ?? Math.max(0, ...existing.map((t) => t.moduleSequence ?? 0)) + 1) : null,
-        name: input.name,
-        description: input.description ?? null,
-        type: input.type,
-        learningOutcomes: input.learningOutcomes ?? null,
-        resources: input.resources ?? null,
-      },
-    });
+    const topic = await createTopicTx(tx, planId, input);
     await audit(tx, actor, planId, head, `Added topic "${input.name}" to the section teaching plan`, { topicId: topic.id, type: input.type });
   });
   return getSectionTeaching(actor, planId);
@@ -450,24 +516,9 @@ export async function addSectionSubtopic(actor: Actor, planId: string, topicId: 
     const topic = await tx.sectionPlanTopic.findFirst({ where: { id: topicId, planId } });
     if (!topic) throw AppError.notFound("Topic not found");
     if (topic.archivedAt) throw AppError.conflict("An archived topic cannot be changed");
-    const siblings = await tx.sectionPlanSubtopic.findMany({ where: { planId, archivedAt: null }, select: { sequence: true, topicId: true, name: true } });
-    if (siblings.some((s) => s.topicId === topicId && s.name.toLowerCase() === input.name.toLowerCase())) throw AppError.conflict("This topic already has a subtopic with that name");
     const type = input.type ?? topic.type;
     const sessionId = await resolveLecture(tx, planId, input.plannedLecture, type);
-    const sub = await tx.sectionPlanSubtopic.create({
-      data: {
-        planId,
-        topicId,
-        sequence: Math.max(0, ...(await tx.sectionPlanSubtopic.findMany({ where: { topicId }, select: { sequence: true } })).map((s) => s.sequence)) + 1,
-        name: input.name,
-        description: input.description ?? null,
-        type,
-        plannedSessionId: sessionId,
-        estimatedMinutes: input.estimatedMinutes ?? null,
-        reference: input.reference ?? null,
-        expectedSessions: input.expectedSessions ?? 1,
-      },
-    });
+    const sub = await createSubtopicTx(tx, planId, topic, input, sessionId);
     await syncSessions(tx, planId);
     await audit(tx, actor, planId, head, `Added subtopic "${input.name}" to "${topic.name}" in the section teaching plan`, { subtopicId: sub.id, plannedLecture: input.plannedLecture, plannedSessionId: sessionId, type });
   });
@@ -536,10 +587,6 @@ export async function removeSectionSubtopic(actor: Actor, planId: string, subtop
 }
 
 // Faculty completion ----------------------------------------------------------------------------------
-
-export async function getLectureForSubtopics(lectureId: string): Promise<LectureView> {
-  return loadLectureView(prisma, lectureId);
-}
 
 export async function getLectureSubtopicOptions(
   actor: Actor,
@@ -655,10 +702,10 @@ export async function voidProgressRecord(actor: Actor, recordId: string, reason:
       actor: auditActor(actor),
       action: "TEACHING_PROGRESS_CORRECTED",
       targetType: "SCHEDULE",
-      targetId: record.lectureId,
+      targetId: record.planId,
       targetLabel: `${record.plan.subject.code} · ${record.plan.section.name}`,
       summary: `Voided the progress record for "${record.subtopic.name}"`,
-      changes: { recordId, subtopicId: record.subtopicId, plannedSessionId: record.plannedSessionId, isFinal: record.isFinal, originallyRecordedBy: record.completedById, originalDate: isoDate(record.actualDate), reason },
+      changes: { recordId, lectureId: record.lectureId, subtopicId: record.subtopicId, plannedSessionId: record.plannedSessionId, isFinal: record.isFinal, originallyRecordedBy: record.completedById, originalDate: isoDate(record.actualDate), reason },
     });
   });
   return getSectionTeaching(actor, record.planId);
@@ -675,13 +722,13 @@ export interface TeachingDashboard {
 
 export async function getTeachingDashboard(actor: Actor, filter: LectureFilter): Promise<TeachingDashboard> {
   await authorizeSchedule(actor, "VIEW", "schedule:read");
+  assertStaffReport(actor);
   const where = await scopedPlanWhere(actor, filter);
   if (!where) return { rows: [], summary: { plans: 0, subtopics: 0, completed: 0, coveragePercent: null, atRisk: 0 }, unstructuredPlans: 0 };
   const plans = await prisma.subjectLecturePlan.findMany({
     where,
     orderBy: [{ subject: { code: "asc" } }, { section: { name: "asc" } }],
-    take: 300,
-    include: { ...structureInclude, subject: { select: { code: true, name: true, departmentId: true } }, section: { select: { name: true } }, lectures: { select: { status: true, kind: true } } },
+    include: { ...structureInclude, subject: { select: { code: true, name: true, departmentId: true } }, section: { select: { name: true, admissionYear: true, program: { select: { code: true } } } }, lectures: { select: { status: true, kind: true } } },
   });
   const names = await userNames(prisma, [...plans.map((p) => p.facultyId), ...plans.flatMap((p) => p.teachingTopics.flatMap((t) => t.subtopics.flatMap((s) => s.progress.map((r) => r.completedById))))]);
   const today = todayIso();
@@ -718,6 +765,8 @@ export async function getTeachingDashboard(actor: Actor, filter: LectureFilter):
       departmentId: plan.subject.departmentId,
       sectionId: plan.sectionId,
       sectionName: plan.section.name,
+      programLabel: programYear(plan.section.program.code, plan.section.admissionYear),
+      academicYear: plan.academicYear,
       semester: plan.semester,
       facultyId: plan.facultyId,
       facultyName: names.get(plan.facultyId) ?? "—",
@@ -740,4 +789,67 @@ export async function getTeachingDashboard(actor: Actor, filter: LectureFilter):
   const subtopics = rows.reduce((n, r) => n + r.coverage.total, 0);
   const completed = rows.reduce((n, r) => n + r.coverage.completed, 0);
   return { rows, summary: { plans: rows.length, subtopics, completed, coveragePercent: subtopics ? Math.round((completed / subtopics) * 1000) / 10 : null, atRisk: rows.filter((r) => r.atRisk.length).length }, unstructuredPlans: unstructured };
+}
+
+// Plan-level syllabus detail ------------------------------------------------------------------------------
+
+export interface ProgressRecordView {
+  id: string;
+  subtopicId: string;
+  subtopic: string;
+  topic: string;
+  /** Final record: the subtopic is complete. Otherwise one session of a multi-session subtopic. */
+  isFinal: boolean;
+  actualDate: string;
+  /** The delivered lecture the subtopic was taught in. */
+  lectureId: string;
+  lectureDate: string;
+  lectureKind: "BASELINE" | "EXTRA";
+  completedBy: string;
+  note: string | null;
+  voided: { at: string; by: string; reason: string | null } | null;
+}
+
+export interface SyllabusDetail {
+  teaching: SectionTeachingView;
+  /** Every record of the plan, newest first, including voided ones (with who voided them and why). */
+  records: ProgressRecordView[];
+}
+
+/**
+ * One section's syllabus in full: topics and subtopics with their state (including sessions of a multi-session subtopic)
+ * and the completion records behind them. The topics come from `getSectionTeaching` and the records are the same
+ * `TeachingProgressRecord` rows the class drawer and completion read and write, so there is one source of truth.
+ */
+export async function getSyllabusDetail(actor: Actor, planId: string): Promise<SyllabusDetail> {
+  assertStaffReport(actor);
+  const teaching = await getSectionTeaching(actor, planId);
+  const rows = await prisma.teachingProgressRecord.findMany({
+    where: { planId },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: {
+      id: true, subtopicId: true, isFinal: true, actualDate: true, lectureId: true, note: true, completedById: true, voidedAt: true, voidedById: true, voidReason: true,
+      subtopic: { select: { name: true } },
+      topic: { select: { name: true } },
+      lecture: { select: { date: true, kind: true } },
+    },
+  });
+  const names = await userNames(prisma, rows.flatMap((r) => [r.completedById, r.voidedById]));
+  return {
+    teaching,
+    records: rows.map((r) => ({
+      id: r.id,
+      subtopicId: r.subtopicId,
+      subtopic: r.subtopic.name,
+      topic: r.topic.name,
+      isFinal: r.isFinal,
+      actualDate: isoDate(r.actualDate),
+      lectureId: r.lectureId,
+      lectureDate: isoDate(r.lecture.date),
+      lectureKind: r.lecture.kind,
+      completedBy: names.get(r.completedById) ?? "—",
+      note: r.note,
+      voided: r.voidedAt ? { at: r.voidedAt.toISOString(), by: r.voidedById ? (names.get(r.voidedById) ?? "—") : "—", reason: r.voidReason } : null,
+    })),
+  };
 }

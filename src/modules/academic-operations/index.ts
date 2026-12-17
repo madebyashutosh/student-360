@@ -8,30 +8,39 @@ export { buildCalendarImportTemplate, CALENDAR_IMPORT_LIMITS, commitCalendarImpo
 export { computeCalendarImpact } from "./calendar-impact";
 export { getSectionWeekly, saveSectionWeekly, validateSectionWeekly } from "./section-weekly";
 export { addPlannedSessions, createPlan, deletePlan, getPlan, listEligibleFaculty, listPlans, previewPlanDeletion, previewPlanFacultyChange, previewSessionRemoval, removePlannedSession, reorderPlannedSessions, updatePlan, updatePlannedSession } from "./plans";
-export { discardDraft, generateDraft, generateRevision, getDraft, latestPublished, listDrafts, publishDraft } from "./generation";
+export { discardDraft, generateDraft, generateRevision, getDraft, latestPublished, listDrafts, moveDraftEntry, previewPublish, publishDraft, removeDraftEntry } from "./generation";
 export { assessSetup, computeReadiness, getReadiness } from "./readiness";
 export { listFacultyUnavailability, removeFacultyUnavailability, saveFacultyUnavailability } from "./unavailability";
 export {
-  addClasses,
   cancelLecture,
   completeLecture,
   convertExtraClass,
   createExtraClass,
-  previewAddClasses,
+  previewLectureChange,
   previewCancel,
   reassignFaculty,
   rescheduleLecture,
   reportLectureIssue,
   restoreLecture,
   changeRoom,
-  setLectureStatus,
-  shiftPlan,
+  markNotConducted,
   suggestSlot,
 } from "./management";
-export { addSectionSubtopic, addSectionTopic, getLectureForSubtopics, getLectureSubtopicOptions, getSectionTeaching, getTeachingDashboard, removeSectionSubtopic, removeSectionTopic, updateSectionSubtopic, updateSectionTopic, voidProgressRecord } from "./teaching";
-export type { TeachingDashboard } from "./teaching";
+export type { LectureChangePreview, LectureChangeRequest } from "./management";
+export { isFacultyOnly } from "./scope";
+export { getTimetable } from "./timetable";
+export type { DayInfo, DayKind, TimetableData } from "./timetable";
+export { assertStaffLecture, getLectureDetail } from "./lecture-detail";
+export type { LectureActions, LectureDetail } from "./lecture-detail";
+export { getPlanClassOptions, placeRequiredClass, previewPlacement } from "./required-class";
+export type { PlanClassOptions } from "./required-class";
+export { addSectionSubtopic, addSectionTopic, getLectureSubtopicOptions, getSectionTeaching, getSyllabusDetail, getTeachingDashboard, removeSectionSubtopic, removeSectionTopic, updateSectionSubtopic, updateSectionTopic, voidProgressRecord } from "./teaching";
+export type { ProgressRecordView, SyllabusDetail, TeachingDashboard } from "./teaching";
 export * from "./teaching-calc";
-export { getAlertConfig, getFilterOptions, getOverview, listChanges, listLectures, saveAlertConfig } from "./progress";
-export { HISTORY_AUDIT_ACTIONS, listHistory } from "./history";
+export { assertStaffReport, getAlertConfig, getFilterOptions, getOverview, listChanges, listLectures, saveAlertConfig } from "./progress";
+export { HISTORY_AUDIT_ACTIONS, listHistory, listHistoryPage } from "./history";
+export type { HistoryPage, HistoryQuery } from "./history";
 export { emitScheduleEvent, onScheduleEvent } from "./events";
 export type { ScheduleEvent, ScheduleEventType } from "./events";
+export { defaultPeriod, getExtraClassReport, getProgressReport, PAGE_SIZE } from "./reporting";
+export type { ExtraBreakdownRow, ExtraClassReport, ExtraClassRow, ProgressReport } from "./reporting";
