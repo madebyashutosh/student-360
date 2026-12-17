@@ -399,7 +399,6 @@ export interface SubjectProgress {
   completionPercent: number | null;
   expectedPercent: number | null;
   health: { status: HealthStatus; behindPercent: number; reasons: string[] };
-  upcoming: { id: string; date: string; startMinutes: number; type: LectureTypeValue; topic: string | null }[];
   attendance: AttendanceRisk | null;
   /** Required sessions that cannot fit in the remaining free slots. */
   capacityShortfall: number;
@@ -441,6 +440,18 @@ export interface SectionProgress {
   attendanceBelow: number;
   /** Subjects of the section by schedule pace. */
   subjectHealth: { onTrack: number; attention: number; critical: number };
+}
+
+/** One faculty member's lecture plans in the selection, added up. Schedule pace uses the same formula as a subject's. */
+export interface FacultyProgress {
+  facultyId: string;
+  facultyName: string;
+  plans: number;
+  sections: number;
+  progress: ProgressSummary;
+  completionPercent: number | null;
+  expectedPercent: number | null;
+  health: { status: HealthStatus; behindPercent: number; reasons: string[] };
 }
 
 export type AttentionKind = "NO_PLAN" | "INCOMPLETE_TIMETABLE" | "CAPACITY" | "SCHEDULE_PACE" | "ATTENDANCE" | "UNMARKED";
@@ -488,6 +499,7 @@ export interface OverviewData {
   timetable: { sections: number; complete: number; incomplete: number; insufficientCapacity: number; noPlan: number };
   subjects: SubjectProgress[];
   sections: SectionProgress[];
+  faculty: FacultyProgress[];
   attention: AttentionItem[];
   weekly: WeekPoint[];
   /** Attendance risk was worked out from a truncated attendance report, so some subjects may be missing from it. */
@@ -552,17 +564,6 @@ export interface GenerationPreview {
   mode: "GENERATE" | "NEW_ONLY";
   report: GenerationReport;
   entries: PreviewEntry[];
-}
-
-export interface DraftSummary {
-  id: string;
-  version: number;
-  sectionIds: string[] | null;
-  basedOnId: string | null;
-  mode: "GENERATE" | "NEW_ONLY";
-  createdAt: Date;
-  placed: number;
-  unscheduled: number;
 }
 
 export interface ReadinessIssue {

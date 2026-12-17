@@ -5,7 +5,7 @@ import { userNames } from "./data";
 import type { LectureTypeValue } from "./engine";
 import { assertStaffReport, getOverview, scopedLectureWhere } from "./progress";
 import { authorizeSchedule } from "./scope";
-import { isoDate, todayIso, type LectureFilter, type LectureStatusValue, type OverviewData, type SectionProgress, type SubjectProgress } from "./shared";
+import { isoDate, todayIso, type LectureFilter, type LectureStatusValue, type FacultyProgress, type OverviewData, type SectionProgress, type SubjectProgress } from "./shared";
 
 export const PAGE_SIZE = 25;
 
@@ -27,6 +27,8 @@ export interface ProgressReport {
   section: SectionProgress | null;
   sections: SectionProgress[];
   subjects: SubjectProgress[];
+  /** Faculty-wise rows for the whole selection (SECTIONS level); not paged because there is one row per faculty member. */
+  faculty: FacultyProgress[];
   total: number;
   page: number;
   pageSize: number;
@@ -49,10 +51,10 @@ export async function getProgressReport(actor: Actor, filter: LectureFilter, opt
   if (opts.sectionId) {
     const subjects = overview.subjects.filter((s) => s.sectionId === opts.sectionId).sort((a, b) => HEALTH_RANK[a.health.status] - HEALTH_RANK[b.health.status] || a.subjectCode.localeCompare(b.subjectCode));
     const section = overview.sections.find((s) => s.sectionId === opts.sectionId) ?? null;
-    return { ...base, level: "SUBJECTS", section, sections: [], subjects: slice(subjects), total: subjects.length };
+    return { ...base, level: "SUBJECTS", section, sections: [], faculty: [], subjects: slice(subjects), total: subjects.length };
   }
   const sections = [...overview.sections].sort((a, b) => HEALTH_RANK[a.health.status] - HEALTH_RANK[b.health.status] || a.programLabel.localeCompare(b.programLabel) || a.sectionName.localeCompare(b.sectionName));
-  return { ...base, level: "SECTIONS", section: null, sections: slice(sections), subjects: [], total: sections.length };
+  return { ...base, level: "SECTIONS", section: null, sections: slice(sections), subjects: [], faculty: overview.faculty, total: sections.length };
 }
 
 // Extra classes -------------------------------------------------------------------------------------------

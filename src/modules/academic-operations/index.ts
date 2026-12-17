@@ -8,7 +8,7 @@ export { buildCalendarImportTemplate, CALENDAR_IMPORT_LIMITS, commitCalendarImpo
 export { computeCalendarImpact } from "./calendar-impact";
 export { getSectionWeekly, saveSectionWeekly, validateSectionWeekly } from "./section-weekly";
 export { addPlannedSessions, createPlan, deletePlan, getPlan, listEligibleFaculty, listPlans, previewPlanDeletion, previewPlanFacultyChange, previewSessionRemoval, removePlannedSession, reorderPlannedSessions, updatePlan, updatePlannedSession } from "./plans";
-export { discardDraft, generateDraft, generateRevision, getDraft, latestPublished, listDrafts, moveDraftEntry, previewPublish, publishDraft, removeDraftEntry } from "./generation";
+export { discardDraft, generateDraft, generateRevision, getDraft, latestPublished, moveDraftEntry, previewPublish, publishDraft, removeDraftEntry } from "./generation";
 export { assessSetup, computeReadiness, getReadiness } from "./readiness";
 export { listFacultyUnavailability, removeFacultyUnavailability, saveFacultyUnavailability } from "./unavailability";
 export {

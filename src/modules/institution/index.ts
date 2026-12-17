@@ -8,7 +8,6 @@ export {
   createSemesters,
   deleteStructure,
   previewStructureDeletion,
-  getStructureOverview,
   listAcademicYears,
   getStructureTree,
   listDepartments,
@@ -25,7 +24,10 @@ export {
   updateSchool,
   updateSemester,
 } from "./service";
-export type { AcademicYearRow, StructureOverview } from "./service";
+export { getStructureOverview } from "./overview";
+export type { StructureOverview } from "./overview";
+export type { AcademicYearRow } from "./service";
+export type { HealthItem, HierarchyNode, HierarchyData, DepartmentDistributionRow, AcademicOverview } from "./overview-calc";
 export { STRUCTURE_DELETION_TYPE } from "./deletion";
 export { assertDepartmentUsable, assertSemesterConfigured, resolveAssignment } from "./resolve";
 export type { AssignmentValues, PreviousAssignment, ResolvedAssignment } from "./resolve";

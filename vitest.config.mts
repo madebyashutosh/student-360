@@ -8,6 +8,6 @@ export default defineConfig({
     environment: "node",
     // Integration files share one database and use Serializable transactions; parallel files conflict.
     fileParallelism: false,
-    include: ["tests/unit/**/*.test.ts", "tests/integration/**/*.test.ts"],
+    include: ["tests/unit/**/*.test.ts", "tests/integration/**/*.test.ts", "tests/perf/**/*.test.ts"],
   },
 });

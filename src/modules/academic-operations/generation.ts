@@ -11,7 +11,7 @@ import { planGeneration, posKey, scopeKey, scopeOf, scopesOverlap } from "./gene
 import { assertSectionsOfDepartment, assessSetup } from "./readiness";
 import { checkPlacement, orderIssue, type Position } from "./placement";
 import { actorLabel, auditActor, authorizeDepartmentWrite } from "./scope";
-import { isoDate, PUBLISHED_REASON_PREFIX, todayIso, toDbDate, type DraftSummary, type GenerationPreview, type PreviewEntry, type PublishPreview } from "./shared";
+import { isoDate, PUBLISHED_REASON_PREFIX, todayIso, toDbDate, type GenerationPreview, type PreviewEntry, type PublishPreview } from "./shared";
 import type { z } from "zod";
 import type { generateSchema } from "./schemas";
 
@@ -86,22 +86,6 @@ export async function latestPublished(actor: Actor, calendarId: string, sectionI
   const rows = await prisma.timetableGeneration.findMany({ where: { calendarId, status: "PUBLISHED" }, orderBy: { version: "desc" }, select: { id: true, version: true, sectionId: true, params: true } });
   const found = sectionId ? rows.find((r) => { const scope = scopeOf(r); return scope === null || scope.includes(sectionId); }) : rows[0];
   return found ? { id: found.id, version: found.version } : null;
-}
-
-export async function listDrafts(actor: Actor, calendarId: string): Promise<DraftSummary[]> {
-  const calendar = await loadCalendarRow(prisma, calendarId);
-  await authorizeDepartmentWrite(actor, "VIEW", calendar.departmentId);
-  const rows = await prisma.timetableGeneration.findMany({ where: { calendarId, status: "DRAFT" }, orderBy: { version: "desc" }, include: { _count: { select: { entries: true } } } });
-  return rows.map((g) => ({
-    id: g.id,
-    version: g.version,
-    sectionIds: scopeOf(g),
-    basedOnId: g.basedOnId,
-    mode: modeOf(g.params),
-    createdAt: g.createdAt,
-    placed: g._count.entries,
-    unscheduled: (g.report as unknown as GenerationReport).totals?.unscheduled ?? 0,
-  }));
 }
 
 interface DraftRequest {

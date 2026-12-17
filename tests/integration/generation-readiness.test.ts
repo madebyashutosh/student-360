@@ -16,7 +16,6 @@ import {
   generateRevision,
   getDraft,
   getReadiness,
-  listDrafts,
   listFacultyUnavailability,
   listHistory,
   listLectures,
@@ -198,7 +197,6 @@ describe.skipIf(!configured)("generation readiness, scopes and revisions (databa
     expect((await getDraft(coordinator, calendarId, sectionA))?.id).toBe(forA.id);
     expect((await getDraft(coordinator, calendarId, sectionB))?.id).toBe(forB.id);
     expect((await getDraft(coordinator, calendarId))?.id).toBe(forB.id); // newest, as before
-    expect((await listDrafts(coordinator, calendarId)).map((d) => d.sectionIds)).toEqual([[sectionB], [sectionA]]);
 
     const again = await generateDraft(coordinator, { calendarId, sectionIds: [sectionA] });
     expect(again.id).not.toBe(forA.id);

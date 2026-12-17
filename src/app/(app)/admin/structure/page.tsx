@@ -1,5 +1,10 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import Link from "next/link";
+import { MetricStrip, type Metric } from "@/components/admin/structure/overview/metric-strip";
+import { HierarchyTree } from "@/components/admin/structure/overview/hierarchy-tree";
+import { AcademicConfig, ConfigHealth, Coverage, DepartmentDistribution, Panel, RecentActivity, type OverviewCan } from "@/components/admin/structure/overview/overview-sections";
+import { QuickActions } from "@/components/admin/structure/overview/quick-actions";
 import { StructureManager } from "@/components/admin/structure/structure-manager";
 import { HistoryPanel } from "@/components/shared/history-panel";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -7,14 +12,15 @@ import { EntityReferences } from "@/components/shared/entity-references";
 import { HelpHint } from "@/components/shared/help-hint";
 import { PageHeader } from "@/components/shared/page-header";
 import { SectionTabs } from "@/components/shared/section-tabs";
-import { StatusBadge } from "@/components/shared/status-badge";
 import { UrlFilters } from "@/components/shared/url-filters";
-import { Network } from "lucide-react";
+import { AcademicPeriodsGuide } from "@/components/shared/academic-periods-guide";
+import { Button } from "@/components/ui/button";
+import { Network, Plus } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { canAccessModule, requireModulePage } from "@/modules/access";
-import { getStructureOverview, getStructureTree, listAcademicYears, listStructureHistory, type StructureKind, type StructureTree } from "@/modules/institution";
+import { getStructureOverview, getStructureTree, listAcademicYears, listStructureHistory, type StructureKind, type StructureOverview, type StructureTree } from "@/modules/institution";
 import { getStructureReferences, isStructureKind } from "@/modules/references";
-import { admissionYearLabel, sectionOptionLabel } from "@/modules/institution/shared";
+import { emptyTree, sectionOptionLabel } from "@/modules/institution/shared";
 
 export const metadata: Metadata = { title: "Institutional Structure · Student 360" };
 
@@ -22,7 +28,6 @@ const TABS = [
   ["overview", "Overview"],
   ["hierarchy", "Hierarchy"],
   ["periods", "Academic Periods"],
-  ["relationships", "Relationships"],
   ["references", "References"],
   ["history", "History"],
 ] as const;
@@ -43,70 +48,42 @@ const entityOptions = (tree: StructureTree, kind: StructureKind) => {
   }
 };
 
-const refHref = (kind: StructureKind, id: string) => `/admin/structure?tab=references&kind=${kind}&id=${id}`;
+const HIERARCHY_METRICS = ["schools", "departments", "programs", "sections"] as const;
 
-function Node({ label, kind, id, active, children }: { label: string; kind: StructureKind; id: string; active: boolean; children?: React.ReactNode }) {
-  const row = (
-    <span className="flex min-w-0 flex-1 items-center gap-2">
-      <span className="text-xs text-muted-foreground">{KIND_LABEL[kind]}</span>
-      <span className="truncate font-medium">{label}</span>
-      {!active && <StatusBadge status="neutral">Inactive</StatusBadge>}
-      <Link href={refHref(kind, id)} className="ml-auto shrink-0 text-xs text-informational hover:underline">References</Link>
-    </span>
-  );
-  if (!children) return <li className="flex items-center py-1.5 pl-5 text-sm">{row}</li>;
-  return (
-    <li>
-      <details className="group" open>
-        <summary className="flex cursor-pointer list-none items-center gap-1 py-1.5 text-sm focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-          <span aria-hidden className="w-4 text-muted-foreground transition-transform group-open:rotate-90">›</span>
-          {row}
-        </summary>
-        <ul className="ml-2 border-l pl-3">{children}</ul>
-      </details>
-    </li>
-  );
+function overviewMetrics(o: StructureOverview): Metric[] {
+  const entity = (k: (typeof HIERARCHY_METRICS)[number]): Metric => {
+    const { total, active } = o.counts[k];
+    return { key: k, label: `${KIND_LABEL[k]}s`, total, active, href: `/admin/structure?tab=hierarchy&kind=${k}`, note: total === 0 ? "none yet" : active === total ? "all active" : `${total - active} inactive`, warn: total === 0 };
+  };
+  const sem = o.counts.semesters;
+  return [
+    ...HIERARCHY_METRICS.map(entity),
+    { key: "semesters", label: "Semesters", total: sem.total, active: sem.active, href: "/admin/structure?tab=periods", note: sem.total === 0 ? "none defined" : "definitions", warn: sem.total === 0 },
+    // Academic years are derived from calendars and offerings, so they have no active count.
+    { key: "years", label: "Academic years", total: o.years.length, href: "/admin/structure?tab=periods", note: o.years.length === 0 ? "none yet" : "from calendars", warn: o.years.length === 0 },
+  ];
 }
 
-function Relationships({ tree }: { tree: StructureTree }) {
-  const deptNode = (d: StructureTree["departments"][number]) => {
-    const programs = tree.programs.filter((p) => p.departmentId === d.id);
-    const kids = programs.map((p) => {
-      const sections = tree.sections.filter((s) => s.programId === p.id).sort((a, b) => b.admissionYear - a.admissionYear || a.name.localeCompare(b.name));
-      return (
-        <Node key={p.id} label={p.name} kind="programs" id={p.id} active={p.isActive}>
-          {sections.length ? sections.map((s) => <Node key={s.id} label={`Section ${s.name} · ${admissionYearLabel(s.admissionYear)}`} kind="sections" id={s.id} active={s.isActive} />) : undefined}
-        </Node>
-      );
-    });
-    return <Node key={d.id} label={d.name} kind="departments" id={d.id} active={d.isActive}>{kids.length ? kids : undefined}</Node>;
-  };
-  const unassigned = tree.departments.filter((d) => !d.schoolId);
-  if (tree.schools.length === 0 && tree.departments.length === 0) return <EmptyState icon={Network} title="No structure yet" description="Create a school or department on the Hierarchy tab." />;
-  return (
-    <section className="rounded-lg border bg-card p-3" aria-label="Institutional hierarchy">
-      <ul>
-        {tree.schools.map((s) => {
-          const depts = tree.departments.filter((d) => d.schoolId === s.id);
-          return <Node key={s.id} label={s.name} kind="schools" id={s.id} active={s.isActive}>{depts.length ? depts.map(deptNode) : undefined}</Node>;
-        })}
-        {unassigned.length > 0 && (
-          <li>
-            <p className="py-1.5 text-xs text-muted-foreground">Departments without a school</p>
-            <ul className="ml-2 border-l pl-3">{unassigned.map(deptNode)}</ul>
-          </li>
-        )}
-      </ul>
-    </section>
-  );
+async function loadOverview(actor: Awaited<ReturnType<typeof requireModulePage>>, create: boolean) {
+  const [o, history, calendarCreate, calendarEdit, calendarView] = await Promise.all([
+    getStructureOverview(actor),
+    listStructureHistory(actor, 6),
+    canAccessModule(actor, "academic-operations", "CREATE"),
+    canAccessModule(actor, "academic-operations", "EDIT"),
+    canAccessModule(actor, "academic-operations", "VIEW"),
+  ]);
+  const can: OverviewCan = { create, calendarCreate: calendarCreate && calendarEdit, calendarView };
+  return { o, history, can };
 }
 
 export default async function StructurePage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const actor = await requireModulePage("institution-structure", "VIEW");
   const sp = await searchParams;
+  // The Relationships tab was merged into the Overview hierarchy; keep old links and bookmarks working.
+  if (sp.tab === "relationships") redirect("/admin/structure?tab=overview#hierarchy");
   const tab: Tab = TABS.find(([t]) => t === sp.tab)?.[0] ?? "overview";
   const [tree, create, edit, manage] = await Promise.all([
-    getStructureTree(actor),
+    tab === "overview" ? Promise.resolve(emptyTree()) : getStructureTree(actor),
     canAccessModule(actor, "institution-structure", "CREATE"),
     canAccessModule(actor, "institution-structure", "EDIT"),
     canAccessModule(actor, "institution-structure", "MANAGE"),
@@ -114,41 +91,58 @@ export default async function StructurePage({ searchParams }: { searchParams: Pr
   const can = { create, edit, manage };
   const kindParam = sp.kind && isStructureKind(sp.kind) ? sp.kind : undefined;
 
+  const overview = tab === "overview" ? await loadOverview(actor, create) : null;
+
   const body = await (async () => {
     switch (tab) {
       case "overview": {
-        const o = await getStructureOverview(actor);
+        if (!overview) return null;
+        const { o, history, can: overviewCan } = overview;
         return (
           <div className="space-y-4">
-            <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-3 lg:grid-cols-6">
-              {REFERENCE_KINDS.map((k) => (
-                <Link key={k} href={`/admin/structure?tab=${k === "semesters" ? "periods" : "hierarchy"}&kind=${k}`} className="bg-card px-4 py-3 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring">
-                  <dt className="text-xs text-muted-foreground">{KIND_LABEL[k]}s</dt>
-                  <dd className="text-lg font-semibold tabular-nums">{o.counts[k].active}<span className="ml-1 text-xs font-normal text-muted-foreground">of {o.counts[k].total} active</span></dd>
-                </Link>
-              ))}
-            </dl>
-            <section className="rounded-lg border bg-card" aria-labelledby="gaps">
-              <h2 id="gaps" className="border-b px-4 py-2 text-sm font-semibold">Needs attention</h2>
-              {o.gaps.length === 0 ? <p className="px-4 py-4 text-sm text-muted-foreground">The structure is complete.</p> : (
-                <ul className="divide-y text-sm">{o.gaps.map((g) => <li key={g.label} className="px-4 py-2.5"><Link href={g.href} className="text-informational hover:underline"><span className="font-semibold tabular-nums">{g.count}</span> {g.label}</Link></li>)}</ul>
-              )}
-            </section>
-            <p className="text-sm text-muted-foreground">{o.students.toLocaleString()} student profile(s) and {o.activeOfferings.toLocaleString()} active subject offering(s) are placed within this structure.</p>
+            <MetricStrip metrics={overviewMetrics(o)} />
+            <HierarchyTree data={o.hierarchy} canCreate={create} />
+            <Panel className="grid divide-y xl:grid-cols-2 xl:divide-x xl:divide-y-0">
+              <ConfigHealth items={o.health} />
+              <DepartmentDistribution rows={o.distribution} />
+            </Panel>
+            <Panel className="grid divide-y xl:grid-cols-2 xl:divide-x xl:divide-y-0">
+              <AcademicConfig overview={o} can={overviewCan} />
+              <Coverage coverage={o.coverage} />
+            </Panel>
+            <RecentActivity entries={history} />
           </div>
         );
       }
       case "hierarchy":
-        return <StructureManager key={kindParam} tree={tree} can={can} kinds={HIERARCHY_KINDS} initialKind={kindParam} />;
+        return <StructureManager key={`${kindParam}-${sp.new}`} tree={tree} can={can} kinds={HIERARCHY_KINDS} initialKind={kindParam} openCreate={sp.new === "1"} />;
       case "periods": {
-        const years = await listAcademicYears(actor);
+        const [years, calendarCreate, calendarEdit] = await Promise.all([
+          listAcademicYears(actor),
+          canAccessModule(actor, "academic-operations", "CREATE"),
+          canAccessModule(actor, "academic-operations", "EDIT"),
+        ]);
+        const canCreateCalendar = calendarCreate && calendarEdit;
+        const newCalendarHref = "/academic-operations/calendar?new=1";
+        const definitions = tree.semesters.length;
+        const noYearDescription = `${definitions > 0 ? `You have ${definitions} semester definition(s). They are not active periods yet.` : "Define the semesters above first."} An academic year is created by saving the first semester calendar for one of them.${canCreateCalendar ? "" : " Creating a semester calendar needs Academic Calendar permissions."}`;
         return (
           <div className="space-y-6">
             <StructureManager tree={tree} can={can} kinds={["semesters"]} />
             <section className="space-y-2" aria-label="Academic years">
-              <h2 className="text-sm font-semibold">Academic years in use</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold">Academic years in use</h2>
+                {years.length > 0 && canCreateCalendar && <Button size="sm" asChild><Link href={newCalendarHref}><Plus /> New semester calendar</Link></Button>}
+              </div>
               <p className="text-xs text-muted-foreground">Academic years are labels carried by semester calendars and subject offerings, not a separate hierarchy level.</p>
-              {years.length === 0 ? <EmptyState icon={Network} title="No academic year in use yet" description="Years appear once a semester calendar or a dated subject offering is created." /> : (
+              {years.length === 0 ? (
+                <EmptyState
+                  icon={Network}
+                  title="No academic year yet"
+                  description={noYearDescription}
+                  action={canCreateCalendar ? <Button asChild><Link href={newCalendarHref}><Plus /> Create academic year</Link></Button> : undefined}
+                />
+              ) : (
                 <div className="rounded-lg border">
                   <Table>
                     <TableHeader><TableRow><TableHead>Academic year</TableHead><TableHead className="text-right">Semester calendars</TableHead><TableHead className="text-right">Dated offerings</TableHead></TableRow></TableHeader>
@@ -157,11 +151,10 @@ export default async function StructurePage({ searchParams }: { searchParams: Pr
                 </div>
               )}
             </section>
+            <AcademicPeriodsGuide />
           </div>
         );
       }
-      case "relationships":
-        return <Relationships tree={tree} />;
       case "references": {
         const kind = kindParam ?? "departments";
         const options = entityOptions(tree, kind);
@@ -192,7 +185,7 @@ export default async function StructurePage({ searchParams }: { searchParams: Pr
         title="Institutional Structure"
         description="Schools, departments, programs and sections, with the academic periods they run in. A section belongs to one program and one admission year. Every dropdown in Student 360 reads from here."
         breadcrumbs={[{ label: "Administration" }, { label: "Institutional Structure" }]}
-        actions={<HelpHint to="structureOverview" />}
+        actions={<div className="flex items-center gap-2">{overview && <QuickActions can={overview.can} />}<HelpHint to="structureOverview" /></div>}
       />
       <SectionTabs label="Institutional Structure sections" tabs={TABS.map(([t, label]) => ({ href: `/admin/structure?tab=${t}`, label, active: t === tab }))} />
       {body}

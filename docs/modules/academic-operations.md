@@ -4,7 +4,7 @@
 **Owns:** `Room`, `AcademicCalendar` (+ slots, weekly pattern, holidays, `SectionCalendarAssignment`), `SubjectLecturePlan`, `PlannedSession`, `TimetableGeneration` (+ entries), `LectureSession`, `LectureChange`, `AlertConfig` — `prisma/models/scheduling.prisma`.
 **Roles:** new institutional role `ACADEMIC_COORDINATOR` (seed: `coordinator@example.edu`); Administrator has full access; Faculty complete their own lectures; students read their own section.
 **Permissions:** `schedule:read`, `schedule:write` (department scope), `schedule:complete` (own lectures); module actions VIEW / CREATE / EDIT / MANAGE. Sensitive operations are audited (19 `SCHEDULE_*` actions, incl. `SCHEDULE_SECTION_DATES_CREATED/_UPDATED/_RESET`).
-**API:** `/api/v1/academic-operations/*` (rooms, calendars, `calendars/[id]/sections`, plans, `plans/[id]/class-options`, generation (`[id]/entries/[sessionId]` move / remove, `[id]/publish` preview + publish), `lectures`, `lectures/[id]` detail, `lectures/[id]/preview`, `required-classes`, `placement-preview`, `timetable`, overview, changes, options, alert-config).
+**API:** `/api/v1/academic-operations/*` (rooms, calendars, `calendars/[id]/sections`, plans, `plans/[id]/class-options`, generation (`[id]/entries/[sessionId]` move / remove, `[id]/publish` preview + publish), `lectures`, `lectures/[id]` detail, `lectures/[id]/preview`, `required-classes`, `placement-preview`, `timetable`, `overview`, `progress`, `extra-class-report`, `syllabus`, `teaching-progress`, `history`, `alert-config`).
 **Depends on:** institution, academics (subjects), attendance (faculty assignments, eligibility report), students, access, audit.
 
 ## Rules
@@ -105,7 +105,7 @@ The formulas are not merged.
 
 ## Change history
 
-`listHistory` (`history.ts`) merges `LectureChange` rows with schedule-level `AuditLog` rows (`HISTORY_AUDIT_ACTIONS`: timetable generated/published, calendar and section-date saves, plan saved/deleted, shifts, teaching-plan customisation, plan faculty propagation). Lecture-level audit actions are excluded because each is already a `LectureChange`, so nothing appears twice. The audit log has no department column, so each event's department is resolved at read time from its target (plan, calendar or generation); deleted plans carry `departmentId` in the audit changes. Scope: students none, faculty-only their own lectures and plans, others their departments. Known limit: schedule events are read from the latest few hundred audit rows before scoping.
+`listHistory` (`history.ts`) merges `LectureChange` rows with schedule-level `AuditLog` rows (`HISTORY_AUDIT_ACTIONS`: timetable generated/published, calendar and section-date saves, plan saved/deleted, shifts, teaching-plan customisation, plan faculty propagation). Lecture-level audit actions are excluded because each is already a `LectureChange`, so nothing appears twice. The audit log has no department column, so each event's department is resolved at read time from its target (plan, calendar or generation); deleted plans carry `departmentId` in the audit changes. Scope: students none, faculty-only their own lectures and plans, others their departments. 
 
 ## Known limitations / deviations
 
@@ -140,3 +140,11 @@ Reusable, versioned lecture plans belong to the **subject** (`docs/modules/subje
 ## Deletion
 
 Deleting a section lecture plan removes its planned sessions and the timetable entries beneath them; removing a planned session removes its entries. Both show the impact confirmation; conducted lectures block the delete. See `docs/architecture/cascade-deletion.md`.
+
+## Reporting aggregation and audit rules (Phase 6)
+
+- **One calculation.** `getOverview` (`progress.ts`) feeds Overview, Progress, Extra-class report and the roll-ups (section, subject, faculty). Plans load as light rows; per-plan counts come from `reporting-queries.ts` (`loadPlanProgress`, `loadWeeklyCounts`), which aggregate in PostgreSQL with the same definitions as the reference `summarizeProgress` (`calc.ts`). Tests compare the two on seeded data. Scope and filters are applied in the plan query before aggregation; paging only slices display rows. Measured on a 48k-session fixture the admin Overview dropped from ~1.4 s to ~0.7 s and fetches ~7k aggregate rows rather than ~85k plan/session/lecture rows; no new indexes were needed.
+- **Required vs extra.** Required counts come only from planned sessions; extra classes are counted separately and never reduce pending. Cancelled / NOT_CONDUCTED never count as completion. Syllabus pace uses subtopic records only; Schedule pace uses lecture counts only.
+- **Visibility.** Reports are staff-only. Class detail, subtopic options, history and changes share `assertStaffLecture` / the scoped where-builders. `tests/integration/academic-operations-security.test.ts` covers administrator, coordinator, HOD, faculty and student, including spoofed filters.
+- **Retired routes** (`changes`, `options`, `generation/drafts`, `GET lectures`) and the legacy page redirects are removed.
+- **Pending approval (schema):** unused legacy columns `PlannedLectureSession.topicId/unitNumber/unitTitle`, `SectionPlanTopic.lectureCount/breakdown`, `TeachingPlanTopic.lectureCount/breakdown/submoduleId`, model `TeachingPlanSubmodule` and `LectureSession.facultyConfirmed`. Dropping needs a migration.

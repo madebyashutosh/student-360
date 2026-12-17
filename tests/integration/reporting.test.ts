@@ -27,7 +27,9 @@ import {
   updatePlan,
   updatePlanSchema,
 } from "@/modules/academic-operations";
-import { addDays, weekStart } from "@/modules/academic-operations/engine";
+import { summarizeProgress, type SessionFact } from "@/modules/academic-operations/calc";
+import { loadCalendarRow, toCalendarInput } from "@/modules/academic-operations/data";
+import { addDays, sectionRange, weekStart } from "@/modules/academic-operations/engine";
 import { todayIso } from "@/modules/academic-operations/shared";
 import { createVersion, createVersionSchema, publishVersion, saveTeachingPlan, saveTeachingPlanSchema } from "@/modules/subjects";
 
@@ -150,6 +152,62 @@ describe.skipIf(!configured)("reporting (database)", () => {
     // Two subjects in the section: its row adds both, with schedule pace computed on the sums.
     const section = (await getOverview(coordinator, {})).sections[0];
     expect(section.progress.total.required).toBe(4 + 2);
+  });
+
+  /** Independent reference: read the rows and apply the plain-TypeScript `summarizeProgress`. */
+  async function reference(planId: string, withWindow: boolean) {
+    const plan = await prisma.subjectLecturePlan.findUniqueOrThrow({ where: { id: planId }, include: { sessions: { orderBy: { sequence: "asc" } }, lectures: true } });
+    const facts: SessionFact[] = plan.lectures.map((l) => ({ kind: l.kind, type: l.type, status: l.status, plannedSessionId: l.plannedSessionId, date: l.date.toISOString().slice(0, 10), originalDate: l.originalDate.toISOString().slice(0, 10), actualDate: l.actualDate ? l.actualDate.toISOString().slice(0, 10) : null }));
+    const input = toCalendarInput(await loadCalendarRow(prisma, calendarId));
+    const w = sectionRange(input, plan.sectionId);
+    return summarizeProgress(plan.sessions, facts, todayIso(), withWindow ? { start: w.startDate, end: w.endDate } : undefined);
+  }
+
+  it("aggregates in the database to exactly what the row-by-row reference computes", async () => {
+    // Mixed statuses: completed, cancelled (shifted away), not conducted, an extra class, and a started structured plan.
+    const lectures = (await listLectures(admin, { calendarId, kind: "BASELINE" })).filter((l) => l.planId === structuredPlan).sort((a, b) => a.sequence! - b.sequence!);
+    await cancelLecture(coordinator, lectures[1].id, { reason: "Hall unavailable", resolution: "LEAVE" });
+    const overview = await getOverview(coordinator, {});
+    for (const planId of [flatPlan, structuredPlan]) {
+      const row = overview.subjects.find((s) => s.planId === planId)!;
+      expect(row.progress, planId).toEqual(await reference(planId, true));
+    }
+    const weekly = overview.weekly;
+    const sum = (k: "planned" | "completed" | "extra" | "cancelled") => weekly.reduce((n, w) => n + w[k], 0);
+    const rows = await prisma.lectureSession.findMany({ where: { calendarId } });
+    expect(sum("planned")).toBe(new Set(rows.filter((r) => r.kind === "BASELINE" && r.plannedSessionId).map((r) => r.plannedSessionId)).size);
+    expect(sum("completed")).toBe(rows.filter((r) => r.kind === "BASELINE" && r.status === "COMPLETED").length);
+    expect(sum("extra")).toBe(rows.filter((r) => r.kind === "EXTRA" && r.status === "COMPLETED").length);
+    expect(sum("cancelled")).toBe(rows.filter((r) => r.status === "CANCELLED" || r.status === "NOT_CONDUCTED").length);
+    // Faculty-wise rows add up to the same totals; paging never changes them.
+    const t = overview.totals;
+    expect(overview.faculty.reduce((n, f) => n + f.progress.total.required, 0)).toBe(t.required);
+    expect(overview.sections.reduce((n, x) => n + x.progress.total.completed, 0)).toBe(t.completed);
+    const page1 = await getProgressReport(coordinator, {}, { pageSize: 1 });
+    expect(page1.totals).toEqual(t);
+    // Filters are applied before aggregating: one subject's report is that subject's numbers only.
+    const one = await getOverview(coordinator, { subject: flatSubject });
+    expect(one.totals.required).toBe(overview.subjects.find((s) => s.planId === flatPlan)!.progress.total.required);
+    expect(one.faculty).toHaveLength(1);
+  });
+
+  it("handles empty and partially configured semesters", async () => {
+    // A plan whose semester has no calendar yet, and a plan with no sessions at all.
+    const bare = await prisma.subject.create({ data: { code: `${tag}-E1`, name: "No calendar", departmentId: deptA, semester: 1, credits: 1 } });
+    const plan = await prisma.subjectLecturePlan.create({ data: { subjectId: bare.id, sectionId, academicYear: "2099-00", semester: 1, facultyId: faculty.userId, createdById: faculty.userId } });
+    await prisma.plannedLectureSession.createMany({ data: [1, 2].map((n) => ({ planId: plan.id, sequence: n, type: "THEORY" as const, topic: `T${n}` })) });
+    const empty = await prisma.subjectLecturePlan.create({ data: { subjectId: flatSubject, sectionId, academicYear: "2099-01", semester: 1, facultyId: faculty.userId, createdById: faculty.userId } });
+    const o = await getOverview(coordinator, { academicYear: "2099-00" });
+    expect(o.subjects).toHaveLength(1);
+    expect(o.subjects[0].progress.total).toMatchObject({ required: 2, scheduled: 0, unscheduled: 2, completed: 0, pending: 2, expected: 0 });
+    expect(o.subjects[0].timetable).toBe("INCOMPLETE");
+    expect(o.weekly).toEqual([]);
+    const none = await getOverview(coordinator, { academicYear: "2099-01" });
+    expect(none.subjects[0]).toMatchObject({ planId: empty.id, timetable: "NO_PLAN" });
+    expect(none.totals).toMatchObject({ required: 0, plans: 1 });
+    expect((await getOverview(coordinator, { academicYear: "2100-01" })).totals.plans).toBe(0);
+    await prisma.subjectLecturePlan.deleteMany({ where: { id: { in: [plan.id, empty.id] } } });
+    await prisma.subject.delete({ where: { id: bare.id } });
   });
 
   it("reports progress by section, then by subject, in the same numbers as the overview", async () => {

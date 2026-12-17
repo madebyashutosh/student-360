@@ -23,6 +23,7 @@ import {
   type TopicFact,
 } from "./teaching-calc";
 import { insertPlannedSession, lockSchedule, userNames, type Db } from "./data";
+import { assertStaffLecture } from "./lecture-detail";
 import { assertStaffReport, scopedPlanWhere } from "./progress";
 import type { SectionSubtopicInput, SectionSubtopicPatch, SectionTopicInput, SectionTopicPatch } from "./schemas";
 import { programYear } from "@/modules/institution/shared";
@@ -588,11 +589,9 @@ export async function removeSectionSubtopic(actor: Actor, planId: string, subtop
 
 // Faculty completion ----------------------------------------------------------------------------------
 
-export async function getLectureSubtopicOptions(
-  actor: Actor,
-  lecture: Pick<LectureView, "id" | "planId" | "plannedSessionId" | "departmentId" | "sectionId" | "type" | "facultyId">,
-): Promise<LectureSubtopicOption | null> {
-  await authorizeSchedule(actor, "VIEW", "schedule:read", { departmentId: lecture.departmentId });
+/** The subtopics a class could record. Visibility is checked here (staff only; faculty-only users their own classes), so no caller can skip it. */
+export async function getLectureSubtopicOptions(actor: Actor, lectureId: string): Promise<LectureSubtopicOption | null> {
+  const lecture = await assertStaffLecture(actor, lectureId);
   if (!lecture.planId) return null;
   const plan = await prisma.subjectLecturePlan.findUnique({ where: { id: lecture.planId }, include: structureInclude });
   if (!plan || !plan.teachingTopics.length) return null;

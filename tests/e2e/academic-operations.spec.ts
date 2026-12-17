@@ -43,14 +43,13 @@ test.describe("academic coordinator", () => {
     expect(problems).toEqual([]);
   });
 
-  test("has one entry point per task: retired pages redirect and the navigation lists only the final tabs", async ({ page }) => {
+  test("has one entry point per task: retired pages are gone and the navigation lists only the final tabs", async ({ page }) => {
     await signIn(page, "coordinator@example.edu");
-    for (const old of ["schedule", "extra-classes", "my-lectures"]) {
-      await page.goto(`/academic-operations/${old}`);
-      await expect(page, old).toHaveURL(/\/academic-operations\/timetable/);
+    for (const old of ["schedule", "extra-classes", "my-lectures", "alerts"]) {
+      const res = await page.goto(`/academic-operations/${old}`);
+      expect(res?.status(), old).toBe(404);
     }
-    await page.goto("/academic-operations/alerts");
-    await expect(page).toHaveURL(/\/academic-operations$/);
+    await page.goto("/academic-operations");
     const nav = page.getByRole("navigation", { name: "Lecture Planning sections" });
     await expect(nav.getByRole("link")).toHaveText(["Overview", "Section Plans", "Timetable", "Progress", "Syllabus Progress", "Change History"]);
   });
@@ -98,9 +97,10 @@ test.describe("student", () => {
 
     const write = await page.request.post("/api/v1/academic-operations/rooms", { data: { code: "X1", name: "Room X", kind: "CLASSROOM" } });
     expect(write.status()).toBe(403);
-    const changes = await page.request.get("/api/v1/academic-operations/changes");
-    expect([200, 403]).toContain(changes.status());
-    if (changes.status() === 200) expect((await changes.json()).data).toEqual([]);
+    const history = await page.request.get("/api/v1/academic-operations/history");
+    expect([200, 403]).toContain(history.status());
+    if (history.status() === 200) expect((await history.json()).data.total).toBe(0);
+    expect((await page.request.get("/api/v1/academic-operations/changes")).status()).toBe(404);
   });
 });
 

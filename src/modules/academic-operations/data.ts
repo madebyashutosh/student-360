@@ -85,18 +85,19 @@ export function toCalendarInput(row: CalendarRow): CalendarInput {
  * lectures of any calendar, plus the faculty unavailability periods (faculty are available unless one says otherwise).
  * Both go through the same `BusyIndex`, so generation, rescheduling, reassignment and publishing treat them alike.
  */
-export async function loadBusy(db: Db, range: { start: string; end: string }, excludeIds: string[] = []): Promise<BusyInterval[]> {
+export async function loadBusy(db: Db, range: { start: string; end: string }, excludeIds: string[] = [], only?: { facultyIds: string[]; sectionIds: string[] }): Promise<BusyInterval[]> {
   const [rows, unavailable] = await Promise.all([
     db.lectureSession.findMany({
       where: {
         status: { in: [...LIVE_STATUSES] },
         date: { gte: new Date(`${range.start}T00:00:00Z`), lte: new Date(`${range.end}T00:00:00Z`) },
         ...(excludeIds.length ? { id: { notIn: excludeIds } } : {}),
+        ...(only ? { OR: [{ facultyId: { in: only.facultyIds } }, { sectionId: { in: only.sectionIds } }] } : {}),
       },
       select: { date: true, startMinutes: true, endMinutes: true, facultyId: true, sectionId: true, roomId: true },
     }),
     db.facultyUnavailability.findMany({
-      where: { startDate: { lte: new Date(`${range.end}T00:00:00Z`) }, endDate: { gte: new Date(`${range.start}T00:00:00Z`) } },
+      where: { startDate: { lte: new Date(`${range.end}T00:00:00Z`) }, endDate: { gte: new Date(`${range.start}T00:00:00Z`) }, ...(only ? { facultyId: { in: only.facultyIds } } : {}) },
       select: { facultyId: true, startDate: true, endDate: true, weekday: true, startMinutes: true, endMinutes: true },
     }),
   ]);
@@ -126,7 +127,6 @@ const lectureInclude = {
   room: { select: { code: true, name: true } },
 } satisfies Prisma.LectureSessionInclude;
 
-export const LECTURE_INCLUDE = lectureInclude;
 export type LectureRow = Prisma.LectureSessionGetPayload<{ include: typeof lectureInclude }>;
 
 export function toLectureViews(rows: LectureRow[], names: Map<string, string>): LectureView[] {

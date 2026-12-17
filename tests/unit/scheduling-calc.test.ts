@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_ALERT_CONFIG, capacityShortfall, classifyHealth, sectionShortfall, summarizeProgress, weeklySeries, type SessionFact } from "@/modules/academic-operations/calc";
+import { DEFAULT_ALERT_CONFIG, capacityShortfall, classifyHealth, sectionShortfall, summarizeProgress, type SessionFact } from "@/modules/academic-operations/calc";
+import { weeklyPoints } from "@/modules/academic-operations/reporting-queries";
 
 const fact = (over: Partial<SessionFact>): SessionFact => ({
   kind: "BASELINE",
@@ -92,11 +93,10 @@ describe("capacityShortfall", () => {
   });
 });
 
-describe("weeklySeries", () => {
-  it("buckets by week, filling empty weeks", () => {
-    const series = weeklySeries(
-      [fact({ status: "COMPLETED", actualDate: "2030-01-08" }), fact({ plannedSessionId: "p2", status: "CANCELLED", date: "2030-01-22", originalDate: "2030-01-22" })],
-      ["2030-01-15"],
+describe("weeklyPoints", () => {
+  it("lays weekly counts over every week of the range, filling empty weeks", () => {
+    const series = weeklyPoints(
+      [{ week: "2030-01-07", metric: "planned", n: 1 }, { week: "2030-01-07", metric: "completed", n: 1 }, { week: "2030-01-14", metric: "rescheduled", n: 1 }, { week: "2030-01-21", metric: "cancelled", n: 1 }, { week: "2030-01-21", metric: "planned", n: 1 }],
       { start: "2030-01-07", end: "2030-01-27" },
     );
     expect(series.map((w) => w.weekStart)).toEqual(["2030-01-07", "2030-01-14", "2030-01-21"]);

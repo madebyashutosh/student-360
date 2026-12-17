@@ -1,4 +1,4 @@
-import { addDays, diffDays, weekStart, type LectureTypeValue } from "./engine";
+import { addDays, diffDays, type LectureTypeValue } from "./engine";
 
 export interface AlertConfigValues {
   /** Percentage points of the requirement completion may lag expected progress before "Attention required". */
@@ -86,6 +86,9 @@ const blank = (): TypeProgress => ({
   unscheduled: 0,
 });
 
+/** A progress summary with every counter at zero (a plan with no sessions or lectures). */
+export const emptyProgress = (): ProgressSummary => ({ theory: blank(), practical: blank(), total: blank(), overdueUnmarked: 0, records: { upcoming: 0, cancelled: 0, notConducted: 0 } });
+
 const isLive = (s: LectureStatusValue) => s === "SCHEDULED" || s === "COMPLETED";
 
 /**
@@ -97,6 +100,7 @@ const isLive = (s: LectureStatusValue) => s === "SCHEDULED" || s === "COMPLETED"
  * even spread of the plan over the section's semester gives it (the same target the generator aims for), so leaving
  * sessions unscheduled cannot hide a backlog. Without a `window` such sessions are not dated and not expected.
  */
+/** Plain-TypeScript reference for `loadPlanProgress` (reporting-queries.ts); the tests compare the two on the same data. */
 export function summarizeProgress(planned: PlannedFact[], sessions: SessionFact[], today: string, window?: ExpectedWindow): ProgressSummary {
   const out = { THEORY: blank(), PRACTICAL: blank() };
   const byPlanned = new Map<string, SessionFact[]>();
@@ -251,43 +255,6 @@ export interface WeekPoint {
   cancelled: number;
   rescheduled: number;
   extra: number;
-}
-
-/**
- * Week-by-week figures for the progress charts. Planned counts required sessions by their first scheduled
- * week; completed by the week they were conducted; extras are counted apart.
- */
-export function weeklySeries(
-  sessions: SessionFact[],
-  rescheduledOn: string[],
-  range: { start: string; end: string },
-): WeekPoint[] {
-  const points = new Map<string, WeekPoint>();
-  const at = (date: string) => {
-    const key = weekStart(date);
-    const existing = points.get(key);
-    if (existing) return existing;
-    const point: WeekPoint = { weekStart: key, planned: 0, completed: 0, cancelled: 0, rescheduled: 0, extra: 0 };
-    points.set(key, point);
-    return point;
-  };
-  for (let d = weekStart(range.start); d <= range.end; d = addDays(d, 7)) at(d);
-
-  const firstSeen = new Map<string, string>();
-  for (const s of sessions) {
-    if (s.kind === "BASELINE" && s.plannedSessionId) {
-      const known = firstSeen.get(s.plannedSessionId);
-      if (!known || s.originalDate < known) firstSeen.set(s.plannedSessionId, s.originalDate);
-    }
-    if (s.status === "COMPLETED") {
-      if (s.kind === "EXTRA") at(s.actualDate ?? s.date).extra++;
-      else at(s.actualDate ?? s.date).completed++;
-    }
-    if (s.status === "CANCELLED" || s.status === "NOT_CONDUCTED") at(s.date).cancelled++;
-  }
-  for (const date of firstSeen.values()) at(date).planned++;
-  for (const date of rescheduledOn) at(date).rescheduled++;
-  return [...points.values()].sort((a, b) => a.weekStart.localeCompare(b.weekStart));
 }
 
 /** Adds up the progress of several plans (the subjects of one section, or every section in a report). */

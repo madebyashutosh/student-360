@@ -116,7 +116,7 @@ export async function saveCalendar(actor: Actor, input: CalendarInputValues): Pr
   const department = await prisma.department.findUnique({ where: { id: input.departmentId }, select: { id: true, isActive: true } });
   if (!department?.isActive) throw AppError.validation("Select an active department");
   const semester = await prisma.semester.findFirst({ where: { departmentId: input.departmentId, number: input.semester, isActive: true }, select: { id: true } });
-  if (!semester) throw AppError.validation(`Semester ${input.semester} is not configured for this department`);
+  if (!semester) throw AppError.validation(`Semester ${input.semester} is not configured for this department. Define it under Institutional Structure → Academic Periods`);
 
   const id = await prisma.$transaction(async (tx) => {
     await lockSchedule(tx);

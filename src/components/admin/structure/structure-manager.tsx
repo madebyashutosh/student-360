@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SEMESTER_DEFINITION_NOTE } from "@/components/shared/academic-periods-guide";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -40,6 +41,8 @@ interface Props {
   /** Which entity kinds this view manages; the Hierarchy and Academic Periods tabs each show a subset. */
   kinds?: StructureKind[];
   initialKind?: StructureKind;
+  /** Open the create dialog on load (quick actions link here with `?new=1`). */
+  openCreate?: boolean;
   can: { create: boolean; edit: boolean; manage: boolean };
 }
 
@@ -61,8 +64,10 @@ const errorOf = (err: unknown, fallback: string) => (err instanceof ApiClientErr
 const rowName = (row: Row) => (row as { name: string }).name;
 const capital = (s: string) => `${s[0].toUpperCase()}${s.slice(1)}`;
 
-export function StructureManager({ tree, can, kinds = ALL_KINDS, initialKind }: Props) {
+export function StructureManager({ tree, can, kinds = ALL_KINDS, initialKind, openCreate }: Props) {
   const KINDS = kinds;
+  // Only the first panel opens its dialog; switching entity types must not reopen it.
+  const [creating, setCreating] = useState(!!openCreate);
   const [kind, setKind] = useState<StructureKind>(initialKind && kinds.includes(initialKind) ? initialKind : kinds[0]);
   const count = (k: StructureKind) => {
     const list: { isActive: boolean }[] = tree[k];
@@ -81,18 +86,18 @@ export function StructureManager({ tree, can, kinds = ALL_KINDS, initialKind }: 
           );
         })}
       </dl>
-      <Tabs value={kind} onValueChange={(v) => setKind(v as StructureKind)}>
+      <Tabs value={kind} onValueChange={(v) => { setCreating(false); setKind(v as StructureKind); }}>
         <TabsList>
           {KINDS.map((k) => <TabsTrigger key={k} value={k}>{KIND_META[k].label}</TabsTrigger>)}
         </TabsList>
       </Tabs>
       <HelpHint to={TAB_HELP[kind]} />
-      <EntityPanel key={kind} kind={kind} tree={tree} can={can} />
+      <EntityPanel key={kind} kind={kind} tree={tree} can={can} openCreate={creating && can.create} />
     </div>
   );
 }
 
-function EntityPanel({ kind, tree, can }: { kind: StructureKind; tree: StructureTree; can: Props["can"] }) {
+function EntityPanel({ kind, tree, can, openCreate }: { kind: StructureKind; tree: StructureTree; can: Props["can"]; openCreate: boolean }) {
   const router = useRouter();
   const meta = KIND_META[kind];
   const [q, setQ] = useState("");
@@ -103,7 +108,7 @@ function EntityPanel({ kind, tree, can }: { kind: StructureKind; tree: Structure
   const [data, setData] = useState<Page<Row> | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
-  const [form, setForm] = useState<{ open: boolean; row: Row | null }>({ open: false, row: null });
+  const [form, setForm] = useState<{ open: boolean; row: Row | null }>({ open: openCreate, row: null });
   const [confirm, setConfirm] = useState<{ row: Row; action: "toggle" } | null>(null);
   const [deleting, setDeleting] = useState<Row | null>(null);
   const [pending, setPending] = useState(false);
@@ -391,7 +396,7 @@ function EntityDialog({ kind, tree, state, onClose, onSaved }: { kind: Structure
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{row ? `Edit ${meta.singular}` : `New ${meta.singular}`}</DialogTitle>
-          <DialogDescription>{row ? "Changes are audited. Renames carry over to current student mappings; closed history is kept." : "Newly created entries appear in dropdowns and filters straight away."}</DialogDescription>
+          <DialogDescription>{row ? "Changes are audited. Renames carry over to current student mappings; closed history is kept." : kind === "semesters" ? SEMESTER_DEFINITION_NOTE : "Newly created entries appear in dropdowns and filters straight away."}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
           {kind === "schools" && <>{text("code", "Code")}{text("name", "Name")}{area}</>}

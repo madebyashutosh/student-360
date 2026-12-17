@@ -23,7 +23,7 @@ The sidebar group is *Academic Operations*; the former "Academic Operations" mod
 | Module | Tabs |
 |---|---|
 | Subject Management | Overview, Subject Catalogue, Subject Offerings, Lecture Plans, References, History (History needs Edit). Subject detail: Overview, Offerings, Lecture Plans (versions), References, History. |
-| Institutional Structure | Overview, Hierarchy (schools, departments, programs, sections), Academic Periods (semesters, academic years), Relationships, References, History |
+| Institutional Structure | Overview, Hierarchy (schools, departments, programs, sections), Academic Periods (semesters, academic years), References, History |
 | User Management | Overview, Students, All Users, Assignments, References, History. User detail adds a References section. |
 | Access Control | Overview, Roles, Permissions, Modules, Role Assignments, References, History |
 | Lecture Planning | Overview, Section Plans, Timetable (My Classes for faculty-only users), Progress, Syllabus Progress, Change History. Plan versions live in Subject Management; Academic Calendar is a separate entry. Reusable lecture plan versions live in Subject Management; "Section plans" are the per-section copies. |

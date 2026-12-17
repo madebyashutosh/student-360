@@ -22,7 +22,7 @@ export const STRUCTURE_GUIDES: GuideContent[] = [
         "Program contains sections. Each section has an admission year, so Section A of 2025 and Section A of 2026 are different sections.",
         "A school, department, program or section can exist only under an active parent. Semesters belong to a department, not to a section.",
       ] },
-      { type: "p", text: "The page has six tabs: Overview, Hierarchy (schools, departments, programs and sections), Academic Periods (semesters and academic years), Relationships (a browsable tree), References (what any entity is connected to) and History. Every section belongs to a program and an admission year." },
+      { type: "p", text: "The page has five tabs: Overview (summary metrics, an expandable institutional hierarchy tree, department charts, configuration health, academic configuration, coverage, recent activity and quick actions), Hierarchy (schools, departments, programs and sections), Academic Periods (semester definitions, academic years and how they fit together), References (what any entity is connected to) and History. Every section belongs to a program and an admission year." },
       { type: "h2", text: "Where the structure is used" },
       { type: "list", items: [
         "Student Management: department, program, section and semester when adding, editing or importing students.",
@@ -183,6 +183,7 @@ export const STRUCTURE_GUIDES: GuideContent[] = [
     blocks: [
       { type: "h2", text: "What it does" },
       { type: "p", text: "Semesters are numbered terms that belong to a department. A student's current semester, a subject's semester and an examination's semester must all be semesters configured for the department." },
+      { type: "p", text: "A semester here is a definition, not an active academic period, and it has no year. To schedule it, create a semester calendar under an academic year on the Academic Calendar page. Saving the first calendar for a year creates that academic year." },
       { type: "h2", text: "Who can use it" },
       { type: "p", text: WHO },
       { type: "h2", text: "Create semesters" },

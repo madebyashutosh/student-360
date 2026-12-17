@@ -611,38 +611,6 @@ export async function listStructureHistory(actor: Actor, limit = 100) {
   });
 }
 
-export interface StructureOverview {
-  counts: Record<StructureKind, { active: number; total: number }>;
-  students: number;
-  activeOfferings: number;
-  /** Active entities that cannot yet be used downstream, with where to fix them. */
-  gaps: { label: string; count: number; href: string }[];
-}
-
-export async function getStructureOverview(actor: Actor): Promise<StructureOverview> {
-  await authorizeModule(actor, MODULE, "VIEW");
-  const tree = await loadStructure({ includeInactive: true });
-  const tally = (rows: { isActive: boolean }[]) => ({ active: rows.filter((x) => x.isActive).length, total: rows.length });
-  const counts: StructureOverview["counts"] = {
-    schools: tally(tree.schools),
-    departments: tally(tree.departments),
-    programs: tally(tree.programs),
-    sections: tally(tree.sections),
-    semesters: tally(tree.semesters),
-  };
-  const [students, activeOfferings] = await Promise.all([
-    prisma.studentProfile.count(),
-    prisma.subjectOffering.count({ where: { status: "ACTIVE" } }),
-  ]);
-  const deptWithoutSchool = tree.departments.filter((d) => d.isActive && !d.schoolId).length;
-  const programWithoutSection = tree.programs.filter((p) => p.isActive && !tree.sections.some((s) => s.programId === p.id && s.isActive)).length;
-  const gaps = [
-    { label: "department(s) are not assigned to a school", count: deptWithoutSchool, href: "/admin/structure?tab=hierarchy&kind=departments" },
-    { label: "active program(s) have no section", count: programWithoutSection, href: "/admin/structure?tab=hierarchy&kind=sections" },
-  ].filter((g) => g.count > 0);
-  return { counts, students, activeOfferings, gaps };
-}
-
 export interface AcademicYearRow {
   academicYear: string;
   calendars: number;
@@ -655,6 +623,11 @@ export interface AcademicYearRow {
  */
 export async function listAcademicYears(actor: Actor): Promise<AcademicYearRow[]> {
   await authorizeModule(actor, MODULE, "VIEW");
+  return loadAcademicYears();
+}
+
+/** The year aggregation without an authorization check; callers must already have authorized the module. */
+export async function loadAcademicYears(): Promise<AcademicYearRow[]> {
   const [calendars, offerings] = await Promise.all([
     prisma.semesterCalendar.groupBy({ by: ["academicYear"], _count: { _all: true } }),
     prisma.subjectOffering.groupBy({ by: ["academicYear"], where: { academicYear: { not: null } }, _count: { _all: true } }),

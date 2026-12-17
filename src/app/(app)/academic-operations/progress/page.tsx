@@ -7,7 +7,7 @@ import { HelpReferences } from "@/components/academic-operations/help-references
 import { OpsFilters, type OpsFilterKey } from "@/components/academic-operations/ops-filters";
 import { HealthBadge, Section, StatGrid, TimetableStateBadge, percent } from "@/components/academic-operations/ops-ui";
 import { HealthSplit, TypeSplit, WeeklyTrend } from "@/components/academic-operations/progress-charts";
-import { SectionProgressTable, SubjectProgressTable } from "@/components/academic-operations/progress-tables";
+import { FacultyProgressTable, SectionProgressTable, SubjectProgressTable } from "@/components/academic-operations/progress-tables";
 import { EmptyState } from "@/components/shared/empty-state";
 import { HelpHint } from "@/components/shared/help-hint";
 import { PageHeader } from "@/components/shared/page-header";
@@ -87,6 +87,11 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
             </div>
             <Pager page={report.page} pageCount={pageCount} total={report.total} pathname="/academic-operations/progress" params={raw} />
           </Section>
+          {!drilled && report.faculty.length > 1 && (
+            <Section title={`Faculty-wise progress (${report.faculty.length})`}>
+              <div className="overflow-x-auto"><FacultyProgressTable faculty={report.faculty} /></div>
+            </Section>
+          )}
           {report.attendanceTruncated && <p className="text-xs text-muted-foreground">The attendance report was too large to read in full, so attendance risk may be incomplete. Narrow the selection by department, program or section.</p>}
         </>
       )}

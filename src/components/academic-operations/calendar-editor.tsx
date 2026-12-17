@@ -31,6 +31,7 @@ import {
   type SectionDatesView,
   type SlotKindValue,
 } from "@/modules/academic-operations/shared";
+import { CALENDAR_CREATION_NOTE } from "@/components/shared/academic-periods-guide";
 import { Section, apiMessage, dateToIso, isoToDate } from "./ops-ui";
 import { ImpactDialog, SectionDatesPanel, isImpact } from "./section-dates-panel";
 
@@ -139,6 +140,7 @@ export function CalendarEditor({
     <div className="space-y-4">
       <Section title="Semester">
         <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+          <p className="text-xs text-muted-foreground lg:col-span-4">{CALENDAR_CREATION_NOTE}</p>
           <div className="space-y-1.5">
             <Label htmlFor="cal-dept">Department</Label>
             <Select value={departmentId} onValueChange={setDepartmentId} disabled={!!initial}>

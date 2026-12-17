@@ -1,37 +1,7 @@
 import type { OverviewData } from "@/modules/academic-operations/shared";
 import { formatShort } from "./ops-ui";
 
-/** Required vs completed per subject as stacked CSS bars, plus weekly SVG trend and health split. No chart library. */
-export function RequiredVsCompleted({ subjects }: { subjects: OverviewData["subjects"] }) {
-  const max = Math.max(1, ...subjects.map((s) => Math.max(s.progress.total.required, s.progress.total.scheduled)));
-  return (
-    <ul className="space-y-3 p-4">
-      {subjects.map((s) => {
-        const t = s.progress.total;
-        return (
-          <li key={s.planId} className="grid grid-cols-[minmax(0,12rem)_1fr_auto] items-center gap-3 text-sm">
-            <span className="truncate" title={`${s.subjectName} · ${s.sectionName}`}>
-              <span className="font-mono text-xs">{s.subjectCode}</span> {s.sectionName}
-            </span>
-            <div className="space-y-0.5" role="img" aria-label={`${s.subjectCode}: ${t.completed} completed, ${t.scheduled} scheduled, ${t.required} required`}>
-              <div className="relative h-3 rounded-md bg-muted" style={{ width: `${(t.required / max) * 100}%` }}>
-                <div className="absolute inset-y-0 left-0 rounded-md bg-informational/40" style={{ width: `${t.required ? Math.min(100, (t.scheduled / t.required) * 100) : 0}%` }} />
-                <div className="absolute inset-y-0 left-0 rounded-md bg-success" style={{ width: `${t.required ? Math.min(100, (t.completed / t.required) * 100) : 0}%` }} />
-              </div>
-            </div>
-            <span className="text-xs text-muted-foreground tabular-nums">{t.completed} / {t.required}</span>
-          </li>
-        );
-      })}
-      <li className="flex flex-wrap gap-4 pt-1 text-xs text-muted-foreground">
-        <Legend className="bg-success" label="Completed" />
-        <Legend className="bg-informational/40" label="Scheduled" />
-        <Legend className="bg-muted" label="Required" />
-      </li>
-    </ul>
-  );
-}
-
+/** Small CSS and SVG charts for the reports. No chart library. */
 export function Legend({ className, label }: { className: string; label: string }) {
   return (
     <span className="inline-flex items-center gap-1.5">

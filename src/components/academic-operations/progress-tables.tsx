@@ -5,7 +5,7 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { HealthBadge, Meter, TimetableStateBadge, percent } from "./ops-ui";
 import { HelpLabel, SCHEDULE_PACE_HELP } from "./help-label";
 import type { ProgressSummary } from "@/modules/academic-operations/calc";
-import type { HistoryEntry, SectionProgress, SubjectProgress } from "@/modules/academic-operations/shared";
+import type { FacultyProgress, HistoryEntry, SectionProgress, SubjectProgress } from "@/modules/academic-operations/shared";
 
 const RISK_TEXT = (s: { attendance: SubjectProgress["attendance"]; capacityShortfall: number; progress: SubjectProgress["progress"] }) => {
   const parts: string[] = [];
@@ -150,6 +150,43 @@ export function ChangesTable({ changes }: { changes: HistoryEntry[] }) {
             <TableCell className="max-w-40 truncate text-xs">{c.actorLabel}</TableCell>
           </TableRow>
         ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+/** Faculty-wise: one row per faculty member for the whole selection. */
+export function FacultyProgressTable({ faculty }: { faculty: FacultyProgress[] }) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Faculty</TableHead>
+          <TableHead className="text-right">Plans / sections</TableHead>
+          <TableHead className="text-right">Required scheduled</TableHead>
+          <TableHead className="text-right">Required completed</TableHead>
+          <TableHead className="text-right">Pending</TableHead>
+          <TableHead className="text-right">Extra sched. / done</TableHead>
+          <TableHead className="w-44">Completed vs expected</TableHead>
+          {PACE_HEAD}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {faculty.map((f) => {
+          const t = f.progress.total;
+          return (
+            <TableRow key={f.facultyId}>
+              <TableCell className="max-w-48 truncate">{f.facultyName}</TableCell>
+              <TableCell className="text-right tabular-nums">{f.plans} / {f.sections}</TableCell>
+              <TableCell className="text-right tabular-nums">{t.scheduled}/{t.required}</TableCell>
+              <TableCell className="text-right tabular-nums">{t.completed}/{t.required}</TableCell>
+              <TableCell className="text-right tabular-nums">{t.pending}</TableCell>
+              <TableCell className="text-right tabular-nums text-muted-foreground">{t.extraScheduled} / {t.extraCompleted}</TableCell>
+              <TableCell><Completion t={t} completion={f.completionPercent} expected={f.expectedPercent} /></TableCell>
+              <TableCell><HealthBadge status={f.health.status} /></TableCell>
+            </TableRow>
+          );
+        })}
       </TableBody>
     </Table>
   );

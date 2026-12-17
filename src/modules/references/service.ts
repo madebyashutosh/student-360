@@ -317,7 +317,7 @@ export async function getStructureReferences(actor: Actor, kind: StructureKind, 
       return { entity: { type: "structure", label: `${d.code} · ${d.name}`, href: structureHref(kind, id) }, groups: [
         group("parent", "School", d.school ? 1 : 0, d.school ? [ref("schools", d.school, d.school.name, "Parent school")] : [], "This department is not part of a school."),
         group("programs", "Programs", d.programs.length, d.programs.map((p) => ref("programs", p, p.name, p.code)), "No programs are defined."),
-        group("periods", "Semesters", d.semesters.length, d.semesters.map((m) => ref("semesters", m, `Semester ${m.number}`, "Academic period")), "No semesters are configured."),
+        group("periods", "Semesters", d.semesters.length, d.semesters.map((m) => ref("semesters", m, `Semester ${m.number}`, "Semester definition")), "No semesters are configured."),
         studentsGroup(students, `dept=${id}`),
         group("staff", "Staff and other users", Math.max(0, staff), Math.max(0, staff) && can["user-management"] ? [{ id: "users", label: `${staff} user(s)`, href: `/admin/users?department=${id}` }] : [], "No staff are assigned to this department."),
         await offeringGroup(await offeringItems({ departmentId: id }, await activeOfferings({ departmentId: id }))),
