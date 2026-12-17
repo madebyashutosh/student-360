@@ -2,7 +2,7 @@
 
 import { useTable } from "@tanstack/react-table";
 import { Download, Search, UserPlus, Users, X } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { BulkImportDialog } from "@/components/shared/bulk-import-dialog";
@@ -29,6 +29,7 @@ import {
   type BulkAction,
   type BulkResult,
   type DepartmentOption,
+  isIncompleteProfile,
   type UserRow,
 } from "@/modules/users/shared";
 import { COLUMN_LABELS, buildUserColumns } from "./users-columns";
@@ -41,6 +42,8 @@ interface Props {
   currentUserId: string;
   can: { create: boolean; edit: boolean; export: boolean; assignAdministrator: boolean };
   openNew?: boolean;
+  /** Filters applied on first render, e.g. when arriving from the overview. */
+  initialFilters?: { roles?: string[]; status?: string[]; incompleteProfile?: boolean };
 }
 
 type CreatedRange = { from?: number; to?: number };
@@ -52,8 +55,10 @@ const BULK_COPY: Record<BulkAction, { title: string; confirmLabel: string; destr
   resend_invitation: { title: "Resend invitations?", confirmLabel: "Resend", description: "A new invitation link is sent to each selected user who has not yet activated their account." },
 };
 
-export function UsersTable({ users, departments, currentUserId, can, openNew }: Props) {
+export function UsersTable({ users, departments, currentUserId, can, openNew, initialFilters }: Props) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const [incomplete, setIncomplete] = useState(!!initialFilters?.incompleteProfile);
   const [formOpen, setFormOpen] = useState(!!openNew && can.create);
   const [editing, setEditing] = useState<UserRow | undefined>();
   const [formKey, setFormKey] = useState(0);
@@ -79,12 +84,20 @@ export function UsersTable({ users, departments, currentUserId, can, openNew }: 
     [currentUserId, can.edit],
   );
 
+  const data = useMemo(() => (incomplete ? users.filter(isIncompleteProfile) : users), [users, incomplete]);
+
   const table = useTable({
     features: dataTableFeatures,
     columns,
-    data: users,
+    data,
     getRowId: (row) => row.id,
-    initialState: { pagination: { pageIndex: 0, pageSize: 20 } },
+    initialState: {
+      pagination: { pageIndex: 0, pageSize: 20 },
+      columnFilters: [
+        ...(initialFilters?.roles?.length ? [{ id: "roles", value: initialFilters.roles }] : []),
+        ...(initialFilters?.status?.length ? [{ id: "status", value: initialFilters.status }] : []),
+      ],
+    },
     getColumnCanGlobalFilter: (column) => ["name", "email", "institutionalId"].includes(column.id),
     globalFilterFn: "includesString",
     autoResetPageIndex: true,
@@ -103,6 +116,7 @@ export function UsersTable({ users, departments, currentUserId, can, openNew }: 
 
   const hasFilters =
     search !== "" ||
+    incomplete ||
     roleFilter.length + deptFilter.length + statusFilter.length > 0 ||
     created.from !== undefined ||
     created.to !== undefined;
@@ -111,7 +125,17 @@ export function UsersTable({ users, departments, currentUserId, can, openNew }: 
     setFilter("createdAt", next.from === undefined && next.to === undefined ? undefined : next);
   }
 
+  // The URL mirrors this filter so the view survives a refresh and can be shared.
+  function changeIncomplete(on: boolean) {
+    setIncomplete(on);
+    const next = new URLSearchParams(searchParams.toString());
+    if (on) next.set("incomplete", "1");
+    else next.delete("incomplete");
+    router.replace(`/admin/users?${next.toString()}`, { scroll: false });
+  }
+
   function clearAll() {
+    if (incomplete) changeIncomplete(false);
     table.setGlobalFilter("");
     table.setColumnFilters([]);
   }
@@ -224,6 +248,19 @@ export function UsersTable({ users, departments, currentUserId, can, openNew }: 
             </div>
           </PopoverContent>
         </Popover>
+        {incomplete && (
+          <Badge variant="secondary" className="h-8 gap-1.5 pl-2.5 pr-1 font-normal" title="No role, or no department (administrators are exempt)">
+            Incomplete profile
+            <button
+              type="button"
+              aria-label="Remove incomplete profile filter"
+              onClick={() => changeIncomplete(false)}
+              className="rounded-md p-1 outline-none hover:bg-background focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <X className="size-3" />
+            </button>
+          </Badge>
+        )}
         {hasFilters && (
           <Button variant="ghost" size="sm" className="h-8" onClick={clearAll}>
             Clear filters <X />

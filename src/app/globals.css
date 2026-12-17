@@ -46,11 +46,19 @@
   --informational: oklch(0.5 0.2 270);
   --informational-foreground: oklch(1 0 0);
 
-  --chart-1: oklch(0.55 0.21 25);
-  --chart-2: oklch(0.6 0.14 150);
-  --chart-3: oklch(0.55 0.18 265);
-  --chart-4: oklch(0.8 0.15 90);
-  --chart-5: oklch(0.7 0.15 55);
+  --chart-1: oklch(0.62 0.125 35);
+  --chart-2: oklch(0.66 0.12 128);
+  --chart-3: oklch(0.58 0.14 255);
+  --chart-4: oklch(0.77 0.13 90);
+  --chart-5: oklch(0.7 0.13 60);
+  --chart-6: oklch(0.6 0.1 195);
+  --chart-7: oklch(0.57 0.14 300);
+  --chart-8: oklch(0.64 0.14 350);
+  --chart-9: oklch(0.66 0.11 225);
+  --chart-active: oklch(0.6 0.12 150);
+  --chart-pending: oklch(0.76 0.14 80);
+  --chart-inactive: oklch(0.62 0.025 250);
+  --chart-suspended: oklch(0.6 0.15 25);
 
   --sidebar: oklch(0.948 0.0067 97);
   --sidebar-foreground: oklch(0.269 0.0095 125);
@@ -92,11 +100,19 @@
   --informational: oklch(0.78 0.12 275);
   --informational-foreground: oklch(0.15 0.006 85);
 
-  --chart-1: oklch(0.66 0.19 25);
-  --chart-2: oklch(0.72 0.17 148);
-  --chart-3: oklch(0.7 0.13 265);
-  --chart-4: oklch(0.88 0.16 100);
-  --chart-5: oklch(0.75 0.15 55);
+  --chart-1: oklch(0.7 0.125 35);
+  --chart-2: oklch(0.74 0.12 128);
+  --chart-3: oklch(0.7 0.14 255);
+  --chart-4: oklch(0.82 0.13 92);
+  --chart-5: oklch(0.76 0.13 62);
+  --chart-6: oklch(0.7 0.1 195);
+  --chart-7: oklch(0.7 0.14 300);
+  --chart-8: oklch(0.74 0.14 350);
+  --chart-9: oklch(0.75 0.11 225);
+  --chart-active: oklch(0.72 0.12 150);
+  --chart-pending: oklch(0.8 0.13 82);
+  --chart-inactive: oklch(0.6 0.025 250);
+  --chart-suspended: oklch(0.66 0.15 25);
 
   --sidebar: oklch(0.15 0.006 85);
   --sidebar-foreground: oklch(0.95 0.004 85);
@@ -149,6 +165,14 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-chart-7: var(--chart-7);
+  --color-chart-8: var(--chart-8);
+  --color-chart-9: var(--chart-9);
+  --color-chart-active: var(--chart-active);
+  --color-chart-pending: var(--chart-pending);
+  --color-chart-inactive: var(--chart-inactive);
+  --color-chart-suspended: var(--chart-suspended);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);

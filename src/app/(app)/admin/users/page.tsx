@@ -14,7 +14,8 @@ import { StudentDirectory } from "@/components/students/student-directory";
 import { UsersTable } from "@/components/admin/users/users-table";
 import { canAccessModule, requireModulePage } from "@/modules/access";
 import { countStudents } from "@/modules/students";
-import { countUsers, listDepartments, listUserHistory, listUsers } from "@/modules/users";
+import { ACCOUNT_STATUSES, countUsers, getUserOverview, listDepartments, listUserHistory, listUsers } from "@/modules/users";
+import { UserOverviewDashboard } from "@/components/admin/users/user-overview";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Users · Student 360" };
@@ -69,9 +70,9 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
           </Link>
         ))}
       </nav>
-      {tab === "overview" && <Overview actor={actor} counts={counts} studentCount={studentCount} />}
+      {tab === "overview" && <Overview actor={actor} />}
       {tab === "students" && <StudentDirectory actor={actor} searchParams={params} />}
-      {tab === "users" && <AllUsers actor={actor} openNew={params.new === "1"} />}
+      {tab === "users" && <AllUsers actor={actor} openNew={params.new === "1"} params={params} />}
       {tab === "assignments" && <Assignments actor={actor} params={params} />}
       {tab === "references" && <UserReferences actor={actor} params={params} />}
       {tab === "history" && <HistoryPanel entries={await listUserHistory(actor)} />}
@@ -79,7 +80,13 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   );
 }
 
-async function AllUsers({ actor, openNew }: { actor: Awaited<ReturnType<typeof requireModulePage>>; openNew: boolean }) {
+async function AllUsers({ actor, openNew, params }: { actor: Awaited<ReturnType<typeof requireModulePage>>; openNew: boolean; params: SearchParams }) {
+  const list = (v: string | string[] | undefined) => (one(v) ?? "").split(",");
+  const initialFilters = {
+    roles: ROLES.filter((r) => list(params.role).includes(r)),
+    status: ACCOUNT_STATUSES.filter((s) => list(params.status).includes(s)),
+    incompleteProfile: one(params.incomplete) === "1",
+  };
   const [users, departments, create, edit, exportAllowed] = await Promise.all([
     listUsers(actor),
     listDepartments(actor),
@@ -93,6 +100,7 @@ async function AllUsers({ actor, openNew }: { actor: Awaited<ReturnType<typeof r
       departments={departments}
       currentUserId={actor.userId}
       openNew={openNew}
+      initialFilters={initialFilters}
       can={{ create, edit, export: exportAllowed, assignAdministrator: actor.roles.includes("ADMINISTRATOR") }}
     />
   );
@@ -101,38 +109,8 @@ async function AllUsers({ actor, openNew }: { actor: Awaited<ReturnType<typeof r
 type Actor = Awaited<ReturnType<typeof requireModulePage>>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-async function Overview({ actor, counts, studentCount }: { actor: Actor; counts: { users: number; students: number }; studentCount: number }) {
-  const users = await listUsers(actor);
-  const byRole = ROLES.map((r) => ({ role: r, n: users.filter((u) => u.roles.includes(r)).length })).filter((r) => r.n > 0);
-  const inactive = users.filter((u) => u.status !== "ACTIVE").length;
-  const items = [
-    { label: "Accounts", value: counts.users, href: "/admin/users?tab=users" },
-    { label: "Student records", value: studentCount || counts.students, href: "/admin/users?tab=students" },
-    { label: "Not active", value: inactive, href: "/admin/users?tab=users" },
-  ];
-  return (
-    <div className="space-y-4">
-      <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border bg-border">
-        {items.map((i) => (
-          <Link key={i.label} href={i.href} className="bg-card px-4 py-3 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring">
-            <dt className="text-xs text-muted-foreground">{i.label}</dt>
-            <dd className="text-lg font-semibold tabular-nums">{i.value.toLocaleString()}</dd>
-          </Link>
-        ))}
-      </dl>
-      <section className="rounded-lg border bg-card p-4" aria-label="Accounts by role">
-        <h2 className="mb-2 text-sm font-semibold">Accounts by role</h2>
-        <ul className="grid gap-1 text-sm sm:grid-cols-2">
-          {byRole.map((r) => (
-            <li key={r.role} className="flex justify-between">
-              <Link href={`/admin/users?tab=assignments&role=${r.role}`} className="hover:underline">{ROLE_META[r.role].label}</Link>
-              <span className="tabular-nums text-muted-foreground">{r.n}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </div>
-  );
+async function Overview({ actor }: { actor: Actor }) {
+  return <UserOverviewDashboard data={await getUserOverview(actor)} />;
 }
 
 async function Assignments({ actor, params }: { actor: Actor; params: SearchParams }) {

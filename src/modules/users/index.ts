@@ -13,6 +13,8 @@ export {
   updateUser,
 } from "./service";
 export type { UserDetail } from "./service";
+export { getUserOverview } from "./overview";
+export type { UserOverview } from "./overview";
 export * from "./schemas";
 export * from "./shared";
 export { getPhotoSignedUrl, processProfilePhoto, removeProfilePhoto, setProfilePhoto } from "./photo";

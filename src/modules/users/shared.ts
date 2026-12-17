@@ -45,6 +45,14 @@ export interface UserRow {
   isStudentRecord: boolean;
 }
 
+/**
+ * Incomplete profile: no role, or (unless an administrator) no department.
+ * The overview count queries the same rule in `overview.ts`; keep the two in sync.
+ */
+export function isIncompleteProfile(user: { roles: readonly Role[]; department: unknown }): boolean {
+  return user.roles.length === 0 || (!user.roles.includes("ADMINISTRATOR") && !user.department);
+}
+
 export interface DepartmentOption {
   id: string;
   name: string;
