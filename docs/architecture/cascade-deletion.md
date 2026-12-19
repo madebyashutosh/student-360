@@ -28,7 +28,7 @@ Everything else in the schema is `onDelete: Restrict`; the services refuse such 
 
 - Edits that replace children (calendar save, grade-band replacement, role-permission reset, timetable draft discard) are not deletions and are not gated.
 - Failed attempts are not audited (existing convention: only committed actions).
-- Mentoring, events, achievements, placement, recognition and conduct modules do not exist yet; add a `DeletionTarget` when they do.
+- Mentoring and events & achievements tables cascade from `StudentProfile` through foreign keys (events themselves are cancelled, never deleted). Placement, recognition and conduct modules do not exist yet; add a `DeletionTarget` when they do.
 - Id lists are loaded into memory to count; fine at institutional scale.
 
 `section_plan_subtopic` (academic operations): removing a section plan counts its subtopics; plans or subtopics with non-voided or voided teaching progress are blocked/archived, never silently deleted.

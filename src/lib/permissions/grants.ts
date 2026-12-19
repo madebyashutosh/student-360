@@ -10,6 +10,8 @@ const g = (permission: Grant["permission"], scope: Grant["scope"]): Grant => ({
  * Conduct and audit are deliberately limited to Administrator and HoD.
  * Students have no mentoring grant: mentoring notes are internal. A HoD's confidential grant only takes
  * effect when the mentoring module also grants them MANAGE (explicit authorization, see mentoring/scope.ts).
+ * Events & Achievements: students submit and read only their own records; mentors read assigned students; creating records
+ * (`achievement:write`) and verifying them are separate grants, and the events module's CREATE / APPROVE actions must also be held.
  * Keep this a plain table; do not grow it into a policy engine.
  */
 export const ROLE_GRANTS: Record<Role, Grant[]> = {
@@ -31,6 +33,7 @@ export const ROLE_GRANTS: Record<Role, Grant[]> = {
     g("mentoring:confidential", "all"),
     g("event:manage", "all"),
     g("achievement:read", "all"),
+    g("achievement:write", "all"),
     g("achievement:verify", "all"),
     g("placement:read", "all"),
     g("placement:write", "all"),
@@ -58,6 +61,8 @@ export const ROLE_GRANTS: Record<Role, Grant[]> = {
     g("attendance:write", "department"),
     g("schedule:read", "department"),
     g("schedule:complete", "department"),
+    g("achievement:read", "department"),
+    g("achievement:write", "department"),
     g("achievement:verify", "department"),
     g("recognition:write", "department"),
     g("mentoring:refer", "department"),
@@ -82,6 +87,7 @@ export const ROLE_GRANTS: Record<Role, Grant[]> = {
   EVENTS_COORDINATOR: [
     g("event:manage", "all"),
     g("achievement:read", "all"),
+    g("achievement:write", "all"),
     g("achievement:verify", "all"),
     g("recognition:write", "all"),
   ],

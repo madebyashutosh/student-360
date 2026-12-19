@@ -45,7 +45,7 @@ UUID PKs for internal entities; institutional student ID is a separate unique co
 - **Academics:** SubjectAllocation, Examination, Mark, SemesterResult (SGPA), cumulative CGPA, Backlog.
 - **Attendance:** AttendanceSession, AttendanceRecord; percentage and eligibility computed.
 - **Mentoring:** MentorAssignment, MentoringNote/Observation, Intervention.
-- **Events:** Event, Participation, Achievement (+ certificate Document).
+- **Events & Achievements:** Event, EventParticipation, Achievement (+ AchievementRevision, AchievementVerificationEvent), EventDocument.
 - **Placements:** PlacementRecord (company, role, package, status).
 - **Recognition:** Badge, BadgeAward.
 - **Conduct:** Incident, StudentResponse, Review, Decision (restricted).

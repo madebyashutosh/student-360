@@ -1,0 +1,239 @@
+// Events, participation and achievements. A student is referenced by StudentProfile.userId; staff are Better
+// Auth users referenced by plain id (same convention as MentorAssignment.mentorId).
+// History is append-only: every status change keeps an AchievementVerificationEvent, every edit keeps an
+// AchievementRevision, and documents are retired (removedAt) rather than deleted so earlier evidence survives.
+// Event status is derived from the dates plus `cancelledAt`; only cancellation is stored.
+
+enum EventCategory {
+  HACKATHON
+  TECHNICAL_COMPETITION
+  CULTURAL
+  SPORTS
+  WORKSHOP_SEMINAR
+  INSTITUTIONAL
+  CLUB
+  OTHER
+}
+
+enum EventParticipationMode {
+  INDIVIDUAL
+  TEAM
+  INDIVIDUAL_OR_TEAM
+}
+
+enum ParticipationRole {
+  INDIVIDUAL
+  TEAM_MEMBER
+  VOLUNTEER
+  ORGANIZER
+  REPRESENTATIVE
+}
+
+enum AchievementCategory {
+  ACADEMIC
+  HACKATHON
+  TECHNICAL
+  SPORTS
+  CULTURAL
+  LEADERSHIP
+  INSTITUTIONAL_AWARD
+  CONTRIBUTION
+  CERTIFICATION
+  OTHER
+}
+
+enum AchievementLevel {
+  INSTITUTIONAL
+  INTER_COLLEGE
+  STATE
+  NATIONAL
+  INTERNATIONAL
+}
+
+enum AchievementSource {
+  STUDENT
+  STAFF
+}
+
+enum VerificationStatus {
+  PENDING_VERIFICATION
+  UNDER_REVIEW
+  CORRECTION_REQUESTED
+  APPROVED
+  REJECTED
+}
+
+enum VerificationAction {
+  SUBMITTED
+  CREATED_BY_STAFF
+  EDITED
+  RESUBMITTED
+  REOPENED
+  REVIEW_STARTED
+  APPROVED
+  REJECTED
+  CORRECTION_REQUESTED
+}
+
+enum EventDocumentKind {
+  CERTIFICATE
+  PARTICIPATION_CERTIFICATE
+  AWARD_DOCUMENT
+  PHOTO
+  OTHER
+}
+
+model Event {
+  id                String                 @id @default(uuid()) @db.Uuid
+  name              String
+  category          EventCategory
+  description       String?
+  organizer         String
+  startDate         DateTime               @db.Date
+  endDate           DateTime               @db.Date
+  venue             String?
+  participationMode EventParticipationMode @default(INDIVIDUAL_OR_TEAM)
+  cancelledAt       DateTime?
+  cancelReason      String?
+  createdById       String
+  createdAt         DateTime               @default(now())
+  updatedById       String?
+  updatedAt         DateTime               @updatedAt
+  participations    EventParticipation[]
+  achievements      Achievement[]
+  documents         EventDocument[]
+
+  @@index([startDate])
+  @@index([category, startDate])
+  @@map("event")
+}
+
+model EventParticipation {
+  id                 String             @id @default(uuid()) @db.Uuid
+  eventId            String             @db.Uuid
+  event              Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  studentId          String
+  student            StudentProfile     @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  role               ParticipationRole
+  participationDate  DateTime           @db.Date
+  teamName           String?
+  teamMembers        String[]
+  result             String?
+  position           String?
+  /// Staff add participation directly, so a record is verified by whoever created it.
+  verificationStatus VerificationStatus @default(APPROVED)
+  verifiedById       String?
+  verifiedAt         DateTime?
+  createdById        String
+  createdAt          DateTime           @default(now())
+  updatedById        String?
+  updatedAt          DateTime           @updatedAt
+  documents          EventDocument[]
+
+  @@unique([eventId, studentId])
+  @@index([studentId, participationDate])
+  @@index([verificationStatus])
+  @@map("event_participation")
+}
+
+model Achievement {
+  id              String                         @id @default(uuid()) @db.Uuid
+  studentId       String
+  student         StudentProfile                 @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  title           String
+  category        AchievementCategory
+  description     String?
+  eventId         String?                        @db.Uuid
+  event           Event?                         @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  eventName       String?
+  organizer       String?
+  achievementDate DateTime                       @db.Date
+  level           AchievementLevel
+  position        String?
+  /// Award or recognition details recorded by staff.
+  awardDetails    String?
+  isTeam          Boolean                        @default(false)
+  teamMembers     String[]
+  links           String[]
+  source          AchievementSource
+  status          VerificationStatus
+  /// Incremented whenever a submitted record is edited; revisions keep the earlier versions.
+  version         Int                            @default(1)
+  createdById     String
+  createdAt       DateTime                       @default(now())
+  updatedById     String?
+  updatedAt       DateTime                       @updatedAt
+  /// Latest reviewer decision, shown to the student (e.g. correction feedback).
+  reviewedById    String?
+  reviewedAt      DateTime?
+  reviewRemarks   String?
+  revisions       AchievementRevision[]
+  verificationLog AchievementVerificationEvent[]
+  documents       EventDocument[]
+
+  @@index([studentId, status])
+  @@index([status, createdAt])
+  @@index([achievementDate])
+  @@index([category])
+  @@index([eventId])
+  @@map("achievement")
+}
+
+/// Snapshot of the previous version, written before each edit.
+model AchievementRevision {
+  id            String      @id @default(uuid()) @db.Uuid
+  achievementId String      @db.Uuid
+  achievement   Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+  version       Int
+  snapshot      Json
+  changedById   String
+  createdAt     DateTime    @default(now())
+
+  @@index([achievementId, createdAt])
+  @@map("achievement_revision")
+}
+
+/// Append-only verification history: who did what, when, why, and the status before and after.
+model AchievementVerificationEvent {
+  id            String              @id @default(uuid()) @db.Uuid
+  achievementId String              @db.Uuid
+  achievement   Achievement         @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+  action        VerificationAction
+  fromStatus    VerificationStatus?
+  toStatus      VerificationStatus
+  remarks       String?
+  actorId       String
+  createdAt     DateTime            @default(now())
+
+  @@index([achievementId, createdAt])
+  @@map("achievement_verification_event")
+}
+
+/// A stored file attached to exactly one event, participation or achievement. Objects are never deleted
+/// when a document is replaced or removed; `removedAt` retires it from active views while keeping the history.
+model EventDocument {
+  id              String              @id @default(uuid()) @db.Uuid
+  kind            EventDocumentKind
+  eventId         String?             @db.Uuid
+  event           Event?              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  participationId String?             @db.Uuid
+  participation   EventParticipation? @relation(fields: [participationId], references: [id], onDelete: Cascade)
+  achievementId   String?             @db.Uuid
+  achievement     Achievement?        @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+  /// Owning student for participation and achievement documents; drives access scope.
+  studentId       String?
+  fileName        String
+  contentType     String
+  size            Int
+  storageKey      String              @unique
+  uploadedById    String
+  uploadedAt      DateTime            @default(now())
+  removedAt       DateTime?
+  removedById     String?
+
+  @@index([eventId])
+  @@index([participationId])
+  @@index([achievementId])
+  @@index([studentId])
+  @@map("event_document")
+}

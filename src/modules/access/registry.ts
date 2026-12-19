@@ -119,7 +119,8 @@ export const MODULE_DEFINITIONS: ModuleDefinition[] = [
     route: "/events",
     category: "STUDENT_DEVELOPMENT",
     sortOrder: 60,
-    implemented: false,
+    implemented: true,
+    navGrants: ["achievement:read", "achievement:submit"],
     actions: ["VIEW", "CREATE", "EDIT", "DELETE", "APPROVE", "MANAGE"],
   },
   {
@@ -247,7 +248,7 @@ export const ROLE_PRESETS: Record<Role, Preset> = {
     students: V,
     academics: V,
     attendance: EDIT_LEVEL,
-    events: V,
+    events: ["VIEW", "CREATE", "APPROVE"],
     mentoring: ["VIEW", "CREATE"],
     "recognition-conduct": ["VIEW", "CREATE"],
     reports: V,
@@ -258,6 +259,7 @@ export const ROLE_PRESETS: Record<Role, Preset> = {
     academics: V,
     attendance: V,
     mentoring: EDIT_LEVEL,
+    events: V,
     "recognition-conduct": ["VIEW", "CREATE"],
   },
   EXAMINATION_STAFF: {

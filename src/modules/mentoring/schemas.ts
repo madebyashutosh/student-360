@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { paginationSchema, uuidSchema } from "@/lib/validation/common";
+import { dateOnlySchema, paginationSchema, uuidSchema } from "@/lib/validation/common";
 import { INTERVENTION_CATEGORIES, INTERVENTION_PRIORITIES, INTERVENTION_STATUSES, MEETING_TYPES } from "./shared";
 
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -11,12 +11,7 @@ const optionalText = (max: number) =>
     .optional()
     .transform((v) => (v ? v : undefined));
 
-/** `YYYY-MM-DD`, validated as a real calendar date, kept as UTC midnight for `@db.Date` columns. */
-export const dateOnlySchema = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use the format YYYY-MM-DD")
-  .refine((v) => !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v), "Not a valid date")
-  .transform((v) => new Date(`${v}T00:00:00.000Z`));
+export { dateOnlySchema };
 
 const NOTE = 4000;
 

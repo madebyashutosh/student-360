@@ -64,6 +64,8 @@ model StudentProfile {
   interventions         Intervention[]
   followUps             FollowUp[]
   mentoringRevisions    MentoringRevision[]
+  eventParticipations   EventParticipation[]
+  achievements          Achievement[]
 
   @@index([academicStatus])
   @@index([admissionYear])

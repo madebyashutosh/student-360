@@ -10,6 +10,7 @@ import { StudentTimeline } from "@/components/students/student-timeline";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StudentAcademicSection } from "@/components/academics/student-academic-section";
 import { StudentAttendanceSection } from "@/components/attendance/student-attendance-section";
+import { StudentEventsSection } from "@/components/events/student-events-section";
 import { StudentMentoringSection } from "@/components/mentoring/student-mentoring-section";
 import { LayoutList } from "lucide-react";
 import { AppError } from "@/lib/errors/app-error";
@@ -61,11 +62,11 @@ export default async function StudentProfilePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string } & Record<string, string | undefined>>;
 }) {
   const actor = await requireModulePage("students", "VIEW");
   const { id } = await params;
-  const { tab: requestedTab } = await searchParams;
+  const { tab: requestedTab, ...sectionFilters } = await searchParams;
 
   const student = await getStudentProfile(actor, id).catch((err) => {
     if (err instanceof AppError && err.status === 404) return null;
@@ -204,6 +205,8 @@ export default async function StudentProfilePage({
             <StudentAttendanceSection key={s.id} actor={actor} studentId={id} />
           ) : s.id === "mentoring" ? (
             <StudentMentoringSection key={s.id} actor={actor} studentId={id} studentName={student.name} institutionalId={student.institutionalId} />
+          ) : s.id === "events" ? (
+            <StudentEventsSection key={s.id} actor={actor} studentId={id} studentName={student.name} institutionalId={student.institutionalId} filters={sectionFilters} />
           ) : (
             <Panel key={s.id} title={s.label}>
               <EmptyState icon={LayoutList} title={`${s.label} are managed in their own module`} description="Open the module to see this student's records." />

@@ -103,6 +103,23 @@ export const AUDIT_ACTIONS = [
   "MENTORING_FOLLOWUP_COMPLETED",
   "MENTORING_FOLLOWUP_CANCELLED",
   "MENTORING_CONFIDENTIAL_VIEWED",
+  "EVENT_CREATED",
+  "EVENT_UPDATED",
+  "EVENT_CANCELLED",
+  "PARTICIPATION_ADDED",
+  "PARTICIPATION_UPDATED",
+  "PARTICIPATION_REMOVED",
+  "ACHIEVEMENT_SUBMITTED",
+  "ACHIEVEMENT_CREATED",
+  "ACHIEVEMENT_UPDATED",
+  "ACHIEVEMENT_RESUBMITTED",
+  "ACHIEVEMENT_REVIEW_STARTED",
+  "ACHIEVEMENT_APPROVED",
+  "ACHIEVEMENT_REJECTED",
+  "ACHIEVEMENT_CORRECTION_REQUESTED",
+  "EVENT_DOCUMENT_UPLOADED",
+  "EVENT_DOCUMENT_REMOVED",
+  "EVENT_DOCUMENT_VIEWED",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -212,9 +229,26 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   MENTORING_FOLLOWUP_COMPLETED: "Follow-up completed",
   MENTORING_FOLLOWUP_CANCELLED: "Follow-up cancelled",
   MENTORING_CONFIDENTIAL_VIEWED: "Confidential mentoring notes viewed",
+  EVENT_CREATED: "Event created",
+  EVENT_UPDATED: "Event updated",
+  EVENT_CANCELLED: "Event cancelled",
+  PARTICIPATION_ADDED: "Participation recorded",
+  PARTICIPATION_UPDATED: "Participation updated",
+  PARTICIPATION_REMOVED: "Participation removed",
+  ACHIEVEMENT_SUBMITTED: "Achievement submitted",
+  ACHIEVEMENT_CREATED: "Achievement recorded by staff",
+  ACHIEVEMENT_UPDATED: "Achievement updated",
+  ACHIEVEMENT_RESUBMITTED: "Achievement resubmitted",
+  ACHIEVEMENT_REVIEW_STARTED: "Achievement review started",
+  ACHIEVEMENT_APPROVED: "Achievement approved",
+  ACHIEVEMENT_REJECTED: "Achievement rejected",
+  ACHIEVEMENT_CORRECTION_REQUESTED: "Achievement correction requested",
+  EVENT_DOCUMENT_UPLOADED: "Supporting document uploaded",
+  EVENT_DOCUMENT_REMOVED: "Supporting document removed",
+  EVENT_DOCUMENT_VIEWED: "Supporting document viewed",
 };
 
-export type AuditTargetType = "USER" | "STUDENT" | "MODULE" | "ROLE" | "SUBJECT" | "EXAMINATION" | "GRADING_SCHEME" | "STRUCTURE" | "ATTENDANCE" | "SCHEDULE" | "MENTORING";
+export type AuditTargetType = "USER" | "STUDENT" | "MODULE" | "ROLE" | "SUBJECT" | "EXAMINATION" | "GRADING_SCHEME" | "STRUCTURE" | "ATTENDANCE" | "SCHEDULE" | "MENTORING" | "EVENTS";
 
 export interface AuditEntryView {
   id: string;

@@ -45,6 +45,7 @@ export type Permission =
   | "event:manage"
   | "achievement:read"
   | "achievement:submit"
+  | "achievement:write"
   | "achievement:verify"
   | "placement:read"
   | "placement:write"
