@@ -53,8 +53,13 @@ export type Permission =
   | "placement:confidential"
   | "recognition:read"
   | "recognition:write"
+  | "recognition:configure"
+  | "conduct:report"
   | "conduct:read"
-  | "conduct:write"
+  | "conduct:review"
+  | "conduct:decide"
+  | "conduct:respond"
+  | "conduct:statistics"
   | "audit:read"
   | "report:read";
 

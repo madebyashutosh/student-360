@@ -47,8 +47,8 @@ UUID PKs for internal entities; institutional student ID is a separate unique co
 - **Mentoring:** MentorAssignment, MentoringNote/Observation, Intervention.
 - **Events & Achievements:** Event, EventParticipation, Achievement (+ AchievementRevision, AchievementVerificationEvent), EventDocument.
 - **Placements:** PlacementRecord (one row per offer: company, designation, placement status, offer/joining year, confidential CTC, verification status), PlacementRecordEvent (append-only history), PlacementDocument.
-- **Recognition:** Badge, BadgeAward.
-- **Conduct:** Incident, StudentResponse, Review, Decision (restricted).
+- **Recognition:** RecognitionCategory, RecognitionBadge (administrator-managed configuration), StudentRecognition (category, optional badge, title, remarks, date, issuing department/authority, `ACTIVE`/`WITHDRAWN`), RecognitionDocument (`prisma/models/recognition.prisma`).
+- **Conduct (restricted):** ConductCategory, ConductCase (the allegation; `caseNumber`, status), ConductResponseRequest (what the student is told), ConductStudentResponse (append-only, one per request), ConductNote (internal), ConductDecision (the finding; append-only history), ConductAction (formal action recorded against a confirmed finding), ConductDocument, ConductEvent (append-only case history) (`prisma/models/conduct.prisma`). Nothing here is joined into student profile queries.
 - **Verification:** VerificationRequest + VerificationEvent history (polymorphic target).
 - **Audit:** AuditLog (actor, action, entity, before/after, sensitive-access entries).
 - **Documents:** Document metadata (bucket, path, owner entity, size, type, uploader).

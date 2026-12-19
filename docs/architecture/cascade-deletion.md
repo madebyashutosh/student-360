@@ -28,7 +28,7 @@ Everything else in the schema is `onDelete: Restrict`; the services refuse such 
 
 - Edits that replace children (calendar save, grade-band replacement, role-permission reset, timetable draft discard) are not deletions and are not gated.
 - Failed attempts are not audited (existing convention: only committed actions).
-- Mentoring, events & achievements and placement tables cascade from `StudentProfile` through foreign keys (events themselves are cancelled, never deleted). Recognition and conduct modules do not exist yet; add a `DeletionTarget` when they do.
+- Mentoring, events & achievements and placement tables cascade from `StudentProfile` through foreign keys (events themselves are cancelled, never deleted). Recognition and conduct tables (`StudentRecognition`, `ConductCase` and their children) cascade the same way; stored objects are not removed by that cascade, and neither module exposes a deletion target (recognition entries made in error are deleted by an administrator through `DELETE /api/v1/recognition/{id}`, which also removes the files; conduct cases are never deleted through the application).
 - Id lists are loaded into memory to count; fine at institutional scale.
 
 `section_plan_subtopic` (academic operations): removing a section plan counts its subtopics; plans or subtopics with non-voided or voided teaching progress are blocked/archived, never silently deleted.

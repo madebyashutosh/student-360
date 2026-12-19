@@ -67,6 +67,8 @@ model StudentProfile {
   eventParticipations   EventParticipation[]
   achievements          Achievement[]
   placements            PlacementRecord[]
+  recognitions          StudentRecognition[]
+  conductCases          ConductCase[]
 
   @@index([academicStatus])
   @@index([admissionYear])

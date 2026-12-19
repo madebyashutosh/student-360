@@ -1,0 +1,97 @@
+// Positive student recognition. Categories and badges are institutional configuration (administrator-managed), so no
+// recognition type is hard-coded. A recognition is an institutional record issued by an authorised staff member; it has
+// no approval queue, only an ACTIVE / WITHDRAWN status (withdrawing keeps the row and its reason). Students are keyed by
+// StudentProfile.userId; staff are plain Better Auth user ids. Changes are recorded in the audit log.
+// Deliberately separate from conduct (conduct.prisma): different permissions, visibility, documents and workflow.
+
+enum RecognitionStatus {
+  ACTIVE
+  WITHDRAWN
+}
+
+model RecognitionCategory {
+  id           String               @id @default(uuid()) @db.Uuid
+  code         String               @unique
+  name         String               @unique
+  description  String?
+  isActive     Boolean              @default(true)
+  sortOrder    Int                  @default(0)
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  badges       RecognitionBadge[]
+  recognitions StudentRecognition[]
+
+  @@map("recognition_category")
+}
+
+model RecognitionBadge {
+  id           String               @id @default(uuid()) @db.Uuid
+  categoryId   String               @db.Uuid
+  category     RecognitionCategory  @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  name         String
+  description  String?
+  isActive     Boolean              @default(true)
+  sortOrder    Int                  @default(0)
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  recognitions StudentRecognition[]
+
+  @@unique([categoryId, name])
+  @@map("recognition_badge")
+}
+
+model StudentRecognition {
+  id                  String                @id @default(uuid()) @db.Uuid
+  studentId           String
+  student             StudentProfile        @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  categoryId          String                @db.Uuid
+  category            RecognitionCategory   @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  badgeId             String?               @db.Uuid
+  badge               RecognitionBadge?     @relation(fields: [badgeId], references: [id], onDelete: Restrict)
+  title               String
+  remarks             String?
+  recognitionDate     DateTime              @db.Date
+  /// Department that issues the recognition, when it is a department matter.
+  issuingDepartmentId String?               @db.Uuid
+  issuingDepartment   Department?           @relation(fields: [issuingDepartmentId], references: [id], onDelete: SetNull)
+  /// Free-text issuing authority, e.g. "Dean of Students" or "Sports Committee".
+  issuingAuthority    String?
+  status              RecognitionStatus     @default(ACTIVE)
+  withdrawnAt         DateTime?
+  withdrawnById       String?
+  withdrawnReason     String?
+  createdById         String
+  createdAt           DateTime              @default(now())
+  updatedById         String?
+  updatedAt           DateTime              @updatedAt
+  documents           RecognitionDocument[]
+
+  @@index([studentId])
+  @@index([categoryId])
+  @@index([badgeId])
+  @@index([recognitionDate])
+  @@index([status])
+  @@index([issuingDepartmentId])
+  @@map("student_recognition")
+}
+
+/// A certificate or supporting document. Objects are kept when a document is retired (`removedAt`).
+model RecognitionDocument {
+  id            String             @id @default(uuid()) @db.Uuid
+  recognitionId String             @db.Uuid
+  recognition   StudentRecognition @relation(fields: [recognitionId], references: [id], onDelete: Cascade)
+  /// Owning student; drives access scope.
+  studentId     String
+  fileName      String
+  contentType   String
+  size          Int
+  storageKey    String             @unique
+  uploadedById  String
+  uploadedAt    DateTime           @default(now())
+  removedAt     DateTime?
+  removedById   String?
+
+  @@index([recognitionId])
+  @@index([studentId])
+  @@map("recognition_document")
+}

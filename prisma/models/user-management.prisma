@@ -30,6 +30,8 @@ model Department {
   alertConfigs         AcademicAlertConfig[]
   programs             Program[]
   offerings            SubjectOffering[]
+  recognitions         StudentRecognition[]
+  conductCases         ConductCase[]
 
   @@index([schoolId])
   @@map("department")

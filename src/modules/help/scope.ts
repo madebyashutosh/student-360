@@ -13,7 +13,8 @@ const MODULE_PERMISSIONS: Record<string, Permission[]> = {
   mentoring: ["mentoring:read", "mentoring:write"],
   events: ["event:manage", "achievement:read", "achievement:submit", "achievement:verify"],
   placements: ["placement:read", "placement:write"],
-  "recognition-conduct": ["recognition:read", "recognition:write", "conduct:read", "conduct:write"],
+  "recognition-conduct": ["recognition:read", "recognition:write", "recognition:configure"],
+  conduct: ["conduct:report", "conduct:read", "conduct:review", "conduct:decide", "conduct:respond"],
   reports: ["report:read"],
 };
 

@@ -2,14 +2,14 @@
 
 | Role | Summary of access (see `src/lib/permissions/grants.ts`) |
 |---|---|
-| Administrator | Everything, incl. conduct and audit |
-| Student | Own profile, academics, attendance, achievements; submit achievements |
-| Faculty | Department students: read, attendance write, verify achievements |
-| Mentor | Assigned students only: profile, academics, mentoring read/write |
+| Administrator | Everything, incl. conduct (read/review/decide, statistics), recognition configuration and audit |
+| Student | Own profile, academics, attendance, achievements, recognition; submit achievements; respond to conduct matters formally shared with them |
+| Faculty | Department students: read, attendance write, verify achievements; record/read department recognition; report conduct incidents (own reports only) |
+| Mentor | Assigned students only: profile, academics, mentoring read/write, recognition read/write. No conduct access unless a reviewing authority assigns them a case |
 | Examination Staff | Read students; read/write academics |
-| Events Coordinator | Manage events; verify achievements; award recognition |
+| Events Coordinator | Manage events; verify achievements; record and read recognition |
 | Placement Staff | Read students; read/write/verify placements, package and offer documents |
-| HoD | Department-wide read/verify; conduct and audit for the department |
+| HoD | Department-wide read/verify; department recognition; conduct review and decisions (never on a report they filed) and aggregate conduct statistics for the department; audit |
 
 Users may hold multiple roles (`UserRole`); grants are the union. Grants are the single source of truth — update the table and tests when changing access.
 

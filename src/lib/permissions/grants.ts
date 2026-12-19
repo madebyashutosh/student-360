@@ -14,6 +14,12 @@ const g = (permission: Grant["permission"], scope: Grant["scope"]): Grant => ({
  * (`achievement:write`) and verifying them are separate grants, and the events module's CREATE / APPROVE actions must also be held.
  * Placements: HoD / Dean read department records without the package (CTC) or offer documents; those need `placement:confidential`
  * (staff, administrator, and the student for their own records). Verification is limited to Placement Staff.
+ * Recognition is positive and widely readable within scope (students see their own); writing is separate, and configuring
+ * categories and badges (`recognition:configure`) is administrator-only.
+ * Conduct is least-privilege: `conduct:report` (faculty and above) only files an allegation; reading, reviewing and deciding
+ * are separate grants held only by Administrator and HoD / Dean (department). Mentors and faculty reach a case only when a
+ * reviewing authority assigns it to them (see conduct/scope.ts). Students hold `conduct:respond` for their own cases, but
+ * the service additionally requires that a response was formally requested.
  * Keep this a plain table; do not grow it into a policy engine.
  */
 export const ROLE_GRANTS: Record<Role, Grant[]> = {
@@ -42,8 +48,12 @@ export const ROLE_GRANTS: Record<Role, Grant[]> = {
     g("placement:confidential", "all"),
     g("recognition:read", "all"),
     g("recognition:write", "all"),
+    g("recognition:configure", "all"),
+    g("conduct:report", "all"),
     g("conduct:read", "all"),
-    g("conduct:write", "all"),
+    g("conduct:review", "all"),
+    g("conduct:decide", "all"),
+    g("conduct:statistics", "all"),
     g("audit:read", "all"),
     g("report:read", "all"),
   ],
@@ -57,6 +67,7 @@ export const ROLE_GRANTS: Record<Role, Grant[]> = {
     g("placement:read", "self"),
     g("placement:confidential", "self"),
     g("recognition:read", "self"),
+    g("conduct:respond", "self"),
   ],
   FACULTY: [
     g("student:read", "department"),
@@ -68,7 +79,9 @@ export const ROLE_GRANTS: Record<Role, Grant[]> = {
     g("achievement:read", "department"),
     g("achievement:write", "department"),
     g("achievement:verify", "department"),
+    g("recognition:read", "department"),
     g("recognition:write", "department"),
+    g("conduct:report", "department"),
     g("mentoring:refer", "department"),
   ],
   MENTOR: [
@@ -79,6 +92,7 @@ export const ROLE_GRANTS: Record<Role, Grant[]> = {
     g("mentoring:write", "assigned"),
     g("mentoring:confidential", "assigned"),
     g("achievement:read", "assigned"),
+    g("recognition:read", "assigned"),
     g("recognition:write", "assigned"),
   ],
   EXAMINATION_STAFF: [
@@ -93,6 +107,7 @@ export const ROLE_GRANTS: Record<Role, Grant[]> = {
     g("achievement:read", "all"),
     g("achievement:write", "all"),
     g("achievement:verify", "all"),
+    g("recognition:read", "all"),
     g("recognition:write", "all"),
   ],
   PLACEMENT_STAFF: [
@@ -121,8 +136,11 @@ export const ROLE_GRANTS: Record<Role, Grant[]> = {
     g("placement:read", "department"),
     g("recognition:read", "department"),
     g("recognition:write", "department"),
+    g("conduct:report", "department"),
     g("conduct:read", "department"),
-    g("conduct:write", "department"),
+    g("conduct:review", "department"),
+    g("conduct:decide", "department"),
+    g("conduct:statistics", "department"),
     g("audit:read", "department"),
     g("report:read", "department"),
   ],

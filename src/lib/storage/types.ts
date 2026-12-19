@@ -2,6 +2,8 @@ export type StorageBucket =
   | "student-documents"
   | "achievement-certificates"
   | "placement-documents"
+  | "recognition-documents"
+  | "conduct-documents"
   | "institutional-documents"
   | "profile-photos";
 

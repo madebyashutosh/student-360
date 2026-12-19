@@ -136,14 +136,30 @@ export const MODULE_DEFINITIONS: ModuleDefinition[] = [
     actions: ["VIEW", "CREATE", "EDIT", "DELETE", "APPROVE", "EXPORT", "MANAGE"],
   },
   {
+    // The key predates the split into Recognition and Conduct and is kept so stored permissions and the profile tab keep working.
     key: "recognition-conduct",
-    name: "Recognition & Conduct",
-    description: "Recognition and restricted conduct records.",
+    name: "Student Recognition",
+    navLabel: "Recognition",
+    description: "Positive recognition, badges and appreciation for students.",
     icon: "Award",
     route: "/recognition",
     category: "STUDENT_DEVELOPMENT",
     sortOrder: 80,
-    implemented: false,
+    implemented: true,
+    navGrants: ["recognition:read", "recognition:write"],
+    actions: ["VIEW", "CREATE", "EDIT", "DELETE", "MANAGE"],
+  },
+  {
+    key: "conduct",
+    name: "Conduct Records",
+    description: "Confidential incident reports, student responses, reviews and formal decisions. Restricted; every access is audited.",
+    icon: "ShieldAlert",
+    route: "/conduct",
+    category: "STUDENT_DEVELOPMENT",
+    sortOrder: 85,
+    implemented: true,
+    // Students are deliberately absent: they reach only the cases shared with them, from their own profile.
+    navGrants: ["conduct:report", "conduct:read", "conduct:review", "conduct:decide"],
     actions: ["VIEW", "CREATE", "EDIT", "APPROVE", "MANAGE"],
   },
   {
@@ -241,6 +257,7 @@ export const ROLE_PRESETS: Record<Role, Preset> = {
     events: ["VIEW", "CREATE"],
     placements: V,
     "recognition-conduct": V,
+    conduct: V,
   },
   FACULTY: {
     "academic-operations": ["VIEW", "EDIT"],
@@ -251,7 +268,8 @@ export const ROLE_PRESETS: Record<Role, Preset> = {
     attendance: EDIT_LEVEL,
     events: ["VIEW", "CREATE", "APPROVE"],
     mentoring: ["VIEW", "CREATE"],
-    "recognition-conduct": ["VIEW", "CREATE"],
+    "recognition-conduct": ["VIEW", "CREATE", "EDIT"],
+    conduct: ["VIEW", "CREATE"],
     reports: V,
   },
   MENTOR: {
@@ -261,7 +279,7 @@ export const ROLE_PRESETS: Record<Role, Preset> = {
     attendance: V,
     mentoring: EDIT_LEVEL,
     events: V,
-    "recognition-conduct": ["VIEW", "CREATE"],
+    "recognition-conduct": ["VIEW", "CREATE", "EDIT"],
   },
   EXAMINATION_STAFF: {
     "subject-management": ["VIEW", "CREATE", "EDIT"],
@@ -275,7 +293,7 @@ export const ROLE_PRESETS: Record<Role, Preset> = {
     dashboard: V,
     students: V,
     events: FULL,
-    "recognition-conduct": ["VIEW", "CREATE", "APPROVE"],
+    "recognition-conduct": ["VIEW", "CREATE", "EDIT"],
   },
   PLACEMENT_STAFF: {
     dashboard: V,
@@ -302,7 +320,8 @@ export const ROLE_PRESETS: Record<Role, Preset> = {
     mentoring: V,
     events: ["VIEW", "APPROVE"],
     placements: V,
-    "recognition-conduct": ["VIEW", "CREATE", "EDIT", "APPROVE"],
+    "recognition-conduct": ["VIEW", "CREATE", "EDIT"],
+    conduct: ["VIEW", "CREATE", "EDIT", "APPROVE"],
     reports: ["VIEW", "EXPORT"],
   },
 };

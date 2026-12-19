@@ -7,13 +7,14 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { StudentProfileActions } from "@/components/students/student-profile-actions";
 import { StudentTimeline } from "@/components/students/student-timeline";
-import { EmptyState } from "@/components/shared/empty-state";
 import { StudentAcademicSection } from "@/components/academics/student-academic-section";
 import { StudentAttendanceSection } from "@/components/attendance/student-attendance-section";
 import { StudentEventsSection } from "@/components/events/student-events-section";
 import { StudentPlacementsSection } from "@/components/placements/student-placements-section";
+import { StudentRecognitionSection } from "@/components/recognition/student-recognition-section";
 import { StudentMentoringSection } from "@/components/mentoring/student-mentoring-section";
-import { LayoutList } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { countAwaitingMyResponse } from "@/modules/conduct";
 import { AppError } from "@/lib/errors/app-error";
 import { cn, formatDate, formatDateTime } from "@/lib/utils";
 import { getNavigation, requireModulePage, denyAccess } from "@/modules/access";
@@ -91,6 +92,8 @@ export default async function StudentProfilePage({
   const timeline = tab === "timeline" ? await getStudentTimeline(actor, id) : [];
   const references = tab === "references" ? await getStudentReferences(actor, id) : null;
   const isSelf = actor.userId === id;
+  // Only the student themselves, and only for a matter the institution has formally asked them to answer. Nothing else about conduct appears on a profile.
+  const awaitingResponse = isSelf && actor.roles.every((r) => r === "STUDENT") ? await countAwaitingMyResponse(actor) : 0;
 
   return (
     <>
@@ -125,6 +128,13 @@ export default async function StudentProfilePage({
             dateOfBirth: student.dateOfBirth?.toISOString() ?? null,
           }} options={options} isSelf={isSelf} />}
       </div>
+
+      {awaitingResponse > 0 && (
+        <Alert variant="warning">
+          <AlertTitle>A response is requested from you</AlertTitle>
+          <AlertDescription>The institution has asked for your response to a matter. <Link href="/conduct/my-cases" className="font-medium underline">Open it</Link></AlertDescription>
+        </Alert>
+      )}
 
       <nav aria-label="Student profile sections" className="flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--border)]">
         {tabs.map((t) => (
@@ -210,11 +220,9 @@ export default async function StudentProfilePage({
             <StudentEventsSection key={s.id} actor={actor} studentId={id} studentName={student.name} institutionalId={student.institutionalId} filters={sectionFilters} />
           ) : s.id === "placement" ? (
             <StudentPlacementsSection key={s.id} actor={actor} studentId={id} studentName={student.name} institutionalId={student.institutionalId} />
-          ) : (
-            <Panel key={s.id} title={s.label}>
-              <EmptyState icon={LayoutList} title={`${s.label} are managed in their own module`} description="Open the module to see this student's records." />
-            </Panel>
-          )),
+          ) : s.id === "recognition" ? (
+            <StudentRecognitionSection key={s.id} actor={actor} studentId={id} studentName={student.name} institutionalId={student.institutionalId} />
+          ) : null),
       )}
 
       {references && <EntityReferences groups={references.groups} />}

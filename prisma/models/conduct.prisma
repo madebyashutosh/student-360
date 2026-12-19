@@ -1,0 +1,256 @@
+// Confidential conduct and disciplinary records. Kept apart from recognition (recognition.prisma) and from every student
+// profile query: nothing here is reachable through StudentProfile includes used by general APIs.
+//
+// An allegation is never a finding. The report (ConductCase), the student's response (ConductStudentResponse) and the
+// institution's decision (ConductDecision, ConductAction) are separate rows with separate authors and timestamps.
+// `ConductCase.status` tracks the workflow; the finding itself lives only on ConductDecision, so a closed case still
+// knows what was decided. Responses, notes, decisions, actions and events are append-only (never overwritten).
+// Students are keyed by StudentProfile.userId; staff are plain Better Auth user ids. No row triggers an automatic
+// consequence (marks, attendance, access or status).
+
+enum ConductCaseStatus {
+  REPORTED
+  UNDER_REVIEW
+  AWAITING_RESPONSE
+  RESPONSE_RECEIVED
+  DECISION_PENDING
+  CONFIRMED
+  NOT_SUBSTANTIATED
+  INCONCLUSIVE
+  CLOSED
+}
+
+enum ConductFinding {
+  CONFIRMED
+  NOT_SUBSTANTIATED
+  INCONCLUSIVE
+}
+
+enum ConductActionKind {
+  FORMAL_WARNING
+  OTHER_DISCIPLINARY_ACTION
+}
+
+enum ConductNoteKind {
+  REVIEW
+  RESPONSE
+}
+
+enum ConductRequestStatus {
+  OPEN
+  RESPONDED
+  CLOSED
+}
+
+enum ConductDocumentKind {
+  EVIDENCE
+  RESPONSE_ATTACHMENT
+  DECISION_DOCUMENT
+}
+
+enum ConductEventAction {
+  REPORTED
+  EDITED
+  REVIEWER_ASSIGNED
+  REVIEW_STARTED
+  NOTE_ADDED
+  RESPONSE_REQUESTED
+  RESPONSE_SUBMITTED
+  MARKED_READY
+  DECISION_RECORDED
+  ACTION_RECORDED
+  DECISION_COMMUNICATED
+  CLOSED
+  DOCUMENT_ADDED
+  DOCUMENT_REMOVED
+}
+
+/// Configurable incident categories (administrator-managed).
+model ConductCategory {
+  id          String        @id @default(uuid()) @db.Uuid
+  code        String        @unique
+  name        String        @unique
+  description String?
+  isActive    Boolean       @default(true)
+  sortOrder   Int           @default(0)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  cases       ConductCase[]
+
+  @@map("conduct_category")
+}
+
+/// An incident report. It is an allegation until a ConductDecision with finding CONFIRMED exists.
+model ConductCase {
+  id                   String                   @id @default(uuid()) @db.Uuid
+  /// Human-readable case ID, e.g. CND-2026-0001.
+  caseNumber           String                   @unique
+  studentId            String
+  student              StudentProfile           @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  categoryId           String                   @db.Uuid
+  category             ConductCategory          @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  title                String
+  description          String
+  incidentDate         DateTime                 @db.Date
+  reportedAt           DateTime                 @default(now())
+  reportedById         String
+  /// Reporting department (the student's department when reported).
+  departmentId         String?                  @db.Uuid
+  department           Department?              @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  status               ConductCaseStatus        @default(REPORTED)
+  /// Assigned reviewing authority; assignment also grants that staff member access to this case.
+  reviewerId           String?
+  reviewerAssignedAt   DateTime?
+  reviewerAssignedById String?
+  closedAt             DateTime?
+  closedById           String?
+  closeRemarks         String?
+  createdAt            DateTime                 @default(now())
+  updatedById          String?
+  updatedAt            DateTime                 @updatedAt
+  requests             ConductResponseRequest[]
+  responses            ConductStudentResponse[]
+  notes                ConductNote[]
+  decisions            ConductDecision[]
+  actions              ConductAction[]
+  documents            ConductDocument[]
+  events               ConductEvent[]
+
+  @@index([studentId])
+  @@index([categoryId])
+  @@index([status])
+  @@index([departmentId])
+  @@index([incidentDate])
+  @@index([reportedAt])
+  @@index([reportedById])
+  @@index([reviewerId])
+  @@map("conduct_case")
+}
+
+/// A formal request for the student's response. `sharedSummary` is the only description of the allegation the student sees.
+model ConductResponseRequest {
+  id            String                  @id @default(uuid()) @db.Uuid
+  caseId        String                  @db.Uuid
+  case          ConductCase             @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  requestedById String
+  requestedAt   DateTime                @default(now())
+  deadline      DateTime?               @db.Date
+  sharedSummary String
+  status        ConductRequestStatus    @default(OPEN)
+  closedAt      DateTime?
+  response      ConductStudentResponse?
+
+  @@index([caseId, requestedAt])
+  @@map("conduct_response_request")
+}
+
+/// The student's written response. One per request; never edited or overwritten.
+model ConductStudentResponse {
+  id          String                 @id @default(uuid()) @db.Uuid
+  caseId      String                 @db.Uuid
+  case        ConductCase            @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  requestId   String                 @unique @db.Uuid
+  request     ConductResponseRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  studentId   String
+  body        String
+  /// Submitted after the deadline. Still accepted and recorded; the reviewing authority decides what it means.
+  isLate      Boolean                @default(false)
+  submittedAt DateTime               @default(now())
+
+  @@index([caseId])
+  @@map("conduct_student_response")
+}
+
+/// Internal staff notes (review notes and notes on the student's response). Never visible to the student.
+model ConductNote {
+  id        String          @id @default(uuid()) @db.Uuid
+  caseId    String          @db.Uuid
+  case      ConductCase     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  kind      ConductNoteKind
+  body      String
+  authorId  String
+  createdAt DateTime        @default(now())
+
+  @@index([caseId, createdAt])
+  @@map("conduct_note")
+}
+
+/// A finding recorded by the reviewing authority. A later row supersedes an earlier one until the finding is communicated.
+model ConductDecision {
+  id                String          @id @default(uuid()) @db.Uuid
+  caseId            String          @db.Uuid
+  case              ConductCase     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  finding           ConductFinding
+  rationale         String
+  /// Required when this decision replaces an earlier one.
+  revisionReason    String?
+  decidedById       String
+  decidedAt         DateTime        @default(now())
+  /// What the student was formally told, and when. Until set, the student sees no outcome.
+  communicatedAt    DateTime?
+  communicatedById  String?
+  communicationText String?
+  actions           ConductAction[]
+
+  @@index([caseId, decidedAt])
+  @@map("conduct_decision")
+}
+
+/// A formal action recorded by the institution against a CONFIRMED finding. Never applied automatically.
+model ConductAction {
+  id            String            @id @default(uuid()) @db.Uuid
+  caseId        String            @db.Uuid
+  case          ConductCase       @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  decisionId    String            @db.Uuid
+  decision      ConductDecision   @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+  kind          ConductActionKind
+  description   String
+  effectiveDate DateTime?         @db.Date
+  recordedById  String
+  recordedAt    DateTime          @default(now())
+
+  @@index([caseId])
+  @@map("conduct_action")
+}
+
+/// Evidence, response attachments and decision documents. Private bucket; objects kept when retired (`removedAt`).
+model ConductDocument {
+  id                String              @id @default(uuid()) @db.Uuid
+  caseId            String              @db.Uuid
+  case              ConductCase         @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  kind              ConductDocumentKind
+  /// Set for RESPONSE_ATTACHMENT.
+  responseId        String?             @db.Uuid
+  studentId         String
+  fileName          String
+  contentType       String
+  size              Int
+  storageKey        String              @unique
+  uploadedById      String
+  uploadedAt        DateTime            @default(now())
+  /// Staff evidence is private unless explicitly shared with the student (when a response is requested or a decision is communicated).
+  sharedWithStudent Boolean             @default(false)
+  removedAt         DateTime?
+  removedById       String?
+
+  @@index([caseId])
+  @@index([studentId])
+  @@map("conduct_document")
+}
+
+/// Append-only case history: who did what, and when. Visible only to staff with full access to the case.
+model ConductEvent {
+  id         String             @id @default(uuid()) @db.Uuid
+  caseId     String             @db.Uuid
+  case       ConductCase        @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  action     ConductEventAction
+  fromStatus ConductCaseStatus?
+  toStatus   ConductCaseStatus?
+  /// Before/after values of an edit, or other structured details. Never secrets.
+  details    Json?
+  actorId    String
+  createdAt  DateTime           @default(now())
+
+  @@index([caseId, createdAt])
+  @@map("conduct_event")
+}
