@@ -48,7 +48,7 @@ interface Props {
 
 type Row = SchoolRow | DepartmentRow | ProgramRow | SectionRow | SemesterRow;
 
-const KIND_META: Record<StructureKind, { label: string; singular: string; empty: string }> = {
+export const KIND_META: Record<StructureKind, { label: string; singular: string; empty: string }> = {
   schools: { label: "Schools", singular: "school", empty: "Create the first school to start building the institutional structure." },
   departments: { label: "Departments", singular: "department", empty: "Departments belong to a school. Create a school first, then add departments." },
   programs: { label: "Programs", singular: "program", empty: "Programs belong to a department. Add departments first." },
@@ -56,13 +56,13 @@ const KIND_META: Record<StructureKind, { label: string; singular: string; empty:
   semesters: { label: "Semesters", singular: "semester", empty: "Define the semester structure each department follows." },
 };
 const TAB_HELP = { schools: "structureSchools", departments: "structureSchools", programs: "structurePrograms", sections: "structureSections", semesters: "structureSemesters" } as const;
-const DELETION_TYPE = { schools: "school", departments: "department", programs: "program", sections: "section", semesters: "semester" } as const satisfies Record<StructureKind, DeletionResourceType>;
+export const DELETION_TYPE = { schools: "school", departments: "department", programs: "program", sections: "section", semesters: "semester" } as const satisfies Record<StructureKind, DeletionResourceType>;
 const ALL_KINDS = Object.keys(KIND_META) as StructureKind[];
 
 const ALL = "__all__";
-const errorOf = (err: unknown, fallback: string) => (err instanceof ApiClientError ? err.message : fallback);
+export const errorOf = (err: unknown, fallback: string) => (err instanceof ApiClientError ? err.message : fallback);
 const rowName = (row: Row) => (row as { name: string }).name;
-const capital = (s: string) => `${s[0].toUpperCase()}${s.slice(1)}`;
+export const capital = (s: string) => `${s[0].toUpperCase()}${s.slice(1)}`;
 
 export function StructureManager({ tree, can, kinds = ALL_KINDS, initialKind, openCreate }: Props) {
   const KINDS = kinds;
@@ -305,21 +305,37 @@ function statusBadge(kind: StructureKind, row: Row) {
 }
 
 type Fields = Record<string, string>;
+
+/** The fields the edit form reads; full list rows and hierarchy nodes both satisfy it. */
+export interface EditRow {
+  id: string;
+  code?: string;
+  name: string;
+  description?: string | null;
+  schoolId?: string | null;
+  departmentId?: string;
+  programId?: string;
+  admissionYear?: number;
+  expectedGraduationYear?: number | null;
+  number?: number;
+}
 const blank = (): Fields => ({ code: "", name: "", description: "", schoolId: "", departmentId: "", programId: "", admissionYear: "", expectedGraduationYear: "", number: "", count: "" });
 
-function initialFields(kind: StructureKind, row: Row | null): Fields {
-  const base = blank();
+function initialFields(kind: StructureKind, row: EditRow | null, defaults: Fields = {}): Fields {
+  const base: Fields = { ...blank(), ...defaults };
   if (!row) return base;
+  const common = { ...base, code: row.code ?? "", name: row.name, description: row.description ?? "" };
   switch (kind) {
-    case "schools": { const r = row as SchoolRow; return { ...base, code: r.code, name: r.name, description: r.description ?? "" }; }
-    case "departments": { const r = row as DepartmentRow; return { ...base, code: r.code, name: r.name, description: r.description ?? "", schoolId: r.schoolId ?? "" }; }
-    case "programs": { const r = row as ProgramRow; return { ...base, code: r.code, name: r.name, description: r.description ?? "", departmentId: r.departmentId }; }
-    case "sections": { const r = row as SectionRow; return { ...base, name: r.name, departmentId: r.departmentId, programId: r.programId, admissionYear: String(r.admissionYear), expectedGraduationYear: r.expectedGraduationYear ? String(r.expectedGraduationYear) : "" }; }
-    case "semesters": { const r = row as SemesterRow; return { ...base, name: r.name, departmentId: r.departmentId, number: String(r.number) }; }
+    case "schools": return common;
+    case "departments": return { ...common, schoolId: row.schoolId ?? "" };
+    case "programs": return { ...common, departmentId: row.departmentId ?? "" };
+    case "sections": return { ...base, name: row.name, departmentId: row.departmentId ?? "", programId: row.programId ?? "", admissionYear: String(row.admissionYear ?? ""), expectedGraduationYear: row.expectedGraduationYear ? String(row.expectedGraduationYear) : "" };
+    case "semesters": return { ...base, name: row.name, departmentId: row.departmentId ?? "", number: String(row.number ?? "") };
   }
 }
 
-function EntityDialog({ kind, tree, state, onClose, onSaved }: { kind: StructureKind; tree: StructureTree; state: { open: boolean; row: Row | null }; onClose: () => void; onSaved: () => void }) {
+/** `defaults` pre-fills a new entry, e.g. its parent when adding a child from the hierarchy map. */
+export function EntityDialog({ kind, tree, state, defaults, onClose, onSaved }: { kind: StructureKind; tree: StructureTree; state: { open: boolean; row: EditRow | null }; defaults?: Fields; onClose: () => void; onSaved: () => void }) {
   const meta = KIND_META[kind];
   const { row } = state;
   const [f, setF] = useState<Fields>(blank);
@@ -332,7 +348,7 @@ function EntityDialog({ kind, tree, state, onClose, onSaved }: { kind: Structure
   const key = state.open ? (row?.id ?? "new") : null;
   if (key !== seed) {
     setSeed(key);
-    if (state.open) { setF(initialFields(kind, row)); setErrors({}); setError(null); setBulk(false); }
+    if (state.open) { setF(initialFields(kind, row, defaults)); setErrors({}); setError(null); setBulk(false); }
   }
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF((p) => ({ ...p, [k]: e.target.value }));
   const text = (k: string, label: string, props: React.ComponentProps<typeof Input> = {}) => (

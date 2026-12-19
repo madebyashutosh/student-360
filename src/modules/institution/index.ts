@@ -24,7 +24,7 @@ export {
   updateSchool,
   updateSemester,
 } from "./service";
-export { getStructureOverview } from "./overview";
+export { getStructureHierarchy, getStructureOverview } from "./overview";
 export type { StructureOverview } from "./overview";
 export type { AcademicYearRow } from "./service";
 export type { HealthItem, HierarchyNode, HierarchyData, DepartmentDistributionRow, AcademicOverview } from "./overview-calc";

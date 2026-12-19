@@ -81,6 +81,14 @@ describe("buildHierarchy", () => {
     expect(data.unassigned.map((d) => d.id)).toEqual(["lone"]);
   });
 
+  it("carries the fields the edit dialog needs: names, descriptions and section years", () => {
+    const described = buildHierarchy(t, new Map(), new Map([["s", "Engineering faculty"]]));
+    expect(described.schools[0]).toMatchObject({ name: "School s", description: "Engineering faculty" });
+    expect(described.schools[0].children[0].description).toBeNull();
+    const [x] = described.schools[0].children[0].children[0].children;
+    expect(x).toMatchObject({ label: "Section A", name: "A", admissionYear: 2025, graduationYear: 2029 });
+  });
+
   it("counts active descendants and students", () => {
     const [p] = data.schools[0].children[0].children;
     expect(p.counts.sections).toBe(1);

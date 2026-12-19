@@ -7,12 +7,18 @@ export interface HierarchyNode {
   id: string;
   kind: "schools" | "departments" | "programs" | "sections";
   label: string;
+  /** The entity's own name (a section's label is prefixed with "Section"). */
+  name: string;
+  description: string | null;
+  /** Sections only. */
+  admissionYear?: number;
+  graduationYear?: number | null;
   /** Short identifier shown in monospace (school, department and program codes). */
   code?: string;
   /** Secondary text, e.g. a section's admission-to-graduation range. */
   detail?: string;
   isActive: boolean;
-  /** Students placed in the program or section (not rolled up above program level). */
+  /** Students placed in sections of this unit (summed over its programs for departments and schools). */
   students: number | null;
   /** Active descendants. */
   counts: { departments: number; programs: number; sections: number };
@@ -30,7 +36,8 @@ export interface HierarchyData {
   issueCount: number;
 }
 
-export function buildHierarchy(tree: StructureTree, sectionStudents: ReadonlyMap<string, number>): HierarchyData {
+export function buildHierarchy(tree: StructureTree, sectionStudents: ReadonlyMap<string, number>, descriptions: ReadonlyMap<string, string | null> = new Map()): HierarchyData {
+  const describe = (id: string) => descriptions.get(id) ?? null;
   const schoolById = new Map(tree.schools.map((s) => [s.id, s]));
   const departmentById = new Map(tree.departments.map((d) => [d.id, d]));
   const programById = new Map(tree.programs.map((p) => [p.id, p]));
@@ -40,7 +47,7 @@ export function buildHierarchy(tree: StructureTree, sectionStudents: ReadonlyMap
   const sectionNode = (s: StructureTree["sections"][number]): HierarchyNode => {
     const issues: string[] = [];
     if (s.isActive && programById.get(s.programId)?.isActive === false) issues.push("Active under an inactive program");
-    return flag({ id: s.id, kind: "sections", label: `Section ${s.name}`, detail: yearRange(s.admissionYear, s.expectedGraduationYear), isActive: s.isActive, students: sectionStudents.get(s.id) ?? 0, counts: { departments: 0, programs: 0, sections: 0 }, issues, children: [] });
+    return flag({ id: s.id, kind: "sections", label: `Section ${s.name}`, name: s.name, description: null, admissionYear: s.admissionYear, graduationYear: s.expectedGraduationYear, detail: yearRange(s.admissionYear, s.expectedGraduationYear), isActive: s.isActive, students: sectionStudents.get(s.id) ?? 0, counts: { departments: 0, programs: 0, sections: 0 }, issues, children: [] });
   };
 
   const programNode = (p: StructureTree["programs"][number]): HierarchyNode => {
@@ -50,7 +57,7 @@ export function buildHierarchy(tree: StructureTree, sectionStudents: ReadonlyMap
     if (p.isActive && departmentById.get(p.departmentId)?.isActive === false) issues.push("Active under an inactive department");
     const children = sections.map(sectionNode);
     return flag({
-      id: p.id, kind: "programs", label: p.name, code: p.code, isActive: p.isActive,
+      id: p.id, kind: "programs", label: p.name, name: p.name, description: describe(p.id), code: p.code, isActive: p.isActive,
       students: children.reduce((n, c) => n + (c.students ?? 0), 0),
       counts: { departments: 0, programs: 0, sections: sections.filter((s) => s.isActive).length },
       issues, children,
@@ -64,7 +71,7 @@ export function buildHierarchy(tree: StructureTree, sectionStudents: ReadonlyMap
     if (d.isActive && d.schoolId && schoolById.get(d.schoolId)?.isActive === false) issues.push("Active under an inactive school");
     if (d.isActive && !children.some((c) => c.isActive)) issues.push("No active program");
     return flag({
-      id: d.id, kind: "departments", label: d.name, code: d.code, isActive: d.isActive, students: null,
+      id: d.id, kind: "departments", label: d.name, name: d.name, description: describe(d.id), code: d.code, isActive: d.isActive, students: children.reduce((n, c) => n + (c.students ?? 0), 0),
       counts: { departments: 0, programs: children.filter((c) => c.isActive).length, sections: children.filter((c) => c.isActive).reduce((n, c) => n + c.counts.sections, 0) },
       issues, children,
     });
@@ -75,7 +82,7 @@ export function buildHierarchy(tree: StructureTree, sectionStudents: ReadonlyMap
     const issues = s.isActive && !children.some((c) => c.isActive) ? ["No active department"] : [];
     const activeChildren = children.filter((c) => c.isActive);
     return flag({
-      id: s.id, kind: "schools", label: s.name, code: s.code, isActive: s.isActive, students: null,
+      id: s.id, kind: "schools", label: s.name, name: s.name, description: describe(s.id), code: s.code, isActive: s.isActive, students: children.reduce((n, c) => n + (c.students ?? 0), 0),
       counts: { departments: activeChildren.length, programs: activeChildren.reduce((n, c) => n + c.counts.programs, 0), sections: activeChildren.reduce((n, c) => n + c.counts.sections, 0) },
       issues, children,
     });

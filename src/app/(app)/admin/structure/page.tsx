@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import Link from "next/link";
-import { MetricStrip, type Metric } from "@/components/admin/structure/overview/metric-strip";
-import { HierarchyTree } from "@/components/admin/structure/overview/hierarchy-tree";
-import { AcademicConfig, ConfigHealth, Coverage, DepartmentDistribution, Panel, RecentActivity, type OverviewCan } from "@/components/admin/structure/overview/overview-sections";
+import { StructureSummary, type Metric } from "@/components/admin/structure/overview/metric-strip";
+import { RelationshipExplorer } from "@/components/admin/structure/relationships/relationship-explorer";
+import { UnitsPreview } from "@/components/admin/structure/overview/units-preview";
+import { ConfigHealth, Panel, RecentActivity, type OverviewCan } from "@/components/admin/structure/overview/overview-sections";
 import { QuickActions } from "@/components/admin/structure/overview/quick-actions";
 import { StructureManager } from "@/components/admin/structure/structure-manager";
 import { HistoryPanel } from "@/components/shared/history-panel";
@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Network, Plus } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { canAccessModule, requireModulePage } from "@/modules/access";
-import { getStructureOverview, getStructureTree, listAcademicYears, listStructureHistory, type StructureKind, type StructureOverview, type StructureTree } from "@/modules/institution";
+import { getStructureHierarchy, getStructureOverview, getStructureTree, listAcademicYears, listStructureHistory, type StructureKind, type StructureOverview, type StructureTree } from "@/modules/institution";
 import { getStructureReferences, isStructureKind } from "@/modules/references";
 import { emptyTree, sectionOptionLabel } from "@/modules/institution/shared";
 
@@ -26,6 +26,7 @@ export const metadata: Metadata = { title: "Institutional Structure · Student 3
 
 const TABS = [
   ["overview", "Overview"],
+  ["relationships", "Relationships"],
   ["hierarchy", "Hierarchy"],
   ["periods", "Academic Periods"],
   ["references", "References"],
@@ -58,6 +59,7 @@ function overviewMetrics(o: StructureOverview): Metric[] {
   const sem = o.counts.semesters;
   return [
     ...HIERARCHY_METRICS.map(entity),
+    { key: "students", label: "Students placed", total: o.coverage.studentsPlaced, href: "/admin/structure?tab=relationships", note: `of ${o.coverage.students.toLocaleString()}`, warn: o.coverage.students > o.coverage.studentsPlaced },
     { key: "semesters", label: "Semesters", total: sem.total, active: sem.active, href: "/admin/structure?tab=periods", note: sem.total === 0 ? "none defined" : "definitions", warn: sem.total === 0 },
     // Academic years are derived from calendars and offerings, so they have no active count.
     { key: "years", label: "Academic years", total: o.years.length, href: "/admin/structure?tab=periods", note: o.years.length === 0 ? "none yet" : "from calendars", warn: o.years.length === 0 },
@@ -79,11 +81,9 @@ async function loadOverview(actor: Awaited<ReturnType<typeof requireModulePage>>
 export default async function StructurePage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const actor = await requireModulePage("institution-structure", "VIEW");
   const sp = await searchParams;
-  // The Relationships tab was merged into the Overview hierarchy; keep old links and bookmarks working.
-  if (sp.tab === "relationships") redirect("/admin/structure?tab=overview#hierarchy");
   const tab: Tab = TABS.find(([t]) => t === sp.tab)?.[0] ?? "overview";
   const [tree, create, edit, manage] = await Promise.all([
-    tab === "overview" ? Promise.resolve(emptyTree()) : getStructureTree(actor),
+    tab === "overview" || tab === "relationships" ? Promise.resolve(emptyTree()) : getStructureTree(actor),
     canAccessModule(actor, "institution-structure", "CREATE"),
     canAccessModule(actor, "institution-structure", "EDIT"),
     canAccessModule(actor, "institution-structure", "MANAGE"),
@@ -97,22 +97,21 @@ export default async function StructurePage({ searchParams }: { searchParams: Pr
     switch (tab) {
       case "overview": {
         if (!overview) return null;
-        const { o, history, can: overviewCan } = overview;
+        const { o, history } = overview;
         return (
           <div className="space-y-4">
-            <MetricStrip metrics={overviewMetrics(o)} />
-            <HierarchyTree data={o.hierarchy} canCreate={create} />
-            <Panel className="grid divide-y xl:grid-cols-2 xl:divide-x xl:divide-y-0">
-              <ConfigHealth items={o.health} />
-              <DepartmentDistribution rows={o.distribution} />
-            </Panel>
-            <Panel className="grid divide-y xl:grid-cols-2 xl:divide-x xl:divide-y-0">
-              <AcademicConfig overview={o} can={overviewCan} />
-              <Coverage coverage={o.coverage} />
-            </Panel>
+            <StructureSummary metrics={overviewMetrics(o)} issueCount={o.hierarchy.issueCount} />
+            <div className="grid items-start gap-4 xl:grid-cols-5">
+              <div className="xl:col-span-3"><UnitsPreview data={o.hierarchy} /></div>
+              <Panel className="xl:col-span-2"><ConfigHealth items={o.health} /></Panel>
+            </div>
             <RecentActivity entries={history} />
           </div>
         );
+      }
+      case "relationships": {
+        const { tree: full, hierarchy } = await getStructureHierarchy(actor);
+        return <RelationshipExplorer data={hierarchy} tree={full} can={can} />;
       }
       case "hierarchy":
         return <StructureManager key={`${kindParam}-${sp.new}`} tree={tree} can={can} kinds={HIERARCHY_KINDS} initialKind={kindParam} openCreate={sp.new === "1"} />;
