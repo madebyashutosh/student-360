@@ -66,6 +66,7 @@ model StudentProfile {
   mentoringRevisions    MentoringRevision[]
   eventParticipations   EventParticipation[]
   achievements          Achievement[]
+  placements            PlacementRecord[]
 
   @@index([academicStatus])
   @@index([admissionYear])

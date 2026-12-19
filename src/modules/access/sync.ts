@@ -38,6 +38,10 @@ export async function syncModuleRegistry(db: Db): Promise<void> {
     }
 
     staleCleanup.push({ moduleKey: def.key, action: { notIn: def.actions } });
+    // An action introduced after the module was first stored starts from the role presets; existing choices stay untouched.
+    for (const action of def.actions.filter((a) => !current.actions.includes(a))) {
+      for (const role of ROLES) if (presetFor(role, def.key).includes(action)) newRows.push({ role, moduleKey: def.key, action });
+    }
     // A core module must never be left disabled.
     const reEnable = fields.isCore && !current.enabled;
     const changed = (Object.keys(fields) as (keyof typeof fields)[]).some(

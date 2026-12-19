@@ -12,6 +12,8 @@ const g = (permission: Grant["permission"], scope: Grant["scope"]): Grant => ({
  * effect when the mentoring module also grants them MANAGE (explicit authorization, see mentoring/scope.ts).
  * Events & Achievements: students submit and read only their own records; mentors read assigned students; creating records
  * (`achievement:write`) and verifying them are separate grants, and the events module's CREATE / APPROVE actions must also be held.
+ * Placements: HoD / Dean read department records without the package (CTC) or offer documents; those need `placement:confidential`
+ * (staff, administrator, and the student for their own records). Verification is limited to Placement Staff.
  * Keep this a plain table; do not grow it into a policy engine.
  */
 export const ROLE_GRANTS: Record<Role, Grant[]> = {
@@ -37,6 +39,7 @@ export const ROLE_GRANTS: Record<Role, Grant[]> = {
     g("achievement:verify", "all"),
     g("placement:read", "all"),
     g("placement:write", "all"),
+    g("placement:confidential", "all"),
     g("recognition:read", "all"),
     g("recognition:write", "all"),
     g("conduct:read", "all"),
@@ -52,6 +55,7 @@ export const ROLE_GRANTS: Record<Role, Grant[]> = {
     g("achievement:read", "self"),
     g("achievement:submit", "self"),
     g("placement:read", "self"),
+    g("placement:confidential", "self"),
     g("recognition:read", "self"),
   ],
   FACULTY: [
@@ -95,6 +99,8 @@ export const ROLE_GRANTS: Record<Role, Grant[]> = {
     g("student:read", "all"),
     g("placement:read", "all"),
     g("placement:write", "all"),
+    g("placement:verify", "all"),
+    g("placement:confidential", "all"),
   ],
   ACADEMIC_COORDINATOR: [
     g("student:read", "department"),

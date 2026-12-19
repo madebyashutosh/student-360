@@ -1,0 +1,103 @@
+// Placement outcomes. A student may hold many records (one per offer); nothing about placement is stored on the
+// student. Records are keyed by StudentProfile.userId like the events module; staff are plain Better Auth user ids.
+// `status` is the outcome of the offer; `verificationStatus` is the institutional review of the record. They are
+// independent. History is append-only (PlacementRecordEvent) and documents are retired (removedAt), not deleted.
+
+enum PlacementStatus {
+  OFFERED
+  ACCEPTED
+  JOINED
+  DECLINED
+  WITHDRAWN
+}
+
+enum PlacementVerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  CORRECTION_REQUESTED
+}
+
+enum PlacementEventAction {
+  CREATED
+  EDITED
+  VERIFIED
+  REJECTED
+  CORRECTION_REQUESTED
+  DOCUMENT_ADDED
+  DOCUMENT_REMOVED
+}
+
+model PlacementRecord {
+  id                 String                      @id @default(uuid()) @db.Uuid
+  studentId          String
+  student            StudentProfile              @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  companyName        String
+  /// Lower-cased, whitespace-collapsed company name: groups spelling variants and backs the duplicate guard.
+  companyKey         String
+  designation        String
+  designationKey     String
+  status             PlacementStatus
+  offerYear          Int
+  joiningYear        Int?
+  /// Annual CTC in lakhs (LPA). Confidential: only returned to holders of `placement:confidential`.
+  ctcLpa             Decimal?                    @db.Decimal(7, 2)
+  verificationStatus PlacementVerificationStatus @default(PENDING)
+  reviewedById       String?
+  reviewedAt         DateTime?
+  reviewRemarks      String?
+  createdById        String
+  createdAt          DateTime                    @default(now())
+  updatedById        String?
+  updatedAt          DateTime                    @updatedAt
+  documents          PlacementDocument[]
+  events             PlacementRecordEvent[]
+
+  /// The same offer cannot be recorded twice; different companies, roles or years remain separate offers.
+  @@unique([studentId, companyKey, designationKey, offerYear])
+  @@index([studentId])
+  @@index([verificationStatus])
+  @@index([offerYear])
+  @@index([companyKey])
+  @@index([status])
+  @@map("placement_record")
+}
+
+/// Append-only history: who changed what and when, including every verification decision.
+model PlacementRecordEvent {
+  id          String                       @id @default(uuid()) @db.Uuid
+  placementId String                       @db.Uuid
+  placement   PlacementRecord              @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  action      PlacementEventAction
+  fromStatus  PlacementVerificationStatus?
+  toStatus    PlacementVerificationStatus?
+  remarks     String?
+  /// Before/after values of edited fields.
+  changes     Json?
+  actorId     String
+  createdAt   DateTime                     @default(now())
+
+  @@index([placementId, createdAt])
+  @@map("placement_record_event")
+}
+
+/// An offer letter or other proof. Objects are kept when a document is removed (`removedAt`) so history survives.
+model PlacementDocument {
+  id           String          @id @default(uuid()) @db.Uuid
+  placementId  String          @db.Uuid
+  placement    PlacementRecord @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  /// Owning student; drives access scope.
+  studentId    String
+  fileName     String
+  contentType  String
+  size         Int
+  storageKey   String          @unique
+  uploadedById String
+  uploadedAt   DateTime        @default(now())
+  removedAt    DateTime?
+  removedById  String?
+
+  @@index([placementId])
+  @@index([studentId])
+  @@map("placement_document")
+}

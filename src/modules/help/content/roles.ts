@@ -221,8 +221,8 @@ export const ROLE_GUIDES: Record<Role, RoleGuideContent> = {
   },
 
   PLACEMENT_STAFF: {
-    overview: "Placement staff maintain basic placement and internship records for students.",
-    responsibilities: ["Create and update placement records.", "Keep records accurate and export where permitted."],
+    overview: "Placement staff maintain placement outcome records for students and verify them.",
+    responsibilities: ["Add and update placement records, with offer documents where available.", "Verify, reject or request corrections on records, and keep them accurate."],
     restrictions: ["This is a records module, not a recruiting portal: there are no recruiter accounts or job applications."],
     workflows: [
       { title: "Open your dashboard and modules", steps: ["Sign in; you land on your role's dashboard.", "Open the modules listed there or in the sidebar."] },

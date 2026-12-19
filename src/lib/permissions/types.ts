@@ -49,6 +49,8 @@ export type Permission =
   | "achievement:verify"
   | "placement:read"
   | "placement:write"
+  | "placement:verify"
+  | "placement:confidential"
   | "recognition:read"
   | "recognition:write"
   | "conduct:read"

@@ -126,13 +126,14 @@ export const MODULE_DEFINITIONS: ModuleDefinition[] = [
   {
     key: "placements",
     name: "Placement Records",
-    description: "Basic placement and internship records.",
+    description: "Basic placement outcome records, verification and reporting.",
     icon: "Briefcase",
     route: "/placements",
     category: "STUDENT_DEVELOPMENT",
     sortOrder: 70,
-    implemented: false,
-    actions: ["VIEW", "CREATE", "EDIT", "DELETE", "EXPORT", "MANAGE"],
+    implemented: true,
+    navGrants: ["placement:read"],
+    actions: ["VIEW", "CREATE", "EDIT", "DELETE", "APPROVE", "EXPORT", "MANAGE"],
   },
   {
     key: "recognition-conduct",

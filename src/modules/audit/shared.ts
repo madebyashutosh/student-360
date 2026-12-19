@@ -120,6 +120,15 @@ export const AUDIT_ACTIONS = [
   "EVENT_DOCUMENT_UPLOADED",
   "EVENT_DOCUMENT_REMOVED",
   "EVENT_DOCUMENT_VIEWED",
+  "PLACEMENT_CREATED",
+  "PLACEMENT_UPDATED",
+  "PLACEMENT_DELETED",
+  "PLACEMENT_VERIFIED",
+  "PLACEMENT_REJECTED",
+  "PLACEMENT_CORRECTION_REQUESTED",
+  "PLACEMENT_DOCUMENT_UPLOADED",
+  "PLACEMENT_DOCUMENT_REMOVED",
+  "PLACEMENT_DOCUMENT_VIEWED",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -246,9 +255,18 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   EVENT_DOCUMENT_UPLOADED: "Supporting document uploaded",
   EVENT_DOCUMENT_REMOVED: "Supporting document removed",
   EVENT_DOCUMENT_VIEWED: "Supporting document viewed",
+  PLACEMENT_CREATED: "Placement record created",
+  PLACEMENT_UPDATED: "Placement record updated",
+  PLACEMENT_DELETED: "Placement record deleted",
+  PLACEMENT_VERIFIED: "Placement record verified",
+  PLACEMENT_REJECTED: "Placement record rejected",
+  PLACEMENT_CORRECTION_REQUESTED: "Placement correction requested",
+  PLACEMENT_DOCUMENT_UPLOADED: "Placement document uploaded",
+  PLACEMENT_DOCUMENT_REMOVED: "Placement document removed",
+  PLACEMENT_DOCUMENT_VIEWED: "Placement document viewed",
 };
 
-export type AuditTargetType = "USER" | "STUDENT" | "MODULE" | "ROLE" | "SUBJECT" | "EXAMINATION" | "GRADING_SCHEME" | "STRUCTURE" | "ATTENDANCE" | "SCHEDULE" | "MENTORING" | "EVENTS";
+export type AuditTargetType = "USER" | "STUDENT" | "MODULE" | "ROLE" | "SUBJECT" | "EXAMINATION" | "GRADING_SCHEME" | "STRUCTURE" | "ATTENDANCE" | "SCHEDULE" | "MENTORING" | "EVENTS" | "PLACEMENTS";
 
 export interface AuditEntryView {
   id: string;

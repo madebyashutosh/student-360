@@ -145,9 +145,14 @@ export const MODULE_GUIDES: Record<string, ModuleGuideContent> = {
     related: ["role:EVENTS_COORDINATOR", "static:glossary", ...COMMON],
   },
   placements: {
-    summary: "Basic placement and internship records.",
-    audience: "Placement staff; students for their own records; HoD for oversight.",
-    rules: ["This stores records only: there are no recruiter accounts, job postings or applications."],
+    summary: "Placement outcome records, verification and institutional reporting.",
+    audience: "Placement staff; students for their own records; HoD / Dean for their department.",
+    rules: [
+      "This stores outcomes only: there are no recruiter accounts, job postings or applications.",
+      "A student can have several offers; each is its own record, and the placed-student count counts each student once.",
+      "Placement status (the outcome) and verification status (staff review) are separate.",
+      "Package and offer documents are visible only to placement staff, administrators and the student themselves.",
+    ],
     errors: [NOT_VISIBLE, FORBIDDEN],
     related: ["role:PLACEMENT_STAFF", ...COMMON],
   },

@@ -46,7 +46,7 @@ UUID PKs for internal entities; institutional student ID is a separate unique co
 - **Attendance:** AttendanceSession, AttendanceRecord; percentage and eligibility computed.
 - **Mentoring:** MentorAssignment, MentoringNote/Observation, Intervention.
 - **Events & Achievements:** Event, EventParticipation, Achievement (+ AchievementRevision, AchievementVerificationEvent), EventDocument.
-- **Placements:** PlacementRecord (company, role, package, status).
+- **Placements:** PlacementRecord (one row per offer: company, designation, placement status, offer/joining year, confidential CTC, verification status), PlacementRecordEvent (append-only history), PlacementDocument.
 - **Recognition:** Badge, BadgeAward.
 - **Conduct:** Incident, StudentResponse, Review, Decision (restricted).
 - **Verification:** VerificationRequest + VerificationEvent history (polymorphic target).

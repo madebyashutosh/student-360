@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { StudentAcademicSection } from "@/components/academics/student-academic-section";
 import { StudentAttendanceSection } from "@/components/attendance/student-attendance-section";
 import { StudentEventsSection } from "@/components/events/student-events-section";
+import { StudentPlacementsSection } from "@/components/placements/student-placements-section";
 import { StudentMentoringSection } from "@/components/mentoring/student-mentoring-section";
 import { LayoutList } from "lucide-react";
 import { AppError } from "@/lib/errors/app-error";
@@ -207,6 +208,8 @@ export default async function StudentProfilePage({
             <StudentMentoringSection key={s.id} actor={actor} studentId={id} studentName={student.name} institutionalId={student.institutionalId} />
           ) : s.id === "events" ? (
             <StudentEventsSection key={s.id} actor={actor} studentId={id} studentName={student.name} institutionalId={student.institutionalId} filters={sectionFilters} />
+          ) : s.id === "placement" ? (
+            <StudentPlacementsSection key={s.id} actor={actor} studentId={id} studentName={student.name} institutionalId={student.institutionalId} />
           ) : (
             <Panel key={s.id} title={s.label}>
               <EmptyState icon={LayoutList} title={`${s.label} are managed in their own module`} description="Open the module to see this student's records." />

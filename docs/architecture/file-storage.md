@@ -18,7 +18,7 @@ Credentials are read only through `@/lib/env` on the server; never use `NEXT_PUB
 
 ## Buckets (all private)
 
-`student-documents`, `achievement-certificates`, `placement-documents`, `institutional-documents`, `profile-photos`. Names are fixed in code (`StorageBucket`). Key layout: `<entity>/<ownerUuid>/<documentUuid>.<ext>`, generated server-side. Events & Achievements documents are tracked in `EventDocument` and served only through `GET /api/v1/event-documents/{id}` (see `docs/modules/events-and-achievements.md`).
+`student-documents`, `achievement-certificates`, `placement-documents`, `institutional-documents`, `profile-photos`. Names are fixed in code (`StorageBucket`). Key layout: `<entity>/<ownerUuid>/<documentUuid>.<ext>`, generated server-side. Placement documents are tracked in `PlacementDocument` and served only through `GET /api/v1/placement-documents/{id}` (see `docs/modules/placements.md`). Events & Achievements documents are tracked in `EventDocument` and served only through `GET /api/v1/event-documents/{id}` (see `docs/modules/events-and-achievements.md`).
 
 - Local: created automatically (private, anonymous access off) by the idempotent `minio-init` service (`docker/minio-init.sh`).
 - Production: create the same four buckets in the Supabase dashboard with **Public bucket off**.
