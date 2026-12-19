@@ -56,6 +56,7 @@ model StudentRecognition {
   issuingDepartment   Department?           @relation(fields: [issuingDepartmentId], references: [id], onDelete: SetNull)
   /// Free-text issuing authority, e.g. "Dean of Students" or "Sports Committee".
   issuingAuthority    String?
+  source              RecordSource          @default(OFFICIAL_STAFF)
   status              RecognitionStatus     @default(ACTIVE)
   withdrawnAt         DateTime?
   withdrawnById       String?

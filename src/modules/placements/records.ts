@@ -205,6 +205,7 @@ export async function createPlacement(actor: Actor, input: PlacementCreateInput)
           offerYear: input.offerYear,
           joiningYear: input.joiningYear,
           ctcLpa: input.ctcLpa,
+          source: "OFFICIAL_STAFF",
           verificationStatus: verified ? "VERIFIED" : "PENDING",
           ...(verified ? { reviewedById: actor.userId, reviewedAt: new Date() } : {}),
           createdById: actor.userId,

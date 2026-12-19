@@ -42,6 +42,8 @@ model PlacementRecord {
   joiningYear        Int?
   /// Annual CTC in lakhs (LPA). Confidential: only returned to holders of `placement:confidential`.
   ctcLpa             Decimal?                    @db.Decimal(7, 2)
+  /// Placement records are entered by staff; a bulk import would be recorded as BULK_IMPORT.
+  source             RecordSource                @default(OFFICIAL_STAFF)
   verificationStatus PlacementVerificationStatus @default(PENDING)
   reviewedById       String?
   reviewedAt         DateTime?

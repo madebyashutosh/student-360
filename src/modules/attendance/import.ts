@@ -268,6 +268,7 @@ export async function commitAttendanceImport(actor: Actor, ctx: ImportContext, f
               sessionDate: new Date(`${s.date}T00:00:00.000Z`),
               slot: s.slot,
               status: "SUBMITTED",
+              source: "BULK_IMPORT",
               createdById: actor.userId,
               submittedAt: now,
               submittedById: actor.userId,

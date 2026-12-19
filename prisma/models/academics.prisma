@@ -182,6 +182,7 @@ model SubjectResult {
   publication   ResultPublication @default(DRAFT)
   importId      String?           @db.Uuid
   import        MarksImport?      @relation(fields: [importId], references: [id], onDelete: SetNull)
+  source        RecordSource      @default(OFFICIAL_STAFF)
   createdAt     DateTime          @default(now())
   createdById   String?
   updatedAt     DateTime          @updatedAt

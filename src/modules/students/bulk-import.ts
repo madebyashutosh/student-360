@@ -240,5 +240,5 @@ export async function previewStudentImport(actor: Actor, file: Buffer): Promise<
 export async function commitStudentImport(actor: Actor, file: Buffer, rowNumbers: number[]): Promise<ImportCommitResult> {
   await authorizeModule(actor, MODULE, "CREATE");
   const rows = await validate(actor, file);
-  return commitRows(rows, rowNumbers, (input) => createStudent(actor, input));
+  return commitRows(rows, rowNumbers, (input) => createStudent(actor, input, "BULK_IMPORT"));
 }

@@ -27,6 +27,7 @@ import {
   getStudentTimeline,
 } from "@/modules/students";
 import { getStudentReferences } from "@/modules/references";
+import { VERIFICATION_STATES, VERIFICATION_STATE_LABELS, getRecordProvenance } from "@/modules/verification";
 import { STATUS_BADGE, STATUS_LABELS } from "@/modules/users";
 
 export const metadata: Metadata = { title: "Student · Student 360" };
@@ -91,6 +92,7 @@ export default async function StudentProfilePage({
   const tab = tabs.some((t) => t.id === requestedTab) ? (requestedTab as string) : "overview";
   const timeline = tab === "timeline" ? await getStudentTimeline(actor, id) : [];
   const references = tab === "references" ? await getStudentReferences(actor, id) : null;
+  const governance = tab === "overview" ? await getRecordProvenance(actor, id).catch(() => null) : null;
   const isSelf = actor.userId === id;
   // Only the student themselves, and only for a matter the institution has formally asked them to answer. Nothing else about conduct appears on a profile.
   const awaitingResponse = isSelf && actor.roles.every((r) => r === "STUDENT") ? await countAwaitingMyResponse(actor) : 0;
@@ -164,6 +166,33 @@ export default async function StudentProfilePage({
               <Field label="Record created">{formatDate(student.createdAt)}</Field>
             </dl>
           </Panel>
+          {governance && (governance.provenance || governance.verification.length > 0) && (
+            <Panel title="Record governance">
+              {governance.provenance && (
+                <dl className="grid grid-cols-2 gap-4">
+                  <Field label="Record source">{governance.provenance.sourceLabel}</Field>
+                  <Field label="Created by">{governance.provenance.createdBy ?? "Not recorded"}</Field>
+                  <Field label="Created">{formatDateTime(governance.provenance.createdAt)}</Field>
+                  <Field label="Last updated">{governance.provenance.updatedBy ? `${formatDateTime(governance.provenance.updatedAt)} · ${governance.provenance.updatedBy}` : formatDateTime(governance.provenance.updatedAt)}</Field>
+                </dl>
+              )}
+              {governance.verification.length > 0 && (
+                <div className={cn("space-y-1", governance.provenance && "mt-4 border-t pt-3")}>
+                  <h3 className="text-xs font-medium text-muted-foreground">Verification status of submitted records</h3>
+                  <ul className="space-y-1 text-sm">
+                    {governance.verification.map((v) => (
+                      <li key={v.module} className="flex flex-wrap justify-between gap-x-4">
+                        <span>{v.label}</span>
+                        <span className="text-muted-foreground">
+                          {VERIFICATION_STATES.filter((s) => v.counts[s] > 0).map((s) => `${v.counts[s]} ${VERIFICATION_STATE_LABELS[s].toLowerCase()}`).join(" · ") || "No records"}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </Panel>
+          )}
           <Panel title="Account">
             <dl className="grid grid-cols-2 gap-4">
               <Field label="Login email">{student.email}</Field>

@@ -120,6 +120,7 @@ model EventParticipation {
   teamMembers        String[]
   result             String?
   position           String?
+  source             RecordSource       @default(OFFICIAL_STAFF)
   /// Staff add participation directly, so a record is verified by whoever created it.
   verificationStatus VerificationStatus @default(APPROVED)
   verifiedById       String?

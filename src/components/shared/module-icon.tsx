@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import {
   Award,
+  BadgeCheck,
   BarChart3,
   BookOpenCheck,
   Briefcase,
@@ -25,6 +26,7 @@ import {
 
 const ICONS: Record<string, LucideIcon> = {
   Award,
+  BadgeCheck,
   BarChart3,
   BookOpenCheck,
   Briefcase,

@@ -20,5 +20,6 @@ model AuditLog {
   @@index([actorId])
   @@index([targetType, targetId])
   @@index([action])
+  @@index([targetType, createdAt])
   @@map("audit_log")
 }

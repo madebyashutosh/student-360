@@ -1,0 +1,11 @@
+// Common record provenance. Records keep their own creator / updater columns (createdById, updatedById); `source` says
+// how the record entered the system and is always set by the service, never by client input. Student submissions that
+// need review keep their module-specific status (Achievement, PlacementRecord); see docs/architecture/verification-engine.md.
+
+enum RecordSource {
+  OFFICIAL_STAFF
+  STUDENT_SUBMISSION
+  BULK_IMPORT
+  INSTITUTIONAL_INTEGRATION
+  SYSTEM_GENERATED
+}

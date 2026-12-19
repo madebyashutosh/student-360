@@ -51,7 +51,11 @@ model StudentProfile {
   section               Section?                 @relation(fields: [sectionId], references: [id], onDelete: Restrict)
   semester              Int?
   academicStatus        AcademicStatus           @default(ACTIVE)
+  source                RecordSource             @default(OFFICIAL_STAFF)
+  /// Null for profiles created before provenance was tracked.
+  createdById           String?
   createdAt             DateTime                 @default(now())
+  updatedById           String?
   updatedAt             DateTime                 @updatedAt
   contacts              GuardianContact[]
   allocations           SubjectAllocation[]

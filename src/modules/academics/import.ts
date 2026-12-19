@@ -244,6 +244,7 @@ async function writeResults(tx: Prisma.TransactionClient, actor: Actor, exam: Ex
       outcome: a.outcome,
       publication: "DRAFT" as const,
       importId,
+      source: "BULK_IMPORT" as const,
       createdById: actor.userId,
       updatedById: actor.userId,
     })),

@@ -37,6 +37,8 @@ model AttendanceSession {
   slot          Int                     @default(1)
   topic         String?
   status        AttendanceSessionStatus @default(OPEN)
+  /// BULK_IMPORT for sessions created by an attendance import.
+  source        RecordSource            @default(OFFICIAL_STAFF)
   createdAt     DateTime                @default(now())
   createdById   String
   submittedAt   DateTime?

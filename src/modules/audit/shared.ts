@@ -157,6 +157,7 @@ export const AUDIT_ACTIONS = [
   "CONDUCT_DOCUMENT_REMOVED",
   "CONDUCT_DOCUMENT_VIEWED",
   "CONDUCT_CATEGORY_SAVED",
+  "AUDIT_LOG_VIEWED",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -320,9 +321,33 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   CONDUCT_DOCUMENT_REMOVED: "Conduct document removed",
   CONDUCT_DOCUMENT_VIEWED: "Conduct document viewed",
   CONDUCT_CATEGORY_SAVED: "Conduct category saved",
+  AUDIT_LOG_VIEWED: "Audit log viewed",
 };
 
-export type AuditTargetType = "USER" | "STUDENT" | "MODULE" | "ROLE" | "SUBJECT" | "EXAMINATION" | "GRADING_SCHEME" | "STRUCTURE" | "ATTENDANCE" | "SCHEDULE" | "MENTORING" | "EVENTS" | "PLACEMENTS" | "RECOGNITION" | "CONDUCT";
+export const AUDIT_TARGET_TYPES = ["USER", "STUDENT", "MODULE", "ROLE", "SUBJECT", "EXAMINATION", "GRADING_SCHEME", "STRUCTURE", "ATTENDANCE", "SCHEDULE", "MENTORING", "EVENTS", "PLACEMENTS", "RECOGNITION", "CONDUCT", "AUDIT"] as const;
+export type AuditTargetType = (typeof AUDIT_TARGET_TYPES)[number];
+
+export const AUDIT_TARGET_LABELS: Record<AuditTargetType, string> = {
+  USER: "User accounts",
+  STUDENT: "Students",
+  MODULE: "Modules",
+  ROLE: "Roles & permissions",
+  SUBJECT: "Subjects",
+  EXAMINATION: "Examinations & results",
+  GRADING_SCHEME: "Grading schemes",
+  STRUCTURE: "Institutional structure",
+  ATTENDANCE: "Attendance",
+  SCHEDULE: "Scheduling",
+  MENTORING: "Mentoring",
+  EVENTS: "Events & achievements",
+  PLACEMENTS: "Placements",
+  RECOGNITION: "Recognition",
+  CONDUCT: "Conduct",
+  AUDIT: "Audit log",
+};
+
+/** Targets a department-scoped viewer never sees: administration of accounts and access, and confidential conduct cases. */
+export const AUDIT_RESTRICTED_TARGETS: readonly AuditTargetType[] = ["USER", "ROLE", "MODULE", "CONDUCT", "AUDIT"];
 
 export interface AuditEntryView {
   id: string;

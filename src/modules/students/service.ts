@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@/generated/prisma/client";
-import type { AccountStatus } from "@/generated/prisma/enums";
+import type { AccountStatus, RecordSource } from "@/generated/prisma/enums";
 import { prisma } from "@/lib/db/prisma";
 import { unusablePasswordHash } from "@/lib/auth/tokens";
 import { AppError } from "@/lib/errors/app-error";
@@ -234,7 +234,8 @@ function contactRows(input: Pick<UpdateStudentInput, "guardian" | "emergency">) 
   });
 }
 
-export async function createStudent(actor: Actor, input: CreateStudentInput): Promise<{ id: string }> {
+/** `source` is set by the calling service (never by request input), so a client cannot claim a different origin. */
+export async function createStudent(actor: Actor, input: CreateStudentInput, source: RecordSource = "OFFICIAL_STAFF"): Promise<{ id: string }> {
   await authorizeModule(actor, MODULE, "CREATE");
   if (!can(withStudentIdentity(actor), "student:write", { departmentId: input.departmentId ?? undefined })) {
     throw AppError.forbidden();
@@ -282,6 +283,8 @@ export async function createStudent(actor: Actor, input: CreateStudentInput): Pr
                 sectionId: place.sectionId,
                 semester: place.semester,
                 academicStatus: input.academicStatus,
+                source,
+                createdById: actor.userId,
                 contacts: { create: contactRows(input) },
               },
             },
@@ -360,6 +363,7 @@ export async function updateStudent(actor: Actor, id: string, input: UpdateStude
           sectionId: place.sectionId,
           semester: place.semester,
           academicStatus: input.academicStatus,
+          updatedById: actor.userId,
         },
       });
       await syncStudentMapping(tx, id);
