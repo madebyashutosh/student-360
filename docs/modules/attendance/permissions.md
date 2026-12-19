@@ -15,7 +15,7 @@ Two checks must both pass (`scope.ts`): the **module permission** (Modules and p
 
 ## Module actions → operations
 
-VIEW: dashboards, eligibility, reports, history. CREATE: sessions, drafts, submit, import, template. EDIT: corrections. EXPORT: CSV downloads. MANAGE: thresholds and faculty assignments.
+VIEW: dashboards, eligibility, reports, history. CREATE: sessions, drafts, submit, import, template. EDIT: corrections. EXPORT: CSV downloads. MANAGE: thresholds. Faculty assignments are no longer managed here: they need Manage on Subject Management plus a `schedule:write` grant for the department (see `docs/modules/subjects.md`); attendance only reads the assignments to authorize faculty.
 
 ## Default module presets (new installs)
 

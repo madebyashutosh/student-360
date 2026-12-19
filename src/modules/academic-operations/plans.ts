@@ -159,7 +159,7 @@ async function validateContext(
 
 export async function assertTeaches(db: Db, facultyId: string, subjectId: string, sectionId: string, academicYear: string): Promise<void> {
   const assignment = await db.facultySubjectAssignment.findFirst({ where: { facultyId, subjectId, sectionId, academicYear }, select: { id: true } });
-  if (!assignment) throw AppError.validation("This faculty member is not assigned to the subject and section for the academic year. Assign them in Attendance first.");
+  if (!assignment) throw AppError.validation("This faculty member is not assigned to the subject and section for the academic year. Assign them under Subject Management > Faculty Assignments first.");
 }
 
 /** Faculty who teach the subject to the section in the academic year, i.e. those the write operations accept. */

@@ -5,9 +5,11 @@ import type { Actor } from "@/lib/permissions/types";
 import { recordAudit } from "@/modules/audit";
 import type { AssignmentInput, ThresholdInput } from "./schemas";
 import { auditActor, actorLabel, authorizeAttendance, departmentScope, hasUnrestrictedWrite } from "./scope";
-import { listAssignments, resolveSessionContext } from "./sessions";
+import { loadSelectorOptions, queryAssignments, resolveSessionContext, type AssignmentFilter } from "./sessions";
 import { toNumber, type AssignmentView, type ThresholdLevel, type ThresholdView } from "./shared";
 import { sectionTitle } from "@/modules/institution/shared";
+import { authorizeSubjects } from "@/modules/subjects";
+import type { AttendanceOptions } from "./shared";
 
 const thresholdInclude = {
   department: { select: { name: true } },
@@ -160,9 +162,13 @@ export async function removeThreshold(actor: Actor, id: string): Promise<void> {
   });
 }
 
+// Faculty assignments are managed from Subject Management: the Manage action of that module plus a schedule grant
+// for the department. Attendance permissions do not reach them; attendance only reads the rows (scope.ts).
+const SCHEDULE = "schedule:write";
+
 export async function assignFaculty(actor: Actor, input: AssignmentInput): Promise<AssignmentView> {
   const { departmentId } = await resolveSessionContext(prisma, input);
-  await authorizeAttendance(actor, "MANAGE", "attendance:write", { departmentId });
+  await authorizeSubjects(actor, "MANAGE", SCHEDULE, { departmentId });
 
   const faculty = await prisma.user.findUnique({
     where: { id: input.facultyId },
@@ -190,7 +196,7 @@ export async function assignFaculty(actor: Actor, input: AssignmentInput): Promi
       });
       return row;
     });
-    return (await listAssignments(actor, { facultyId: input.facultyId })).find((a) => a.id === created.id) as AssignmentView;
+    return (await queryAssignments(departmentScope(actor, SCHEDULE), { facultyId: input.facultyId })).find((a) => a.id === created.id) as AssignmentView;
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") throw AppError.conflict("This faculty member is already assigned to that subject and section");
     throw err;
@@ -203,7 +209,7 @@ export async function removeAssignment(actor: Actor, id: string): Promise<void> 
     include: { subject: { select: { code: true } }, section: { select: { name: true, admissionYear: true, program: { select: { code: true, departmentId: true } } } } },
   });
   if (!row) throw AppError.notFound("Assignment not found");
-  await authorizeAttendance(actor, "MANAGE", "attendance:write", { departmentId: row.section.program.departmentId });
+  await authorizeSubjects(actor, "MANAGE", SCHEDULE, { departmentId: row.section.program.departmentId });
   await prisma.$transaction(async (tx) => {
     await tx.facultySubjectAssignment.delete({ where: { id } });
     await recordAudit(tx, {
@@ -218,10 +224,23 @@ export async function removeAssignment(actor: Actor, id: string): Promise<void> 
   });
 }
 
-/** Active faculty users the actor may assign: those in departments they can write attendance for. */
+/** Assignments the actor may manage, optionally filtered. */
+export async function listManagedAssignments(actor: Actor, filter: AssignmentFilter = {}): Promise<AssignmentView[]> {
+  await authorizeSubjects(actor, "MANAGE", SCHEDULE);
+  return queryAssignments(departmentScope(actor, SCHEDULE), filter);
+}
+
+/** Pickers for the assignment form: structure and subjects in the actor's departments, plus every year already in use. */
+export async function getAssignmentOptions(actor: Actor): Promise<AttendanceOptions> {
+  await authorizeSubjects(actor, "MANAGE", SCHEDULE);
+  const years = await prisma.facultySubjectAssignment.findMany({ distinct: ["academicYear"], select: { academicYear: true } });
+  return loadSelectorOptions(departmentScope(actor, SCHEDULE), [], true, years.map((y) => y.academicYear));
+}
+
+/** Active faculty users the actor may assign: those in departments they can schedule for. */
 export async function listFaculty(actor: Actor): Promise<{ id: string; name: string; departmentId: string | null }[]> {
-  await authorizeAttendance(actor, "MANAGE", "attendance:write", {});
-  const scope = departmentScope(actor, "attendance:write");
+  await authorizeSubjects(actor, "MANAGE", SCHEDULE);
+  const scope = departmentScope(actor, SCHEDULE);
   const users = await prisma.user.findMany({
     where: { roles: { some: { role: "FACULTY" } }, profile: { status: "ACTIVE", ...(scope ? { departmentId: { in: scope } } : {}) } },
     select: { id: true, name: true, profile: { select: { departmentId: true } } },

@@ -83,12 +83,9 @@ export async function knownAcademicYears(): Promise<string[]> {
   return [...new Set([label(start), label(start + 1), ...sessions.map((s) => s.academicYear), ...allocations.map((a) => a.academicYear)])].sort().reverse();
 }
 
-/** Selector data for the attendance-entry screens: structure, subjects and the actor's assignments. */
-export async function getAttendanceOptions(actor: Actor): Promise<AttendanceOptions> {
-  await authorizeAttendance(actor, "VIEW", "attendance:write", {});
-  const scope = departmentScope(actor, "attendance:write");
-  const unrestricted = hasUnrestrictedWrite(actor);
-  const [structure, subjects, assignments, academicYears] = await Promise.all([
+/** Structure, subjects with their offerings and academic years for the context pickers; `scope` limits departments. */
+export async function loadSelectorOptions(scope: string[] | undefined, assignments: AssignmentView[], unrestricted: boolean, extraYears: string[] = []): Promise<AttendanceOptions> {
+  const [structure, subjects, academicYears] = await Promise.all([
     loadStructure({ includeInactive: false, departmentIds: scope }),
     prisma.subject.findMany({
       where: { isActive: true, offerings: { some: { status: "ACTIVE", ...(scope ? { departmentId: { in: scope } } : {}) } } },
@@ -96,19 +93,42 @@ export async function getAttendanceOptions(actor: Actor): Promise<AttendanceOpti
       orderBy: { code: "asc" },
       take: 2000,
     }),
-    unrestricted ? Promise.resolve([]) : listAssignments(actor, { facultyId: actor.userId }),
     knownAcademicYears(),
   ]);
-  return { structure, subjects, assignments, unrestricted, academicYears };
+  return { structure, subjects, assignments, unrestricted, academicYears: [...new Set([...academicYears, ...extraYears])].sort().reverse() };
 }
 
-export async function listAssignments(actor: Actor, filter: { facultyId?: string } = {}): Promise<AssignmentView[]> {
-  await authorizeAttendance(actor, "VIEW", "attendance:read", {});
-  const scope = departmentScope(actor, "attendance:read");
+/** Selector data for the attendance-entry screens: structure, subjects and the actor's assignments. */
+export async function getAttendanceOptions(actor: Actor): Promise<AttendanceOptions> {
+  await authorizeAttendance(actor, "VIEW", "attendance:write", {});
+  const unrestricted = hasUnrestrictedWrite(actor);
+  const assignments = unrestricted ? [] : await listAssignments(actor, { facultyId: actor.userId });
+  return loadSelectorOptions(departmentScope(actor, "attendance:write"), assignments, unrestricted);
+}
+
+export interface AssignmentFilter {
+  facultyId?: string;
+  academicYear?: string;
+  programId?: string;
+  sectionId?: string;
+  subjectId?: string;
+  /** Matches subjects with an active offering in this semester in the section's department. */
+  semester?: number;
+}
+
+/**
+ * The assignment query shared by attendance (an actor's own assignments) and Subject Management (all assignments in
+ * scope). Callers authorize; `scope` is the department list they may see, or undefined for all.
+ */
+export async function queryAssignments(scope: string[] | undefined, filter: AssignmentFilter = {}): Promise<AssignmentView[]> {
   const rows = await prisma.facultySubjectAssignment.findMany({
     where: {
       ...(filter.facultyId ? { facultyId: filter.facultyId } : {}),
-      ...(scope ? { section: { program: { departmentId: { in: scope } } } } : {}),
+      ...(filter.academicYear ? { academicYear: filter.academicYear } : {}),
+      ...(filter.subjectId ? { subjectId: filter.subjectId } : {}),
+      ...(filter.sectionId ? { sectionId: filter.sectionId } : {}),
+      ...(filter.semester ? { subject: { offerings: { some: { semester: filter.semester, status: "ACTIVE" } } } } : {}),
+      section: { ...(filter.programId ? { programId: filter.programId } : {}), ...(scope ? { program: { departmentId: { in: scope } } } : {}) },
     },
     include: { subject: { select: { code: true, name: true } }, section: { select: { name: true, admissionYear: true, program: { select: { name: true } } } } },
     orderBy: [{ academicYear: "desc" }, { createdAt: "desc" }],
@@ -129,6 +149,12 @@ export async function listAssignments(actor: Actor, filter: { facultyId?: string
     admissionYear: r.section.admissionYear,
     academicYear: r.academicYear,
   }));
+}
+
+/** The actor's own assignments, for the attendance screens. Management of assignments lives in Subject Management. */
+export async function listAssignments(actor: Actor, filter: { facultyId?: string } = {}): Promise<AssignmentView[]> {
+  await authorizeAttendance(actor, "VIEW", "attendance:read", {});
+  return queryAssignments(departmentScope(actor, "attendance:read"), filter);
 }
 
 /** Validates subject, section and semester agree with each other and are usable. Returns the department. */

@@ -153,7 +153,7 @@ export async function assessSetup(db: Db, calendar: CalendarRow, scope: Readines
     if (left === 0) continue;
     // assertTeaches, in bulk: the plan's faculty must still be assigned to this subject and section for the year.
     if (!assigned.has(`${plan.facultyId}|${plan.subjectId}|${plan.sectionId}`)) {
-      block("FACULTY_NOT_ASSIGNED", `${names.get(plan.facultyId) ?? "The plan's faculty member"} is no longer assigned to ${where}. Assign them in Attendance or change the plan's faculty.`, { planId: plan.id, sectionId: plan.sectionId });
+      block("FACULTY_NOT_ASSIGNED", `${names.get(plan.facultyId) ?? "The plan's faculty member"} is no longer assigned to ${where}. Assign them under Subject Management > Faculty Assignments or change the plan's faculty.`, { planId: plan.id, sectionId: plan.sectionId });
       blockedPlanIds.add(plan.id);
     }
     for (const [kind, id] of [["theory room", plan.theoryRoomId], ["practical lab", plan.practicalRoomId]] as const) {

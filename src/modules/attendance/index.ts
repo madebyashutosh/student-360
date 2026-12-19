@@ -1,5 +1,6 @@
 export * from "./schemas";
 export * from "./shared";
+export type { AssignmentFilter } from "./sessions";
 export { attendancePercent, evaluateEligibility, resolveThreshold } from "./calc";
 export {
   correctRecord,
@@ -12,7 +13,7 @@ export {
   saveDraftMarks,
   submitSession,
 } from "./sessions";
-export { assignFaculty, listFaculty, listThresholds, removeAssignment, removeThreshold, saveThreshold } from "./config";
+export { assignFaculty, getAssignmentOptions, listFaculty, listManagedAssignments, listThresholds, removeAssignment, removeThreshold, saveThreshold } from "./config";
 export {
   getAttendanceDashboard,
   getAttendanceFilterOptions,

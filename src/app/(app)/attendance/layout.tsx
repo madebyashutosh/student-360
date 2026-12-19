@@ -15,7 +15,7 @@ export default async function AttendanceLayout({ children }: { children: React.R
     ...(create ? [{ href: "/attendance/mark", label: "Mark attendance" }, { href: "/attendance/import", label: "Bulk import" }] : []),
     { href: "/attendance/eligibility", label: "Eligibility" },
     { href: "/attendance/reports", label: exportable ? "Reports & export" : "Reports" },
-    ...(manage ? [{ href: "/attendance/settings", label: "Thresholds & assignments" }] : []),
+    ...(manage ? [{ href: "/attendance/settings", label: "Thresholds" }] : []),
   ];
   return (
     <div className="space-y-4">

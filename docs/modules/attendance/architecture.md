@@ -17,7 +17,7 @@ Owns attendance sessions, records, corrections, eligibility thresholds and facul
 | `schemas.ts` | Zod schemas shared by API and UI |
 | `scope.ts` | Authorization: module action + scope grant + faculty assignment |
 | `sessions.ts` | Options, sessions, roster, draft/submit, corrections |
-| `config.ts` | Thresholds (with history) and faculty assignments |
+| `config.ts` | Thresholds (with history) and the faculty-assignment services (`assignFaculty`, `removeAssignment`, `listManagedAssignments`, `getAssignmentOptions`, `listFaculty`), authorized through Subject Management |
 | `summary.ts` | Student record, dashboard, eligibility and report aggregation |
 | `import.ts` | Template, preview and commit of XLSX/CSV files |
 | `export.ts` | CSV export with audit entry and formula-injection guard |
@@ -40,7 +40,7 @@ UI: `src/app/(app)/attendance/**`, `src/components/attendance/*`. Client compone
 - **OPEN vs SUBMITTED.** Drafts do not count as conducted. After submit, changes go through append-only corrections.
 - **Roster = active students in the section allocated the subject.** Prevents rosters from needing a second source of truth.
 - **Threshold rows with `effectiveFrom/To`.** Changes close and reopen rows, keeping history without snapshotting every decision.
-- **Faculty assignments** are a new model because none existed; administrators with an "all" write grant bypass it.
+- **Faculty assignments** (`FacultySubjectAssignment`) are managed from Subject Management → Faculty Assignments, authorized by `subject-management` Manage plus `schedule:write` in the department. The service code and API (`/api/v1/attendance/assignments`) stay in this module because attendance and Academic Operations both read the same rows; attendance authorizes marking by them, and administrators with an "all" write grant bypass the check.
 - **Actor ids without FKs** so history survives user removal.
 - **Roster caps.** Dashboard, eligibility and report views read at most 3,000 student-subject rows and flag `truncated`.
 

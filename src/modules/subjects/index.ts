@@ -1,4 +1,5 @@
 export * from "./shared";
+export { authorizeSubjects } from "./scope";
 export * from "./schemas";
 export { archiveSubject, assertUniversalCode, createSubject, deleteSubject, ensureDefaultOffering, findDuplicateCandidates, getSubjectDetail, getSubjectOverview, getSubjectUsage, listCatalogue, listSubjectHistory, listSubjectOptions, previewSubjectDeletion, restoreSubject, updateSubjectDetails } from "./catalogue";
 export type { DuplicateGroup, SubjectOverview } from "./catalogue";

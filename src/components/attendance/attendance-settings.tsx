@@ -18,23 +18,19 @@ import { formatDate } from "@/lib/utils";
 import {
   THRESHOLD_LEVELS,
   THRESHOLD_LEVEL_LABELS,
-  type AssignmentView,
   type AttendanceOptions,
   type ThresholdLevel,
   type ThresholdView,
 } from "@/modules/attendance/shared";
-import { ContextPicker, emptyContext, type PickedContext } from "./context-picker";
 
 const message = (err: unknown, fallback: string) => (err instanceof ApiClientError ? err.message : fallback);
 
 interface Props {
   options: AttendanceOptions;
   thresholds: ThresholdView[];
-  assignments: AssignmentView[];
-  faculty: { id: string; name: string; departmentId: string | null }[];
 }
 
-export function AttendanceSettings({ options, thresholds, assignments, faculty }: Props) {
+export function AttendanceSettings({ options, thresholds }: Props) {
   const router = useRouter();
   const { structure, subjects } = options;
   const [level, setLevel] = useState<ThresholdLevel>("INSTITUTION");
@@ -45,10 +41,7 @@ export function AttendanceSettings({ options, thresholds, assignments, faculty }
   const [history, setHistory] = useState(false);
   const [busy, setBusy] = useState(false);
   const [fieldError, setFieldError] = useState<string | null>(null);
-  const [removing, setRemoving] = useState<{ kind: "threshold" | "assignment"; id: string; label: string } | null>(null);
-
-  const [ctx, setCtx] = useState<PickedContext>(() => emptyContext(options));
-  const [facultyId, setFacultyId] = useState("");
+  const [removing, setRemoving] = useState<{ id: string; label: string } | null>(null);
 
   const scopeItems =
     level === "DEPARTMENT"
@@ -82,25 +75,12 @@ export function AttendanceSettings({ options, thresholds, assignments, faculty }
     }
   }
 
-  async function saveAssignment() {
-    setBusy(true);
-    try {
-      await apiRequest("/api/v1/attendance/assignments", "POST", { facultyId, subjectId: ctx.subjectId, sectionId: ctx.sectionId, academicYear: ctx.academicYear });
-      toast.success("Faculty assigned");
-      router.refresh();
-    } catch (err) {
-      toast.error(message(err, "The assignment could not be saved"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function remove() {
     if (!removing) return;
     setBusy(true);
     try {
-      await apiRequest(`/api/v1/attendance/${removing.kind === "threshold" ? "thresholds" : "assignments"}/${removing.id}`, "DELETE");
-      toast.success(removing.kind === "threshold" ? "Threshold removed. It stays in the history." : "Assignment removed");
+      await apiRequest(`/api/v1/attendance/thresholds/${removing.id}`, "DELETE");
+      toast.success("Threshold removed. It stays in the history.");
       setRemoving(null);
       router.refresh();
     } catch (err) {
@@ -176,7 +156,7 @@ export function AttendanceSettings({ options, thresholds, assignments, faculty }
                   <TableCell className="max-w-48 truncate" title={t.note ?? undefined}>{t.note ?? "—"}</TableCell>
                   <TableCell className="text-right">
                     {t.effectiveTo === null && (
-                      <Button variant="ghost" size="icon-sm" aria-label={`Remove threshold for ${t.scopeLabel}`} onClick={() => setRemoving({ kind: "threshold", id: t.id, label: `${THRESHOLD_LEVEL_LABELS[t.level]}: ${t.scopeLabel}` })}>
+                      <Button variant="ghost" size="icon-sm" aria-label={`Remove threshold for ${t.scopeLabel}`} onClick={() => setRemoving({ id: t.id, label: `${THRESHOLD_LEVEL_LABELS[t.level]}: ${t.scopeLabel}` })}>
                         <Trash2 />
                       </Button>
                     )}
@@ -188,55 +168,11 @@ export function AttendanceSettings({ options, thresholds, assignments, faculty }
         )}
       </section>
 
-      <section className="rounded-lg border bg-card">
-        <h2 className="border-b px-4 py-2.5 text-sm font-semibold">Faculty assignments</h2>
-        <div className="space-y-4 p-4">
-          <p className="text-sm text-muted-foreground">Faculty can record attendance only for the subject and section assigned to them for an academic year.</p>
-          <div className="space-y-1.5 sm:max-w-xs">
-            <Label htmlFor="as-faculty">Faculty member</Label>
-            <Select value={facultyId} onValueChange={setFacultyId}>
-              <SelectTrigger id="as-faculty" className="w-full"><SelectValue placeholder="Select faculty" /></SelectTrigger>
-              <SelectContent>{faculty.map((f) => <SelectItem key={f.id} value={f.id}>{f.name}</SelectItem>)}</SelectContent>
-            </Select>
-          </div>
-          <ContextPicker options={options} value={ctx} onChange={setCtx} />
-          <Button onClick={saveAssignment} disabled={busy || !facultyId || !ctx.subjectId || !ctx.sectionId}>
-            {busy ? <Loader2 className="animate-spin" /> : <Plus />} Assign
-          </Button>
-        </div>
-        {assignments.length === 0 ? (
-          <div className="p-4"><EmptyState icon={Plus} title="No assignments yet" description="Assign faculty so they can mark attendance for their subjects." /></div>
-        ) : (
-          <Table>
-            <TableHeader><TableRow><TableHead>Faculty</TableHead><TableHead>Subject</TableHead><TableHead>Section</TableHead><TableHead>Year</TableHead><TableHead className="w-16" /></TableRow></TableHeader>
-            <TableBody>
-              {assignments.map((a) => (
-                <TableRow key={a.id}>
-                  <TableCell>{a.facultyName}</TableCell>
-                  <TableCell className="max-w-56 truncate"><span className="font-mono text-xs">{a.subjectCode}</span> {a.subjectName}</TableCell>
-                  <TableCell>Section {a.sectionName} · {a.programName} {a.admissionYear}</TableCell>
-                  <TableCell>{a.academicYear}</TableCell>
-                  <TableCell className="text-right">
-                    <Button variant="ghost" size="icon-sm" aria-label={`Remove ${a.facultyName} from ${a.subjectCode}`} onClick={() => setRemoving({ kind: "assignment", id: a.id, label: `${a.facultyName} · ${a.subjectCode} · ${a.sectionName}` })}>
-                      <Trash2 />
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </section>
-
       <ConfirmDialog
         open={!!removing}
         onOpenChange={(v) => !v && setRemoving(null)}
-        title={removing?.kind === "threshold" ? "Remove this threshold?" : "Remove this assignment?"}
-        description={
-          removing?.kind === "threshold"
-            ? `${removing.label}. Students it covered fall back to a broader threshold, or become not yet evaluated if none applies. Sessions and past dates are not changed.`
-            : `${removing?.label}. Attendance already recorded stays; the faculty member can no longer mark new sessions for it.`
-        }
+        title="Remove this threshold?"
+        description={`${removing?.label}. Students it covered fall back to a broader threshold, or become not yet evaluated if none applies. Sessions and past dates are not changed.`}
         confirmLabel="Remove"
         destructive
         pending={busy}

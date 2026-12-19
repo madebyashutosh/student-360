@@ -1,5 +1,6 @@
-import { Plus } from "lucide-react";
+import { Plus, ShieldAlert } from "lucide-react";
 import type { Metadata } from "next";
+import { EmptyState } from "@/components/shared/empty-state";
 import { EntityReferences } from "@/components/shared/entity-references";
 import { HelpHint } from "@/components/shared/help-hint";
 import { HistoryPanel } from "@/components/shared/history-panel";
@@ -8,8 +9,11 @@ import { SectionTabs } from "@/components/shared/section-tabs";
 import { UrlFilters } from "@/components/shared/url-filters";
 import { OfferingFormDialog, SubjectFormDialog } from "@/components/subjects/subject-actions";
 import { CatalogueTable, OfferingsTable, OverviewPanel, PlansTable } from "@/components/subjects/subject-views";
+import { FacultyAssignments } from "@/components/subjects/faculty-assignments";
 import { Button } from "@/components/ui/button";
+import { AppError } from "@/lib/errors/app-error";
 import { parse } from "@/lib/errors/http";
+import { getAssignmentOptions, listFaculty, listManagedAssignments } from "@/modules/attendance";
 import { canAccessModule, requireModulePage } from "@/modules/access";
 import { getStructureTree } from "@/modules/institution";
 import { getCatalogueReferences } from "@/modules/references";
@@ -17,7 +21,7 @@ import {
   CATEGORY_LABELS, SUBJECT_CATEGORIES, SUBJECT_TAB_LABELS, SUBJECT_TABS, findDuplicateCandidates, getSubjectOverview, listCatalogue, listOfferings,
   listPlanVersions, listSubjectHistory, listSubjectOptions, offeringListQuerySchema, planListQuerySchema, subjectListQuerySchema, type SubjectTab,
 } from "@/modules/subjects";
-import { structureOptions } from "@/modules/institution/shared";
+import { sectionOptionLabel, structureOptions } from "@/modules/institution/shared";
 
 export const metadata: Metadata = { title: "Subject Management · Student 360" };
 
@@ -26,11 +30,12 @@ type SearchParams = Record<string, string | undefined>;
 export default async function SubjectsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const actor = await requireModulePage("subject-management", "VIEW");
   const sp = await searchParams;
-  const [create, edit] = await Promise.all([
+  const [create, edit, manage] = await Promise.all([
     canAccessModule(actor, "subject-management", "CREATE"),
     canAccessModule(actor, "subject-management", "EDIT"),
+    canAccessModule(actor, "subject-management", "MANAGE"),
   ]);
-  const tabs = SUBJECT_TABS.filter((t) => t !== "history" || edit);
+  const tabs = SUBJECT_TABS.filter((t) => (t !== "history" || edit) && (t !== "assignments" || manage));
   const tab: SubjectTab = tabs.find((t) => t === sp.tab) ?? "overview";
   const [tree, subjectOptions] = await Promise.all([getStructureTree(actor), listSubjectOptions(actor)]);
   const structure = structureOptions(tree);
@@ -84,6 +89,36 @@ export default async function SubjectsPage({ searchParams }: { searchParams: Pro
               { key: "departmentId", label: "Department", all: "All departments", options: deptOptions },
             ]} />
             <PlansTable page={page} params={sp} />
+          </div>
+        );
+      }
+      case "assignments": {
+        const filter = {
+          academicYear: sp.academicYear || undefined,
+          programId: sp.programId || undefined,
+          sectionId: sp.sectionId || undefined,
+          subjectId: sp.subjectId || undefined,
+          facultyId: sp.facultyId || undefined,
+          semester: Number(sp.semester) || undefined,
+        };
+        const data = await Promise.all([getAssignmentOptions(actor), listManagedAssignments(actor, filter), listFaculty(actor)]).catch((err: unknown) => {
+          if (err instanceof AppError && err.status === 403) return null;
+          throw err;
+        });
+        if (!data) return <EmptyState icon={ShieldAlert} title="You cannot manage faculty assignments" description="Assigning faculty needs the Manage permission for Subject Management in your department." />;
+        const [assignmentOptions, assignments, faculty] = data;
+        const optionTree = assignmentOptions.structure;
+        return (
+          <div className="space-y-3">
+            <UrlFilters searchLabel={null} filters={[
+              { key: "academicYear", label: "Academic year", all: "All years", options: assignmentOptions.academicYears.map((y) => ({ value: y, label: y })) },
+              { key: "programId", label: "Program", all: "All programs", options: optionTree.programs.map((p) => ({ value: p.id, label: p.name })) },
+              { key: "sectionId", label: "Section", all: "All sections", options: optionTree.sections.map((c) => ({ value: c.id, label: sectionOptionLabel(optionTree, c) })), width: "w-56" },
+              { key: "semester", label: "Semester", all: "All semesters", options: Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1), label: `Semester ${i + 1}` })) },
+              { key: "subjectId", label: "Subject", all: "All subjects", options: assignmentOptions.subjects.map((x) => ({ value: x.id, label: `${x.code} · ${x.name}` })), width: "w-56" },
+              { key: "facultyId", label: "Faculty", all: "All faculty", options: faculty.map((f) => ({ value: f.id, label: f.name })) },
+            ]} />
+            <FacultyAssignments options={assignmentOptions} assignments={assignments} faculty={faculty} filtered={Object.values(filter).some(Boolean)} canAssign={manage} />
           </div>
         );
       }

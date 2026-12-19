@@ -17,13 +17,14 @@ export const CATEGORY_LABELS: Record<SubjectCategory, string> = {
 export const PLAN_STATUS_LABELS: Record<LecturePlanStatus, string> = { DRAFT: "Draft", PUBLISHED: "Published", ARCHIVED: "Archived" };
 export const OFFERING_STATUS_LABELS: Record<OfferingStatus, string> = { ACTIVE: "Active", ARCHIVED: "Archived" };
 
-export const SUBJECT_TABS = ["overview", "catalogue", "offerings", "plans", "references", "history"] as const;
+export const SUBJECT_TABS = ["overview", "catalogue", "offerings", "plans", "assignments", "references", "history"] as const;
 export type SubjectTab = (typeof SUBJECT_TABS)[number];
 export const SUBJECT_TAB_LABELS: Record<SubjectTab, string> = {
   overview: "Overview",
   catalogue: "Subject Catalogue",
   offerings: "Subject Offerings",
   plans: "Lecture Plans",
+  assignments: "Faculty Assignments",
   references: "References",
   history: "History",
 };

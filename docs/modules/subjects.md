@@ -4,6 +4,13 @@
 **Owns** (`prisma/models/subjects.prisma`; `Subject` stays in `academics.prisma`): `SubjectOffering`, `SubjectPrerequisite`, `LecturePlanVersion`, `LecturePlanVersionTopic`; `Subject` gained `description`, `category`, `isActive`, `createdById`, `updatedById`; archiving a subject sets `isActive = false`.
 **Registry:** `subject-management`, route `/subjects`, actions VIEW / CREATE / EDIT / DELETE / APPROVE / MANAGE.
 
+## Faculty assignments
+
+- **Where:** Subject Management → **Faculty Assignments** (`/subjects?tab=assignments`), shown only with the Manage action. It owns the UI for `FacultySubjectAssignment` (faculty, subject, section, academic year; unique per combination, so one faculty member can teach many subjects and sections and several can share one subject and section).
+- **Services and API:** unchanged code in `src/modules/attendance/config.ts` (`assignFaculty`, `removeAssignment`, `listManagedAssignments`, `getAssignmentOptions`, `listFaculty`) behind the unchanged `/api/v1/attendance/assignments` URLs, kept there because attendance and Academic Operations read the same rows. Validation is unchanged: active Faculty user in the subject's department, an active offering that applies to the section, active subject and section. Audit actions keep their `ATTENDANCE_ASSIGNMENT_*` names so history stays continuous.
+- **Authorization (changed):** every assignment read and write needs `subject-management` **Manage** plus a `schedule:write` grant covering the department (`authorizeSubjects`). Attendance Manage no longer reaches them. Administrators hold both; Academic Coordinators have `schedule:write` for their department but get Manage only if an administrator grants it under Access Control. Attendance and Academic Operations still read the rows (`authorizeSessionWrite`, `assertTeaches`, `listEligibleFaculty`).
+- **Removing** an assignment deletes only that row; lecture plans, lectures and attendance stay. A plan whose faculty member is no longer assigned is reported by generation readiness (`FACULTY_NOT_ASSIGNED`) until reassigned.
+
 ## Subjects
 
 - A subject is one institution-wide record. Codes are unique across the institution, case- and punctuation-insensitive for new subjects (`assertUniversalCode`, `normalizeCode`). `Subject.departmentId` and `semester` remain the **home** department and typical semester (legacy-compatible); applicability lives in offerings.

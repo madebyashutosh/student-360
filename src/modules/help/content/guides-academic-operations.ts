@@ -89,7 +89,7 @@ export const ACADEMIC_OPERATIONS_GUIDES: GuideContent[] = [
       { type: "h2", text: "Create a plan" },
       { type: "steps", items: [
         "Choose Create plan and select the subject, program, section, academic year and semester.",
-        "Choose the faculty member. They must already be assigned to the subject and section for that year in Attendance.",
+        "Choose the faculty member. They must already be assigned to the subject and section for that year in Subject Management → Faculty Assignments.",
         "Optionally choose a default Theory room and Practical room.",
         "Add the planned sessions with a type and topic each.",
       ] },
