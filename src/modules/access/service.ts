@@ -2,7 +2,7 @@ import { prisma } from "@/lib/db/prisma";
 import { AppError } from "@/lib/errors/app-error";
 import type { Actor } from "@/lib/permissions/types";
 import { recordAudit } from "@/modules/audit/record";
-import { EXTRA_NAV, MODULE_BY_KEY, moduleKeyForPath, presetFor } from "./registry";
+import { EXTRA_NAV, MODULE_BY_KEY, moduleKeyForPath, presetFor, rolesHoldNavGrant } from "./registry";
 import type { SetRolePermissionInput, UpdateModuleInput } from "./schemas";
 import { syncModuleRegistry } from "./sync";
 import {
@@ -108,7 +108,7 @@ export async function getNavigation(actor: Actor): Promise<NavModule[]> {
   ]);
   const nav: NavModule[] = [];
   for (const m of modules) {
-    if (!MODULE_BY_KEY.get(m.key)?.implemented || !access.get(m.key)?.has("VIEW")) continue;
+    if (!MODULE_BY_KEY.get(m.key)?.implemented || !access.get(m.key)?.has("VIEW") || !rolesHoldNavGrant(actor.roles, m.key)) continue;
     nav.push({
       key: m.key,
       name: m.key === "dashboard" && isAdministrator(actor) ? "Overview" : (MODULE_BY_KEY.get(m.key)?.navLabel ?? m.name),

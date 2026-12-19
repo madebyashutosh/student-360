@@ -8,6 +8,8 @@ const g = (permission: Grant["permission"], scope: Grant["scope"]): Grant => ({
 /**
  * Role → grants. Single source of truth for role-based access.
  * Conduct and audit are deliberately limited to Administrator and HoD.
+ * Students have no mentoring grant: mentoring notes are internal. A HoD's confidential grant only takes
+ * effect when the mentoring module also grants them MANAGE (explicit authorization, see mentoring/scope.ts).
  * Keep this a plain table; do not grow it into a policy engine.
  */
 export const ROLE_GRANTS: Record<Role, Grant[]> = {
@@ -24,6 +26,9 @@ export const ROLE_GRANTS: Record<Role, Grant[]> = {
     g("schedule:write", "all"),
     g("schedule:complete", "all"),
     g("mentoring:read", "all"),
+    g("mentoring:write", "all"),
+    g("mentoring:assign", "all"),
+    g("mentoring:confidential", "all"),
     g("event:manage", "all"),
     g("achievement:read", "all"),
     g("achievement:verify", "all"),
@@ -41,7 +46,6 @@ export const ROLE_GRANTS: Record<Role, Grant[]> = {
     g("academics:read", "self"),
     g("attendance:read", "self"),
     g("schedule:read", "self"),
-    g("mentoring:read", "self"),
     g("achievement:read", "self"),
     g("achievement:submit", "self"),
     g("placement:read", "self"),
@@ -56,6 +60,7 @@ export const ROLE_GRANTS: Record<Role, Grant[]> = {
     g("schedule:complete", "department"),
     g("achievement:verify", "department"),
     g("recognition:write", "department"),
+    g("mentoring:refer", "department"),
   ],
   MENTOR: [
     g("student:read", "assigned"),
@@ -63,6 +68,7 @@ export const ROLE_GRANTS: Record<Role, Grant[]> = {
     g("attendance:read", "assigned"),
     g("mentoring:read", "assigned"),
     g("mentoring:write", "assigned"),
+    g("mentoring:confidential", "assigned"),
     g("achievement:read", "assigned"),
     g("recognition:write", "assigned"),
   ],
@@ -97,6 +103,7 @@ export const ROLE_GRANTS: Record<Role, Grant[]> = {
     g("attendance:read", "department"),
     g("schedule:read", "department"),
     g("mentoring:read", "department"),
+    g("mentoring:confidential", "department"),
     g("achievement:read", "department"),
     g("achievement:verify", "department"),
     g("placement:read", "department"),

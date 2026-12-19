@@ -1,3 +1,5 @@
+import { ROLE_GRANTS } from "@/lib/permissions/grants";
+import type { Permission } from "@/lib/permissions/types";
 import { ACTIONS, type ModuleAction, type ModuleCategory, type Role } from "./shared";
 
 export interface ModuleDefinition {
@@ -13,12 +15,20 @@ export interface ModuleDefinition {
   sortOrder: number;
   /** Core modules cannot be disabled. */
   isCore?: boolean;
+  /** When set, the sidebar entry is hidden from roles that hold none of these grants (leftover stored permissions cannot expose it). */
+  navGrants?: Permission[];
   /** Only modules with real pages appear in navigation. */
   implemented: boolean;
   actions: ModuleAction[];
 }
 
 const V: ModuleAction[] = ["VIEW"];
+
+/** Whether any of the roles holds one of the module's navigation grants (always true when none are declared). */
+export function rolesHoldNavGrant(roles: Role[], moduleKey: string): boolean {
+  const needed = MODULE_BY_KEY.get(moduleKey)?.navGrants;
+  return !needed || roles.some((r) => ROLE_GRANTS[r].some((g) => needed.includes(g.permission)));
+}
 
 export const MODULE_DEFINITIONS: ModuleDefinition[] = [
   {
@@ -97,7 +107,8 @@ export const MODULE_DEFINITIONS: ModuleDefinition[] = [
     route: "/mentoring",
     category: "STUDENT_DEVELOPMENT",
     sortOrder: 50,
-    implemented: false,
+    implemented: true,
+    navGrants: ["mentoring:read", "mentoring:refer"],
     actions: ["VIEW", "CREATE", "EDIT", "MANAGE"],
   },
   {
@@ -225,7 +236,6 @@ export const ROLE_PRESETS: Record<Role, Preset> = {
     students: V,
     academics: V,
     attendance: V,
-    mentoring: V,
     events: ["VIEW", "CREATE"],
     placements: V,
     "recognition-conduct": V,
@@ -238,6 +248,7 @@ export const ROLE_PRESETS: Record<Role, Preset> = {
     academics: V,
     attendance: EDIT_LEVEL,
     events: V,
+    mentoring: ["VIEW", "CREATE"],
     "recognition-conduct": ["VIEW", "CREATE"],
     reports: V,
   },

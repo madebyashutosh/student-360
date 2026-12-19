@@ -1,0 +1,189 @@
+// Mentoring and student support. A student is referenced by StudentProfile.userId; mentors and staff are
+// Better Auth users referenced by plain id (same convention as AttendanceRecord.markedById).
+// History is append-only: assignments are ended, never deleted; edits keep a MentoringRevision; status
+// changes keep an InterventionEvent. `confidentialNotes` is a separate visibility level and is only
+// ever returned by the mentoring service to actors who pass the confidential check.
+
+enum MeetingType {
+  IN_PERSON
+  ONLINE
+  PHONE
+  OTHER
+}
+
+enum InterventionCategory {
+  ACADEMIC
+  ATTENDANCE
+  PERSONAL
+  CAREER
+  WELFARE
+  OTHER
+}
+
+enum InterventionPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum InterventionStatus {
+  OPEN
+  IN_PROGRESS
+  FOLLOW_UP_REQUIRED
+  RESOLVED
+  CLOSED
+}
+
+enum InterventionEventType {
+  CREATED
+  STATUS_CHANGED
+  UPDATED
+}
+
+enum FollowUpStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+}
+
+enum MentoringEntityType {
+  SESSION
+  INTERVENTION
+}
+
+model MentorAssignment {
+  id              String         @id @default(uuid()) @db.Uuid
+  studentId       String
+  student         StudentProfile @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  mentorId        String
+  assignedAt      DateTime       @default(now())
+  assignedById    String
+  reason          String?
+  endedAt         DateTime?
+  endedById       String?
+  endReason       String?
+  /// Equals studentId while the assignment is active and null once ended. Its unique index is what
+  /// guarantees at most one active mentor per student, even under concurrent requests.
+  activeStudentId String?        @unique
+
+  @@index([studentId, assignedAt])
+  @@index([mentorId, endedAt])
+  @@map("mentor_assignment")
+}
+
+model MentoringSession {
+  id                   String         @id @default(uuid()) @db.Uuid
+  studentId            String
+  student              StudentProfile @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  /// The staff member who held the meeting.
+  mentorId             String
+  meetingDate          DateTime       @db.Date
+  meetingType          MeetingType
+  summary              String
+  academicObservations String?
+  generalObservations  String?
+  supportNeeds         String?
+  nextSteps            String?
+  /// Visible only to actors who pass the confidential check.
+  confidentialNotes    String?
+  createdById          String
+  createdAt            DateTime       @default(now())
+  updatedById          String?
+  updatedAt            DateTime       @updatedAt
+  followUps            FollowUp[]
+
+  @@index([studentId, meetingDate])
+  @@index([mentorId])
+  @@map("mentoring_session")
+}
+
+model Intervention {
+  id                 String               @id @default(uuid()) @db.Uuid
+  studentId          String
+  student            StudentProfile       @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  category           InterventionCategory
+  reason             String
+  description        String
+  actionPlan         String?
+  responsibleId      String
+  priority           InterventionPriority @default(MEDIUM)
+  status             InterventionStatus   @default(OPEN)
+  expectedFollowUpOn DateTime?            @db.Date
+  resolutionNotes    String?
+  /// Visible only to actors who pass the confidential check.
+  confidentialNotes  String?
+  createdById        String
+  createdAt          DateTime             @default(now())
+  updatedById        String?
+  updatedAt          DateTime             @updatedAt
+  resolvedAt         DateTime?
+  events             InterventionEvent[]
+  followUps          FollowUp[]
+
+  @@index([studentId, status])
+  @@index([status, priority])
+  @@index([responsibleId])
+  @@index([createdById])
+  @@map("intervention")
+}
+
+/// Append-only history of an intervention: creation, status changes and edits.
+model InterventionEvent {
+  id             String                @id @default(uuid()) @db.Uuid
+  interventionId String                @db.Uuid
+  intervention   Intervention          @relation(fields: [interventionId], references: [id], onDelete: Cascade)
+  type           InterventionEventType
+  fromStatus     InterventionStatus?
+  toStatus       InterventionStatus?
+  note           String?
+  actorId        String
+  createdAt      DateTime              @default(now())
+
+  @@index([interventionId, createdAt])
+  @@map("intervention_event")
+}
+
+model FollowUp {
+  id              String            @id @default(uuid()) @db.Uuid
+  studentId       String
+  student         StudentProfile    @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  sessionId       String?           @db.Uuid
+  session         MentoringSession? @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  interventionId  String?           @db.Uuid
+  intervention    Intervention?     @relation(fields: [interventionId], references: [id], onDelete: Cascade)
+  dueDate         DateTime          @db.Date
+  /// What needs to be followed up. General visibility; never put confidential details here.
+  note            String
+  status          FollowUpStatus    @default(PENDING)
+  assignedToId    String
+  completedAt     DateTime?
+  completedById   String?
+  completionNotes String?
+  createdById     String
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@index([studentId, status])
+  @@index([status, dueDate])
+  @@index([assignedToId, status])
+  @@index([sessionId])
+  @@index([interventionId])
+  @@map("follow_up")
+}
+
+/// Previous version of a session or intervention, written before every edit so nothing is silently overwritten.
+/// The snapshot can contain confidential notes: read it only through the mentoring service.
+model MentoringRevision {
+  id          String              @id @default(uuid()) @db.Uuid
+  entityType  MentoringEntityType
+  entityId    String              @db.Uuid
+  studentId   String
+  student     StudentProfile      @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  snapshot    Json
+  changedById String
+  createdAt   DateTime            @default(now())
+
+  @@index([entityType, entityId, createdAt])
+  @@index([studentId])
+  @@map("mentoring_revision")
+}

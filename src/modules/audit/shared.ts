@@ -91,6 +91,18 @@ export const AUDIT_ACTIONS = [
   "REQUIRED_CLASS_ADDED",
   "TIMETABLE_DRAFT_EDITED",
   "ACADEMIC_ALERT_CONFIG_SAVED",
+  "MENTOR_ASSIGNED",
+  "MENTOR_REASSIGNED",
+  "MENTOR_UNASSIGNED",
+  "MENTORING_SESSION_CREATED",
+  "MENTORING_SESSION_UPDATED",
+  "MENTORING_INTERVENTION_CREATED",
+  "MENTORING_INTERVENTION_UPDATED",
+  "MENTORING_INTERVENTION_STATUS_CHANGED",
+  "MENTORING_FOLLOWUP_CREATED",
+  "MENTORING_FOLLOWUP_COMPLETED",
+  "MENTORING_FOLLOWUP_CANCELLED",
+  "MENTORING_CONFIDENTIAL_VIEWED",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -188,9 +200,21 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   REQUIRED_CLASS_ADDED: "Required class added",
   TIMETABLE_DRAFT_EDITED: "Timetable draft edited",
   ACADEMIC_ALERT_CONFIG_SAVED: "Academic alert thresholds saved",
+  MENTOR_ASSIGNED: "Mentor assigned",
+  MENTOR_REASSIGNED: "Mentor reassigned",
+  MENTOR_UNASSIGNED: "Mentor assignment ended",
+  MENTORING_SESSION_CREATED: "Mentoring session recorded",
+  MENTORING_SESSION_UPDATED: "Mentoring session updated",
+  MENTORING_INTERVENTION_CREATED: "Support intervention created",
+  MENTORING_INTERVENTION_UPDATED: "Support intervention updated",
+  MENTORING_INTERVENTION_STATUS_CHANGED: "Support intervention status changed",
+  MENTORING_FOLLOWUP_CREATED: "Follow-up created",
+  MENTORING_FOLLOWUP_COMPLETED: "Follow-up completed",
+  MENTORING_FOLLOWUP_CANCELLED: "Follow-up cancelled",
+  MENTORING_CONFIDENTIAL_VIEWED: "Confidential mentoring notes viewed",
 };
 
-export type AuditTargetType = "USER" | "STUDENT" | "MODULE" | "ROLE" | "SUBJECT" | "EXAMINATION" | "GRADING_SCHEME" | "STRUCTURE" | "ATTENDANCE" | "SCHEDULE";
+export type AuditTargetType = "USER" | "STUDENT" | "MODULE" | "ROLE" | "SUBJECT" | "EXAMINATION" | "GRADING_SCHEME" | "STRUCTURE" | "ATTENDANCE" | "SCHEDULE" | "MENTORING";
 
 export interface AuditEntryView {
   id: string;

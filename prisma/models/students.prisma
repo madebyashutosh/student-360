@@ -59,6 +59,11 @@ model StudentProfile {
   mappings              StudentAcademicMapping[]
   attendanceRecords     AttendanceRecord[]
   attendanceCorrections AttendanceCorrection[]
+  mentorAssignments     MentorAssignment[]
+  mentoringSessions     MentoringSession[]
+  interventions         Intervention[]
+  followUps             FollowUp[]
+  mentoringRevisions    MentoringRevision[]
 
   @@index([academicStatus])
   @@index([admissionYear])

@@ -10,6 +10,7 @@ import { StudentTimeline } from "@/components/students/student-timeline";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StudentAcademicSection } from "@/components/academics/student-academic-section";
 import { StudentAttendanceSection } from "@/components/attendance/student-attendance-section";
+import { StudentMentoringSection } from "@/components/mentoring/student-mentoring-section";
 import { LayoutList } from "lucide-react";
 import { AppError } from "@/lib/errors/app-error";
 import { cn, formatDate, formatDateTime } from "@/lib/utils";
@@ -201,6 +202,8 @@ export default async function StudentProfilePage({
             <StudentAcademicSection key={s.id} actor={actor} studentId={id} />
           ) : s.id === "attendance" ? (
             <StudentAttendanceSection key={s.id} actor={actor} studentId={id} />
+          ) : s.id === "mentoring" ? (
+            <StudentMentoringSection key={s.id} actor={actor} studentId={id} studentName={student.name} institutionalId={student.institutionalId} />
           ) : (
             <Panel key={s.id} title={s.label}>
               <EmptyState icon={LayoutList} title={`${s.label} are managed in their own module`} description="Open the module to see this student's records." />
