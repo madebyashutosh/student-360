@@ -92,7 +92,7 @@ async function assertPrerequisites(db: Db, subjectId: string | null, ids: string
 export async function listCatalogue(actor: Actor, q: SubjectListQuery): Promise<Page<SubjectRow>> {
   await authorizeSubjectRead(actor);
   const where: Prisma.SubjectWhereInput = {
-    ...(q.status === "all" ? {} : { isActive: q.status === "active" }),
+    ...(q.plan === "none" ? { isActive: true, planVersions: { none: { status: "PUBLISHED" as const } } } : q.status === "all" ? {} : { isActive: q.status === "active" }),
     ...(q.departmentId ? { departmentId: q.departmentId } : {}),
     ...(q.category ? { category: q.category } : {}),
     ...(q.q ? { OR: [{ code: { contains: q.q, mode: "insensitive" } }, { name: { contains: q.q, mode: "insensitive" } }] } : {}),

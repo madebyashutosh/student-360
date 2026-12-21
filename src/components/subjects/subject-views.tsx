@@ -6,7 +6,6 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate } from "@/lib/utils";
 import type { Page } from "@/modules/institution/shared";
-import type { DuplicateGroup, SubjectOverview } from "@/modules/subjects";
 import {
   CATEGORY_LABELS, OFFERING_STATUS_LABELS, PLAN_STATUS_LABELS,
   type LecturePlanStatus, type OfferingRow, type PlanListRow, type SubjectRow, type VersionRow,
@@ -18,55 +17,8 @@ export const PlanBadge = ({ status }: { status: LecturePlanStatus }) => <StatusB
 
 type Params = Record<string, string | undefined>;
 
-export function OverviewPanel({ overview, duplicates }: { overview: SubjectOverview; duplicates: DuplicateGroup[] }) {
-  const items = [
-    { label: "Active subjects", value: overview.subjects.active, href: "/subjects?tab=catalogue" },
-    { label: "Archived subjects", value: overview.subjects.archived, href: "/subjects?tab=catalogue&status=archived" },
-    { label: "Active offerings", value: overview.activeOfferings, href: "/subjects?tab=offerings" },
-    { label: "Draft lecture plans", value: overview.draftPlans, href: "/subjects?tab=plans&status=DRAFT" },
-  ];
-  const attention = [
-    { n: overview.withoutOffering, text: "active subject(s) have no active offering, so they cannot be used for attendance or allocation.", href: "/subjects?tab=catalogue" },
-    { n: overview.withoutPublishedPlan, text: "active subject(s) have no published lecture plan.", href: "/subjects?tab=plans" },
-    { n: overview.duplicateGroups, text: "possible duplicate group(s) share a code or name. They are never merged automatically.", href: "#duplicates" },
-  ].filter((a) => a.n > 0);
-  return (
-    <div className="space-y-4">
-      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border lg:grid-cols-4">
-        {items.map((i) => (
-          <Link key={i.label} href={i.href} className="bg-card px-4 py-3 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring">
-            <dt className="text-xs text-muted-foreground">{i.label}</dt>
-            <dd className="text-lg font-semibold tabular-nums">{i.value}</dd>
-          </Link>
-        ))}
-      </dl>
-      <section className="rounded-lg border bg-card" aria-labelledby="attention">
-        <h2 id="attention" className="border-b px-4 py-2 text-sm font-semibold">Needs attention</h2>
-        {attention.length === 0 ? <p className="px-4 py-4 text-sm text-muted-foreground">Nothing needs attention.</p> : (
-          <ul className="divide-y text-sm">
-            {attention.map((a) => <li key={a.text} className="px-4 py-2.5"><Link href={a.href} className="text-informational hover:underline"><span className="font-semibold tabular-nums">{a.n}</span> {a.text}</Link></li>)}
-          </ul>
-        )}
-      </section>
-      {duplicates.length > 0 && (
-        <section id="duplicates" className="rounded-lg border bg-card" aria-labelledby="dups">
-          <h2 id="dups" className="border-b px-4 py-2 text-sm font-semibold">Possible duplicates</h2>
-          <ul className="divide-y text-sm">
-            {duplicates.slice(0, 20).map((g, i) => (
-              <li key={i} className="space-y-1 px-4 py-2.5">
-                <p className="text-xs text-muted-foreground">Same {g.reason}</p>
-                <p className="flex flex-wrap gap-x-4 gap-y-1">{g.subjects.map((s) => <Link key={s.id} href={`/subjects/${s.id}`} className="text-informational hover:underline">{s.code} · {s.name} ({s.departmentName}{s.isActive ? "" : ", archived"})</Link>)}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </div>
-  );
-}
-
 export function CatalogueTable({ page, params, can, departments, subjectOptions }: { page: Page<SubjectRow>; params: Params; can: { write: boolean }; departments: StructureOptions["departments"]; subjectOptions: { id: string; code: string; name: string }[] }) {
-  if (page.items.length === 0) return <EmptyState icon={Library} title={params.q || params.departmentId || params.category ? "No subjects match the filters" : "No subjects yet"} description="Subjects are defined once and reused by every offering." />;
+  if (page.items.length === 0) return <EmptyState icon={Library} title={params.q || params.departmentId || params.category || params.plan ? "No subjects match the filters" : "No subjects yet"} description="Subjects are defined once and reused by every offering." />;
   return (
     <div className="rounded-lg border">
       <Table>

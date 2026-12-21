@@ -6,7 +6,7 @@ import { ensureRegistry, listRoleAssignments } from "@/modules/access";
 import { getRoleReferences, getStructureReferences, getSubjectReferences } from "@/modules/references";
 import {
   archiveOffering, archiveSubject, archiveVersion, createSubject, createSubjectSchema, createVersion, createVersionSchema, versionContentSchema, deleteSubject, discardDraft, getPublishedTopics,
-  getSubjectUsage, previewDraftDeletion, previewSubjectDeletion, listOfferings, listVersions, offeringListQuerySchema, publishVersion, restoreSubject, saveOffering, updateVersion,
+  getSubjectOverview, getSubjectUsage, listCatalogue, subjectListQuerySchema, previewDraftDeletion, previewSubjectDeletion, listOfferings, listVersions, offeringListQuerySchema, publishVersion, restoreSubject, saveOffering, updateVersion,
 } from "@/modules/subjects";
 
 const confirmed = (impactToken: string) => ({ acknowledged: true as const, confirmation: "DELETE" as const, impactToken });
@@ -101,6 +101,18 @@ describe.skipIf(!configured)("universal subjects (database)", () => {
     expect((await getPublishedTopics(prisma, v1.id, subjectId).catch(() => [])).length).toBeLessThanOrEqual(2);
     // Version 1 keeps its original content after being superseded.
     expect(await prisma.lecturePlanVersionTopic.count({ where: { versionId: v1.id } })).toBe(2);
+  });
+
+  it("filters the catalogue to active subjects without a published plan, matching the overview count", async () => {
+    const bare = await createSubject(coordA, input(`${tag}-NP`.toUpperCase()));
+    const filter = (extra: object = {}) => subjectListQuerySchema.parse({ plan: "none", pageSize: 100, ...extra });
+    const listed = await listCatalogue(admin, filter());
+    const ids = listed.items.map((s) => s.id);
+    expect(ids).toContain(bare.id);
+    expect(ids).not.toContain(subjectId);
+    expect(listed.total).toBe((await getSubjectOverview(admin)).withoutPublishedPlan);
+    expect(listed.items.every((s) => s.publishedVersion === null)).toBe(true);
+    expect((await listCatalogue(coordA, filter({ q: tag }))).items.map((s) => s.id)).toEqual([bare.id]);
   });
 
   it("hides drafts and archived versions from users without edit scope", async () => {

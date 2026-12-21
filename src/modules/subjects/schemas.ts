@@ -48,6 +48,8 @@ export const subjectListQuerySchema = paginationSchema.extend({
   status: z.enum(["active", "archived", "all"]).default("active"),
   departmentId: z.preprocess(emptyToUndefined, uuid.optional()),
   category: z.preprocess(emptyToUndefined, z.enum(SUBJECT_CATEGORIES).optional()),
+  /** `none`: active subjects with no published lecture plan, the same rule the overview counts. */
+  plan: z.enum(["none"]).optional(),
   sort: z.enum(["code", "name", "credits", "updated"]).default("code"),
   order: z.enum(["asc", "desc"]).default("asc"),
 });

@@ -1,5 +1,6 @@
-import { Plus, ShieldAlert } from "lucide-react";
+import { Plus, ShieldAlert, X } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { EmptyState } from "@/components/shared/empty-state";
 import { EntityReferences } from "@/components/shared/entity-references";
 import { HelpHint } from "@/components/shared/help-hint";
@@ -8,7 +9,8 @@ import { PageHeader } from "@/components/shared/page-header";
 import { SectionTabs } from "@/components/shared/section-tabs";
 import { UrlFilters } from "@/components/shared/url-filters";
 import { OfferingFormDialog, SubjectFormDialog } from "@/components/subjects/subject-actions";
-import { CatalogueTable, OfferingsTable, OverviewPanel, PlansTable } from "@/components/subjects/subject-views";
+import { OverviewPanel } from "@/components/subjects/overview-panel";
+import { CatalogueTable, OfferingsTable, PlansTable } from "@/components/subjects/subject-views";
 import { FacultyAssignments } from "@/components/subjects/faculty-assignments";
 import { Button } from "@/components/ui/button";
 import { AppError } from "@/lib/errors/app-error";
@@ -49,9 +51,17 @@ export default async function SubjectsPage({ searchParams }: { searchParams: Pro
         return <OverviewPanel overview={overview} duplicates={duplicates} />;
       }
       case "catalogue": {
-        const page = await listCatalogue(actor, parse(subjectListQuerySchema, sp));
+        const query = parse(subjectListQuerySchema, sp);
+        const page = await listCatalogue(actor, query);
+        const clearFilter = new URLSearchParams(Object.entries(sp).flatMap(([k, v]) => (v && k !== "plan" && k !== "page" && k !== "pageSize" ? [[k, v]] : []))).toString();
         return (
           <div className="space-y-3">
+            {query.plan === "none" && (
+              <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-l-[3px] border-l-chart-pending bg-card px-4 py-2 text-sm">
+                <span><b className="tabular-nums">{page.total}</b> active subject(s) without a published lecture plan</span>
+                <Link href={`/subjects?${clearFilter}`} className="inline-flex items-center gap-1 text-xs font-medium text-informational hover:underline"><X className="size-3.5" aria-hidden />Clear filter · show full catalogue</Link>
+              </div>
+            )}
             <UrlFilters searchLabel="Search code or name" filters={[
               { key: "status", label: "Status", all: "Active", options: [{ value: "archived", label: "Archived" }, { value: "all", label: "All" }] },
               { key: "departmentId", label: "Department", all: "All departments", options: deptOptions },
