@@ -1,55 +1,12 @@
 import type { OverviewData } from "@/modules/academic-operations/shared";
-import { formatShort } from "./ops-ui";
 
-/** Small CSS and SVG charts for the reports. No chart library. */
+/** Small CSS charts for the reports. The weekly trend is the shared ActivityTrend (overview/activity-trend.tsx). */
 export function Legend({ className, label }: { className: string; label: string }) {
   return (
     <span className="inline-flex items-center gap-1.5">
       <span className={`size-2.5 rounded-sm ${className}`} aria-hidden />
       {label}
     </span>
-  );
-}
-
-export function WeeklyTrend({ weekly }: { weekly: OverviewData["weekly"] }) {
-  if (weekly.length === 0) return null;
-  const w = 720;
-  const h = 180;
-  const pad = { l: 28, r: 8, t: 8, b: 22 };
-  const max = Math.max(1, ...weekly.flatMap((p) => [p.planned, p.completed + p.extra]));
-  const band = (w - pad.l - pad.r) / weekly.length;
-  const y = (v: number) => pad.t + (h - pad.t - pad.b) * (1 - v / max);
-  const step = Math.ceil(weekly.length / 10);
-  const completedLine = weekly.map((p, i) => `${pad.l + band * i + band / 2},${y(p.completed)}`).join(" ");
-  return (
-    <div className="space-y-2 p-4">
-      <svg viewBox={`0 0 ${w} ${h}`} className="h-auto w-full" role="img" aria-label="Planned and completed lectures per week">
-        {[0, 0.5, 1].map((f) => (
-          <g key={f}>
-            <line x1={pad.l} x2={w - pad.r} y1={y(max * f)} y2={y(max * f)} className="stroke-border" strokeWidth={1} />
-            <text x={pad.l - 4} y={y(max * f) + 3} textAnchor="end" className="fill-muted-foreground text-[9px]">{Math.round(max * f)}</text>
-          </g>
-        ))}
-        {weekly.map((p, i) => (
-          <g key={p.weekStart}>
-            <rect x={pad.l + band * i + band * 0.2} width={band * 0.6} y={y(p.planned)} height={Math.max(0, h - pad.b - y(p.planned))} className="fill-muted-foreground/30">
-              <title>{`Week of ${formatShort(p.weekStart)}: ${p.planned} planned, ${p.completed} completed, ${p.cancelled} cancelled, ${p.rescheduled} rescheduled, ${p.extra} extra`}</title>
-            </rect>
-            {i % step === 0 && (
-              <text x={pad.l + band * i + band / 2} y={h - 6} textAnchor="middle" className="fill-muted-foreground text-[9px]">{formatShort(p.weekStart)}</text>
-            )}
-          </g>
-        ))}
-        <polyline points={completedLine} fill="none" className="stroke-chart-active" strokeWidth={2} />
-        {weekly.map((p, i) => (
-          <circle key={p.weekStart} cx={pad.l + band * i + band / 2} cy={y(p.completed)} r={2.5} className="fill-chart-active" />
-        ))}
-      </svg>
-      <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
-        <Legend className="bg-muted-foreground/30" label="Planned in week" />
-        <Legend className="bg-chart-active" label="Completed in week" />
-      </div>
-    </div>
   );
 }
 

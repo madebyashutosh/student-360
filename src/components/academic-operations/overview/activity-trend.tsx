@@ -18,6 +18,8 @@ type SeriesKey = (typeof SERIES)[number]["key"];
 
 const config: ChartConfig = Object.fromEntries([...SERIES.map((s) => [s.key, { label: s.label, color: s.color }]), ["rate", { label: "Completion rate", color: "var(--chart-active)" }]]);
 
+const addDays = (iso: string, days: number) => new Date(new Date(`${iso}T00:00:00Z`).getTime() + days * 86_400_000).toISOString().slice(0, 10);
+
 const QUERY = "(prefers-reduced-motion: reduce)";
 const subscribe = (notify: () => void) => {
   const media = window.matchMedia(QUERY);
@@ -43,6 +45,8 @@ export function ActivityTrend({ weekly, today }: { weekly: OverviewData["weekly"
     const past = w.weekStart <= today;
     return {
       week: formatShort(w.weekStart),
+      range: `${formatShort(w.weekStart)} – ${formatShort(addDays(w.weekStart, 6))}`,
+      past,
       planned: w.planned,
       completed: past ? w.completed : null,
       cancelled: past ? w.cancelled : null,
@@ -82,22 +86,22 @@ export function ActivityTrend({ weekly, today }: { weekly: OverviewData["weekly"
           <XAxis dataKey="week" tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={24} />
           <YAxis tickLine={false} axisLine={false} allowDecimals={false} width={40} domain={mode === "rate" ? [0, 100] : [0, "auto"]} tickFormatter={mode === "rate" ? (v: number) => `${v}%` : undefined} />
           <ChartTooltip
-            content={({ active, payload, label }) => {
+            content={({ active, payload }) => {
               if (!active || !payload?.length) return null;
               const row = payload[0].payload as (typeof data)[number];
+              const rate = row.rate !== null ? `${row.rate}% completed` : !row.past ? "Week not started" : row.planned === 0 ? "No scheduled lectures, so no completion rate" : "No completion rate";
               return (
-                <div className="grid min-w-44 gap-1 rounded-lg border border-border/60 bg-popover px-2.5 py-1.5 text-xs shadow-sm">
-                  <div className="font-medium">Week of {label}</div>
-                  {mode === "rate" ? (
-                    <div className="tabular-nums">{row.rate === null ? "No completion rate yet" : `${row.rate}% completed`}</div>
-                  ) : (
+                <div className="grid min-w-48 gap-1 rounded-lg border border-border/60 bg-popover px-2.5 py-1.5 text-xs shadow-sm">
+                  <div className="font-medium">{row.range}</div>
+                  {mode === "lectures" && (
                     <>
                       <Row color="var(--chart-3)" label="Scheduled in week" value={row.planned} />
                       <Row color="var(--chart-active)" label="Completed" value={row.completed} />
                       <Row color="var(--chart-suspended)" label="Cancelled or not conducted" value={row.cancelled} />
-                      <div className="text-muted-foreground">{row.rescheduled} rescheduled · {row.extra} extra</div>
                     </>
                   )}
+                  <div className={mode === "rate" ? "tabular-nums" : "border-t pt-1 tabular-nums text-muted-foreground"}>{mode === "rate" ? <>{rate}<div className="text-muted-foreground">{row.completed ?? 0} of {row.planned} scheduled completed</div></> : rate}</div>
+                  <div className="text-muted-foreground">{row.rescheduled} rescheduled · {row.extra} extra</div>
                 </div>
               );
             }}
@@ -120,7 +124,7 @@ export function ActivityTrend({ weekly, today }: { weekly: OverviewData["weekly"
       <div className="sr-only"><table>
         <caption>Weekly lecture activity</caption>
         <thead><tr><th>Week</th><th>Scheduled</th><th>Completed</th><th>Cancelled or not conducted</th><th>Completion rate</th></tr></thead>
-        <tbody>{data.map((d) => <tr key={d.week}><td>{d.week}</td><td>{d.planned}</td><td>{d.completed ?? "n/a"}</td><td>{d.cancelled ?? "n/a"}</td><td>{d.rate === null ? "n/a" : `${d.rate}%`}</td></tr>)}</tbody>
+        <tbody>{data.map((d) => <tr key={d.week}><td>{d.range}</td><td>{d.planned}</td><td>{d.completed ?? "n/a"}</td><td>{d.cancelled ?? "n/a"}</td><td>{d.rate === null ? "n/a" : `${d.rate}%`}</td></tr>)}</tbody>
       </table></div>
     </div>
   );

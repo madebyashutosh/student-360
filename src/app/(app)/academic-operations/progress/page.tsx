@@ -6,7 +6,8 @@ import { HelpLabel, SCHEDULE_PACE_HELP } from "@/components/academic-operations/
 import { HelpReferences } from "@/components/academic-operations/help-references";
 import { OpsFilters, type OpsFilterKey } from "@/components/academic-operations/ops-filters";
 import { HealthBadge, Section, StatGrid, TimetableStateBadge, percent } from "@/components/academic-operations/ops-ui";
-import { HealthSplit, TypeSplit, WeeklyTrend } from "@/components/academic-operations/progress-charts";
+import { ActivityTrend } from "@/components/academic-operations/overview/activity-trend";
+import { HealthSplit, TypeSplit } from "@/components/academic-operations/progress-charts";
 import { FacultyProgressTable, SectionProgressTable, SubjectProgressTable } from "@/components/academic-operations/progress-tables";
 import { EmptyState } from "@/components/shared/empty-state";
 import { HelpHint } from "@/components/shared/help-hint";
@@ -76,10 +77,17 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
               { label: "Cancelled / not conducted", value: `${totals.cancelledClasses} / ${totals.notConductedClasses}`, hint: "Required and extra" },
             ]}
           />
-          <div className="grid gap-4 lg:grid-cols-3">
-            {drilled && <Section title="Theory and practical"><TypeSplit subjects={report.subjects} /></Section>}
-            <Section title="Schedule pace by subject"><HealthSplit totals={totals} /></Section>
-            <Section title="Weekly trend" className={drilled ? "" : "lg:col-span-2"}><WeeklyTrend weekly={report.weekly} /></Section>
+          {/* The trend always gets a wide area: beside the pace panel when unfiltered, on its own row under the panels when a section is open. */}
+          <div className={drilled ? "space-y-4" : "grid items-start gap-4 lg:grid-cols-3"}>
+            {drilled ? (
+              <div className="grid gap-4 md:grid-cols-2">
+                <Section title="Theory and practical"><TypeSplit subjects={report.subjects} /></Section>
+                <Section title="Schedule pace by subject"><HealthSplit totals={totals} /></Section>
+              </div>
+            ) : (
+              <Section title="Schedule pace by subject"><HealthSplit totals={totals} /></Section>
+            )}
+            <Section title="Weekly trend" className={drilled ? "" : "lg:col-span-2"}><ActivityTrend weekly={report.weekly} today={new Date().toISOString().slice(0, 10)} /></Section>
           </div>
           <Section title={drilled ? `Subject-wise progress (${report.total})` : `Section-wise progress (${report.total})`}>
             <div className="overflow-x-auto">
