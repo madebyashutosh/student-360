@@ -1,8 +1,5 @@
-import Link from "next/link";
-import { StatusBadge } from "@/components/shared/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { ExtraBreakdownRow, ExtraClassReport } from "@/modules/academic-operations/reporting";
-import { ATTENTION_LABELS, type AttentionItem, type AttentionKind } from "@/modules/academic-operations/shared";
 import { ExtraTag, LectureStatusBadge, Section, TypeTag, formatDay } from "./ops-ui";
 import { Pager } from "@/components/shared/pager";
 
@@ -84,36 +81,3 @@ export function ExtraClassSection({ report, pathname, params }: { report: ExtraC
   );
 }
 
-const KIND_ORDER: AttentionKind[] = ["CAPACITY", "INCOMPLETE_TIMETABLE", "SCHEDULE_PACE", "ATTENDANCE", "UNMARKED", "NO_PLAN"];
-
-/** What needs attention: each health indicator with how many sections or subjects it affects, and the first few. */
-export function AttentionPanel({ items, progressHref, perKind = 4 }: { items: AttentionItem[]; progressHref: string; perKind?: number }) {
-  if (items.length === 0) return <p className="px-4 py-6 text-center text-sm text-muted-foreground">Nothing needs attention in this selection.</p>;
-  return (
-    <div className="grid gap-4 p-4 md:grid-cols-2 xl:grid-cols-3">
-      {KIND_ORDER.map((kind) => {
-        const list = items.filter((i) => i.kind === kind);
-        if (!list.length) return null;
-        return (
-          <div key={kind} className="min-w-0 space-y-1.5">
-            <h3 className="flex items-center gap-2 text-sm font-semibold">
-              {ATTENTION_LABELS[kind]}
-              <StatusBadge status={list.some((i) => i.severity === "CRITICAL") ? "error" : "warning"}>{list.length}</StatusBadge>
-            </h3>
-            <ul className="space-y-1 text-sm">
-              {list.slice(0, perKind).map((i, n) => (
-                <li key={n} className="truncate" title={i.message}>
-                  <Link href={`${progressHref}${progressHref.includes("?") ? "&" : "?"}section=${i.sectionId}`} className="hover:underline">
-                    Section {i.sectionName}{i.subjectCode ? ` · ${i.subjectCode}` : ""}
-                  </Link>
-                  <span className="text-muted-foreground"> · {i.message}</span>
-                </li>
-              ))}
-            </ul>
-            {list.length > perKind && <p className="text-xs text-muted-foreground">and {list.length - perKind} more in Progress</p>}
-          </div>
-        );
-      })}
-    </div>
-  );
-}

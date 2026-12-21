@@ -231,3 +231,35 @@
     opacity: 1;
   }
 }
+
+/* Lecture Planning dashboard motion: one-shot entrance, bar growth and ring draw. Disabled under reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes ops-rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  @keyframes ops-grow {
+    from {
+      transform: scaleX(0);
+    }
+  }
+  @keyframes ops-ring {
+    from {
+      stroke-dashoffset: var(--ring-length);
+    }
+  }
+  .ops-rise {
+    animation: ops-rise 380ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: var(--ops-delay, 0ms);
+  }
+  .ops-grow {
+    transform-origin: left;
+    animation: ops-grow 650ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: var(--ops-delay, 0ms);
+  }
+  .ops-ring {
+    animation: ops-ring 800ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+}

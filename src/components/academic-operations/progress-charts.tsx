@@ -40,14 +40,14 @@ export function WeeklyTrend({ weekly }: { weekly: OverviewData["weekly"] }) {
             )}
           </g>
         ))}
-        <polyline points={completedLine} fill="none" className="stroke-success" strokeWidth={2} />
+        <polyline points={completedLine} fill="none" className="stroke-chart-active" strokeWidth={2} />
         {weekly.map((p, i) => (
-          <circle key={p.weekStart} cx={pad.l + band * i + band / 2} cy={y(p.completed)} r={2.5} className="fill-success" />
+          <circle key={p.weekStart} cx={pad.l + band * i + band / 2} cy={y(p.completed)} r={2.5} className="fill-chart-active" />
         ))}
       </svg>
       <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
         <Legend className="bg-muted-foreground/30" label="Planned in week" />
-        <Legend className="bg-success" label="Completed in week" />
+        <Legend className="bg-chart-active" label="Completed in week" />
       </div>
     </div>
   );
@@ -55,9 +55,9 @@ export function WeeklyTrend({ weekly }: { weekly: OverviewData["weekly"] }) {
 
 export function HealthSplit({ totals }: { totals: OverviewData["totals"] }) {
   const parts = [
-    { label: "On track", value: totals.onTrack, className: "bg-success" },
-    { label: "Attention required", value: totals.attention, className: "bg-warning" },
-    { label: "Critical", value: totals.critical, className: "bg-destructive" },
+    { label: "On track", value: totals.onTrack, className: "bg-chart-active" },
+    { label: "Attention required", value: totals.attention, className: "bg-chart-pending" },
+    { label: "Critical", value: totals.critical, className: "bg-chart-suspended" },
   ];
   const sum = parts.reduce((a, p) => a + p.value, 0);
   return (
@@ -96,8 +96,8 @@ export function TypeSplit({ subjects }: { subjects: OverviewData["subjects"] }) 
             <span className="tabular-nums text-muted-foreground">{r.completed} / {r.required} completed · {r.scheduled} scheduled</span>
           </div>
           <div className="relative h-3 rounded-md bg-muted" role="img" aria-label={`${r.label}: ${r.completed} of ${r.required} completed`}>
-            <div className="absolute inset-y-0 left-0 rounded-md bg-informational/40" style={{ width: `${r.required ? Math.min(100, (r.scheduled / r.required) * 100) : 0}%` }} />
-            <div className="absolute inset-y-0 left-0 rounded-md bg-success" style={{ width: `${r.required ? Math.min(100, (r.completed / r.required) * 100) : 0}%` }} />
+            <div className="absolute inset-y-0 left-0 rounded-md bg-chart-3/40" style={{ width: `${r.required ? Math.min(100, (r.scheduled / r.required) * 100) : 0}%` }} />
+            <div className="absolute inset-y-0 left-0 rounded-md bg-chart-active" style={{ width: `${r.required ? Math.min(100, (r.completed / r.required) * 100) : 0}%` }} />
           </div>
         </div>
       ))}

@@ -19,7 +19,7 @@ const RISK_TEXT = (s: { attendance: SubjectProgress["attendance"]; capacityShort
 function Completion({ t, completion, expected }: { t: ProgressSummary["total"]; completion: number | null; expected: number | null }) {
   return (
     <div className="space-y-1">
-      <Meter total={t.required} label={`${t.completed} of ${t.required} completed`} segments={[{ value: t.completed, className: "bg-success" }, { value: Math.max(0, t.scheduled - t.completed), className: "bg-informational/50" }]} />
+      <Meter total={t.required} label={`${t.completed} of ${t.required} completed`} segments={[{ value: t.completed, className: "bg-chart-active" }, { value: Math.max(0, t.scheduled - t.completed), className: "bg-chart-3/50" }]} />
       <p className="text-xs text-muted-foreground tabular-nums">{percent(completion)} done · {percent(expected)} expected</p>
     </div>
   );
