@@ -90,7 +90,12 @@ export async function authorizeCase(actor: Actor, row: CaseKey): Promise<CaseAcc
 /** Rows the actor may list: a department/all read grant, an assignment, or their own reports. */
 export function listScope(actor: Actor): Prisma.ConductCaseWhereInput {
   const clauses: Prisma.ConductCaseWhereInput[] = [{ reviewerId: actor.userId }, { reportedById: actor.userId }];
-  if (holdsPermission(actor, "conduct:read")) clauses.push({ student: studentWhere(actor, "conduct:read") });
+  if (holdsPermission(actor, "conduct:read")) {
+    const reach = studentWhere(actor, "conduct:read");
+    // An undefined filter means the grant reaches every student; it must not be passed on as a relation filter.
+    if (!reach) return {};
+    clauses.push({ student: reach });
+  }
   return { OR: clauses };
 }
 

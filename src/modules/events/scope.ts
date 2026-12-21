@@ -75,14 +75,20 @@ export async function getCapabilities(actor: Actor): Promise<EventsCapabilities>
 }
 
 /**
+ * "Every student". An empty `{ student: {} }` inside an OR matches nothing in Prisma, so unrestricted grants must use an
+ * explicit `is: {}` or administrators and coordinators would silently lose every unverified record.
+ */
+const ALL_STUDENTS = { is: {} } as const;
+
+/**
  * Which achievements the actor may see: those within their read scope, narrowed so unverified records are only
  * visible to their owner, their creator, and staff whose write or verify rights reach the student.
  */
 export function achievementVisibility(scoped: Actor, actions: ModuleActions): Prisma.AchievementWhereInput {
   const unrestricted: Prisma.AchievementWhereInput[] = [{ status: "APPROVED" }, { createdById: scoped.userId }];
   if (scoped.studentId) unrestricted.push({ studentId: scoped.studentId });
-  if (actions.approve) unrestricted.push({ student: studentWhere(scoped, "achievement:verify") ?? {} });
-  if (actions.create) unrestricted.push({ student: studentWhere(scoped, "achievement:write") ?? {} });
+  if (actions.approve) unrestricted.push({ student: studentWhere(scoped, "achievement:verify") ?? ALL_STUDENTS });
+  if (actions.create) unrestricted.push({ student: studentWhere(scoped, "achievement:write") ?? ALL_STUDENTS });
   return and<Prisma.AchievementWhereInput>({ student: studentWhere(scoped, "achievement:read") }, { OR: unrestricted });
 }
 
@@ -90,8 +96,8 @@ export function achievementVisibility(scoped: Actor, actions: ModuleActions): Pr
 export function participationVisibility(scoped: Actor, actions: ModuleActions): Prisma.EventParticipationWhereInput {
   const unrestricted: Prisma.EventParticipationWhereInput[] = [{ verificationStatus: "APPROVED" }, { createdById: scoped.userId }];
   if (scoped.studentId) unrestricted.push({ studentId: scoped.studentId });
-  if (actions.approve) unrestricted.push({ student: studentWhere(scoped, "achievement:verify") ?? {} });
-  if (actions.create) unrestricted.push({ student: studentWhere(scoped, "achievement:write") ?? {} });
+  if (actions.approve) unrestricted.push({ student: studentWhere(scoped, "achievement:verify") ?? ALL_STUDENTS });
+  if (actions.create) unrestricted.push({ student: studentWhere(scoped, "achievement:write") ?? ALL_STUDENTS });
   return and<Prisma.EventParticipationWhereInput>({ student: studentWhere(scoped, "achievement:read") }, { OR: unrestricted });
 }
 

@@ -163,6 +163,9 @@ describe.skipIf(!configured)("conduct records (database)", () => {
         await expect(startReview(actor, caseId), actor.name).rejects.toMatchObject({ status: 403 });
       }
       for (const actor of [faculty, hodOther]) expect((await list(actor)).items).toEqual([]);
+      // A grant that reaches every student (Administrator) lists every case, not none.
+      expect((await list(admin)).items.map((c) => c.id)).toContain(caseId);
+      expect((await list(hod)).items.map((c) => c.id)).toContain(caseId);
       await expect(list(mentor)).rejects.toMatchObject({ status: 403 });
       await expect(list(student1)).rejects.toMatchObject({ status: 403 });
       await expect(getConductOverview(faculty, overviewFilterSchema.parse({}))).rejects.toMatchObject({ status: 403 });

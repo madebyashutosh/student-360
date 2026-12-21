@@ -229,6 +229,8 @@ describe.skipIf(!configured)("events & achievements (database)", () => {
       await expect(getAchievement(hodOther, achievementId)).rejects.toMatchObject({ status: 403 });
       expect((await listAchievements(mentor, { page: 1, pageSize: 50 })).items.map((a) => a.id)).not.toContain(achievementId);
       expect((await listAchievements(student1, { page: 1, pageSize: 50 })).items.map((a) => a.id)).toContain(achievementId);
+      // Grants that reach every student see unverified records too; they must not fall back to approved-only.
+      for (const actor of [admin, coordinator]) expect((await listAchievements(actor, { page: 1, pageSize: 50 })).items.map((a) => a.id)).toContain(achievementId);
     });
 
     it("keeps the queue to reviewers within their scope, and out of reach of faculty without the approve action", async () => {

@@ -23,6 +23,7 @@ cp .env.example .env        # local defaults work as-is, except:
 npm run infra:up            # starts PostgreSQL + MinIO, waits for health, provisions buckets
 npm run db:migrate          # applies migrations to local PostgreSQL
 npm run db:seed             # optional: administrator from SEED_ADMIN_*
+npm run db:seed:demo        # optional: full demo dataset, see docs/demo-environment.md
 npm run dev                 # http://localhost:3000, health: /api/v1/health
 ```
 
