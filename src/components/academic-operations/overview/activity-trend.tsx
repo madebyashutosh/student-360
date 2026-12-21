@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { formatShort } from "@/components/academic-operations/ops-ui";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
 import { cn } from "@/lib/utils";
 import type { OverviewData } from "@/modules/academic-operations/shared";
+import { useAnimate } from "./use-animate";
 
 type Mode = "lectures" | "rate";
 
@@ -19,14 +20,6 @@ type SeriesKey = (typeof SERIES)[number]["key"];
 const config: ChartConfig = Object.fromEntries([...SERIES.map((s) => [s.key, { label: s.label, color: s.color }]), ["rate", { label: "Completion rate", color: "var(--chart-active)" }]]);
 
 const addDays = (iso: string, days: number) => new Date(new Date(`${iso}T00:00:00Z`).getTime() + days * 86_400_000).toISOString().slice(0, 10);
-
-const QUERY = "(prefers-reduced-motion: reduce)";
-const subscribe = (notify: () => void) => {
-  const media = window.matchMedia(QUERY);
-  media.addEventListener("change", notify);
-  return () => media.removeEventListener("change", notify);
-};
-const useAnimate = () => useSyncExternalStore(subscribe, () => !window.matchMedia(QUERY).matches, () => false);
 
 /**
  * Weekly activity from the report's own weekly counts. Weeks after today are drawn without completed/cancelled values
