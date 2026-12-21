@@ -27,7 +27,9 @@ export default async function TimetablePage({ searchParams }: { searchParams: Pr
   const options = await getFilterOptions(actor);
   // Staff browse one semester calendar at a time; students see their own section across calendars.
   const matching = options.calendars.filter((c) => (!filter.dept || c.departmentId === filter.dept) && (!filter.academicYear || c.academicYear === filter.academicYear) && (!filter.semester || c.semester === filter.semester));
-  const calendar = caps.staff ? (matching.find((c) => c.id === filter.calendarId) ?? matching[0]) : undefined;
+  // Without a choice, open the calendar that is running on the viewed date (not an upcoming or finished one).
+  const running = matching.find((c) => c.startDate <= date && date <= c.endDate);
+  const calendar = caps.staff ? (matching.find((c) => c.id === filter.calendarId) ?? running ?? matching[0]) : undefined;
 
   const monthStart = `${date.slice(0, 7)}-01`;
   const monthEnd = addDays(`${shift(monthStart)}`, -1);

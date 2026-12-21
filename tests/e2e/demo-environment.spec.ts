@@ -304,6 +304,31 @@ test.describe("verification and governance", () => {
     expect(placementOverview.items.total).toBe(placements.total);
   });
 
+  test("academic operations: several years of history, a running semester and scoped views", async () => {
+    const year = async (who: string, ay: string) => data(await get(who, `/api/v1/academic-operations/overview?academicYear=${ay}`));
+    // Institution-wide: history in every year, and every pace status in the running year.
+    for (const ay of ["2024-25", "2025-26"]) expect((await year("admin", ay)).totals.completed, ay).toBeGreaterThan(1000);
+    const current = await year("admin", "2026-27");
+    expect(current.totals.plans).toBeGreaterThan(60);
+    expect(current.totals.upcomingClasses).toBeGreaterThan(0);
+    expect(current.totals.onTrack).toBeGreaterThan(0);
+    expect(current.totals.attention).toBeGreaterThan(0);
+    expect(current.totals.critical).toBeGreaterThan(0);
+    // Finished terms are locked; the running and upcoming ones are open.
+    const calendars = data(await get("admin", "/api/v1/academic-operations/calendars")).filter((c: Json) => c.departmentName === "Computer Science and Engineering");
+    expect(calendars.filter((c: Json) => c.academicYear === "2025-26").every((c: Json) => c.status === "LOCKED")).toBe(true);
+    expect(calendars.filter((c: Json) => c.academicYear === "2026-27").every((c: Json) => c.status === "ACTIVE")).toBe(true);
+    // Department scope: the ECE head sees only electronics, the CSE faculty member only their own plans.
+    const ece = (await year("hod.ece", "2026-27")).subjects;
+    expect(ece.length).toBeGreaterThan(0);
+    expect(new Set(ece.map((s: Json) => s.departmentId)).size).toBe(1);
+    const own = (await year("faculty1.cse", "2026-27")).subjects;
+    expect(own.length).toBeGreaterThan(3);
+    expect(own.every((s: Json) => s.facultyName === "Dr. Meenakshi Raman")).toBe(true);
+    // Students are not given staff reports.
+    expect((await get("aarav.sharma", "/api/v1/academic-operations/overview")).status).toBe(403);
+  });
+
   test("reviewers see only their department", async () => {
     const o = data(await get("hod.ece", "/api/v1/verification"));
     expect(o.departments.map((d: Json) => d.name)).toEqual(["Electronics and Communication Engineering"]);

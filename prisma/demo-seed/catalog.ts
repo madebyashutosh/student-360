@@ -211,6 +211,15 @@ export const STAFF: StaffDef[] = [
   s("placement2", "Sameer Joshi", "PLACEMENT_STAFF", "DEMO-EMP-091", "Placement officer"),
   s("events1", "Aditya Rao", "EVENTS_COORDINATOR", "DEMO-EMP-095", "Events coordinator (events, participation, achievements)"),
   s("events2", "Sana Mirza", "EVENTS_COORDINATOR", "DEMO-EMP-096", "Events coordinator"),
+  // Joined during the second half of 2026 (see timeline.ts); they teach the upcoming semester and add to the recent-accounts trend.
+  s("faculty7.cse", "Dr. Sandeep Kulshreshtha", "FACULTY", "DEMO-EMP-026", "CSE faculty", "CSE"),
+  s("faculty8.cse", "Prof. Nisha Thakkar", "FACULTY", "DEMO-EMP-027", "CSE faculty", "CSE"),
+  s("faculty6.cse", "Prof. Ayesha Siddiqui", "FACULTY", "DEMO-EMP-025", "CSE faculty, joined November 2026", "CSE"),
+  s("faculty4.ece", "Dr. Ritu Saxena", "FACULTY", "DEMO-EMP-033", "ECE faculty, joined September 2026", "ECE"),
+  s("faculty4.me", "Prof. Karthik Subramaniam", "FACULTY", "DEMO-EMP-043", "ME faculty, joined October 2026", "ME"),
+  s("faculty4.mgt", "Dr. Neelam Bansal", "FACULTY", "DEMO-EMP-053", "Management faculty, joined November 2026", "MGT"),
+  s("placement3", "Pooja Anand", "PLACEMENT_STAFF", "DEMO-EMP-092", "Placement officer, joined December 2026"),
+  s("events3", "Rohit Menon", "EVENTS_COORDINATOR", "DEMO-EMP-097", "Events coordinator, joined August 2026"),
 ];
 
 const FIRST_F = ["Aanya", "Diya", "Ishita", "Kavya", "Meera", "Naina", "Pooja", "Riya", "Saanvi", "Tanvi", "Anjali", "Bhavna", "Charvi", "Disha", "Esha", "Gauri", "Harini", "Jhanvi", "Kritika", "Lavanya", "Mansi", "Nisha", "Pranavi", "Rhea", "Sneha", "Trisha", "Vaishnavi", "Yamini", "Zoya", "Aditi"];
@@ -239,7 +248,7 @@ export interface Persona {
 export const PERSONAS: Persona[] = [
   { key: "high", title: "High-performing student", name: "Aarav Sharma", female: false, cohort: "BTCSE-2023-A", seq: 1, ability: 93, attendance: 0.96 },
   { key: "average", title: "Average-performing student", name: "Rohan Verma", female: false, cohort: "BTCSE-2024-A", seq: 2, ability: 62, attendance: 0.84 },
-  { key: "atrisk", title: "At-risk student", name: "Kabir Rathore", female: false, cohort: "BTECE-2024-A", seq: 3, ability: 36, attendance: 0.55 },
+  { key: "atrisk", title: "At-risk student", name: "Kabir Rathore", female: false, cohort: "BTECE-2024-A", seq: 3, ability: 36, attendance: 0.46 },
   { key: "placement", title: "Placement-success student", name: "Ishita Nair", female: true, cohort: "BTCSE-2022-A", seq: 1, ability: 86, attendance: 0.93 },
   { key: "pending", title: "Student with pending verification", name: "Meera Iyer", female: true, cohort: "BTCSE-2024-B", seq: 2, ability: 71, attendance: 0.88 },
   { key: "events", title: "Active event participant", name: "Siddharth Menon", female: false, cohort: "BTAIML-2024-A", seq: 3, ability: 74, attendance: 0.85 },

@@ -99,3 +99,42 @@ export function weekday(iso: string): string {
   return day === 6 ? addDays(iso, 2) : day === 0 ? addDays(iso, 1) : iso;
 }
 export const TODAY = isoDate(new Date());
+
+// ---- simulated clock ----
+// Historical workflow steps (planning a past semester, completing a lecture that was taught last March) go through the real
+// services, which stamp "now". Running them under a fixed clock at the day the step happened gives the stored rows, audit
+// entries and change history their true historical timestamps instead of the moment the seed ran.
+const RealDate = Date;
+let frozenAt: number | null = null;
+class SimulatedDate extends RealDate {
+  constructor(...args: unknown[]) {
+    if (args.length === 0 && frozenAt !== null) super(frozenAt);
+    else super(...(args as []));
+  }
+  static now() {
+    return frozenAt ?? RealDate.now();
+  }
+}
+
+/** Minutes after midnight (India time) of the current moment. */
+export const nowMinutesIst = () => {
+  const ist = new RealDate(RealDate.now() + 330 * 60000);
+  return ist.getUTCHours() * 60 + ist.getUTCMinutes();
+};
+
+/**
+ * Runs `fn` as if it were `minutesIst` minutes into the calendar day `iso` (India time). Days that are not in the past
+ * run on the real clock, so the seed never invents timestamps in the future.
+ */
+export async function atTime<T>(iso: string, minutesIst: number, fn: () => Promise<T>): Promise<T> {
+  if (iso >= TODAY || frozenAt !== null) return fn();
+  const [y, m, d] = iso.split("-").map(Number);
+  frozenAt = RealDate.UTC(y, m - 1, d, 0, minutesIst - 330, 0);
+  globalThis.Date = SimulatedDate as DateConstructor;
+  try {
+    return await fn();
+  } finally {
+    globalThis.Date = RealDate;
+    frozenAt = null;
+  }
+}

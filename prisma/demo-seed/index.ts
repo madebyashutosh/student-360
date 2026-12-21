@@ -1,7 +1,11 @@
 import { assertSafeEnvironment, CURRENT_AY, DEMO_DOMAIN, DEMO_PASSWORD } from "./config";
 import { buildStudents } from "./catalog";
 import { seedAllocations, seedGrading, seedResults, seedSubjects } from "./academics";
-import { seedAttendance, seedThresholds } from "./attendance";
+import { seedThresholds } from "./attendance";
+import { lockFinishedTerm, seedAlertConfigs, planTerm, seedPlanVersions, seedRevisedVersions, seedRooms } from "./academic-operations";
+import { seedUserDates } from "./user-dates";
+import { TeachingSimulation } from "./teaching-simulation";
+import { TERMS, studyingIn } from "./timeline";
 import { seedConduct } from "./conduct";
 import { seedEvents } from "./events";
 import { seedGovernance } from "./governance";
@@ -11,7 +15,7 @@ import { seedPlacements } from "./placements";
 import { seedRecognition } from "./recognition";
 import { resetDemo } from "./reset";
 import { seedStructure } from "./structure";
-import { failures, hashSeed, log, prisma, rng, stats } from "./runtime";
+import { failures, hashSeed, log, prisma, rng, stats, TODAY } from "./runtime";
 
 const startedAt = Date.now();
 
@@ -33,9 +37,19 @@ async function seed() {
   await seedAllocations(admin, structure, students, subjectIds);
   await seedResults(structure, students);
 
-  log("Attendance");
+  log("Academic operations and attendance");
   await seedThresholds(admin, structure);
-  await seedAttendance(admin, structure, students, subjectIds);
+  await seedAlertConfigs(admin, structure);
+  const rooms = await seedRooms(admin, structure);
+  await seedPlanVersions(admin, subjectIds);
+  const simulation = new TeachingSimulation(admin, structure, students);
+  for (const term of TERMS) {
+    if (term.key === "2026-27/1") await seedRevisedVersions(admin, subjectIds);
+    const context = await planTerm(admin, structure, subjectIds, rooms, term, studyingIn(term));
+    await simulation.run(context);
+    await lockFinishedTerm(admin, context);
+    log(`  ${term.key}: taught up to ${term.end < TODAY ? "the end of the term" : term.start > TODAY ? "(not started)" : "today"} (${Math.round((Date.now() - startedAt) / 1000)}s)`);
+  }
 
   log("Student development");
   await seedMentoring(admin, students);
@@ -46,6 +60,9 @@ async function seed() {
 
   log("Governance");
   await seedGovernance(admin);
+
+  log("Account history");
+  await seedUserDates();
 }
 
 function summary() {

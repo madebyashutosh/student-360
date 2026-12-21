@@ -277,7 +277,8 @@ describe.skipIf(!configured)("reporting (database)", () => {
     // Plan-level faculty change writes a per-class row for every moved class; the history shows only the plan event.
     await updatePlan(coordinator, structuredPlan, updatePlanSchema.parse({ facultyId: otherFaculty.userId, theoryRoomId: null, practicalRoomId: null, propagate: "FUTURE_UNCHANGED", acknowledgeImpact: true }));
 
-    const all = await listHistoryPage(admin, {}, { pageSize: 500 });
+    // The coordinator's scope is this test's own department, so the exact counts hold even when the database also holds other (for example demo) schedule history.
+    const all = await listHistoryPage(coordinator, {}, { pageSize: 500 });
     const ids = all.rows.map((r) => r.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(all.total).toBe(all.rows.length);
@@ -288,8 +289,8 @@ describe.skipIf(!configured)("reporting (database)", () => {
     expect(all.rows.some((r) => r.action === "PLAN_FACULTY_PROPAGATED")).toBe(true);
     expect(all.rows.some((r) => r.action === "CREATED" && r.entity.includes("Flat") === false && r.reason === "Revision before the exam")).toBe(true);
 
-    const first = await listHistoryPage(admin, {}, { page: 1, pageSize: 3 });
-    const second = await listHistoryPage(admin, {}, { page: 2, pageSize: 3 });
+    const first = await listHistoryPage(coordinator, {}, { page: 1, pageSize: 3 });
+    const second = await listHistoryPage(coordinator, {}, { page: 2, pageSize: 3 });
     expect(first.total).toBe(all.total);
     expect(first.rows.map((r) => r.id)).toEqual(ids.slice(0, 3));
     expect(second.rows.map((r) => r.id)).toEqual(ids.slice(3, 6));

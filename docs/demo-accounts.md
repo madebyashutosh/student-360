@@ -22,15 +22,21 @@
 | `faculty3.cse@demo.student360.example` | Dr. Farhan Qureshi | Faculty | CSE | Own department | CSE faculty |
 | `faculty4.cse@demo.student360.example` | Prof. Lakshmi Narayanan | Faculty | CSE | Own department | CSE faculty |
 | `faculty5.cse@demo.student360.example` | Dr. Pradeep Joshi | Faculty | CSE | Own department | CSE faculty |
+| `faculty7.cse@demo.student360.example` | Dr. Sandeep Kulshreshtha | Faculty | CSE | Own department | CSE faculty |
+| `faculty8.cse@demo.student360.example` | Prof. Nisha Thakkar | Faculty | CSE | Own department | CSE faculty |
+| `faculty6.cse@demo.student360.example` | Prof. Ayesha Siddiqui | Faculty | CSE | Own department | CSE faculty, joined November 2026 (teaches the upcoming semester only) |
 | `faculty1.ece@demo.student360.example` | Dr. Sunita Banerjee | Faculty | ECE | Own department | ECE faculty |
 | `faculty2.ece@demo.student360.example` | Prof. Harish Rao | Faculty | ECE | Own department | ECE faculty |
 | `faculty3.ece@demo.student360.example` | Dr. Naveen Kulkarni | Faculty | ECE | Own department | ECE faculty |
+| `faculty4.ece@demo.student360.example` | Dr. Ritu Saxena | Faculty | ECE | Own department | ECE faculty, joined September 2026 (teaches the upcoming semester only) |
 | `faculty1.me@demo.student360.example` | Dr. Rajiv Malhotra | Faculty | ME | Own department | ME faculty |
 | `faculty2.me@demo.student360.example` | Prof. Shalini Pillai | Faculty | ME | Own department | ME faculty |
 | `faculty3.me@demo.student360.example` | Dr. Gurpreet Bedi | Faculty | ME | Own department | ME faculty |
+| `faculty4.me@demo.student360.example` | Prof. Karthik Subramaniam | Faculty | ME | Own department | ME faculty, joined October 2026 (teaches the upcoming semester only) |
 | `faculty1.mgt@demo.student360.example` | Dr. Kavita Mehrotra | Faculty | MGT | Own department | Management faculty |
 | `faculty2.mgt@demo.student360.example` | Prof. Arvind Subramanian | Faculty | MGT | Own department | Management faculty |
 | `faculty3.mgt@demo.student360.example` | Dr. Tanvi Oberoi | Faculty | MGT | Own department | Management faculty |
+| `faculty4.mgt@demo.student360.example` | Dr. Neelam Bansal | Faculty | MGT | Own department | Management faculty, joined November 2026 (teaches the upcoming semester only) |
 | `mentor1.cse@demo.student360.example` | Prof. Deepa Venkatesh | Mentor | CSE | Assigned mentees | Mentor for CSE and AI/ML mentees |
 | `mentor2.cse@demo.student360.example` | Dr. Imran Sheikh | Mentor | CSE | Assigned mentees | Mentor for CSE mentees |
 | `mentor3.cse@demo.student360.example` | Prof. Rekha Hegde | Mentor | CSE | Assigned mentees | Mentor for CSE and MCA mentees |
@@ -49,8 +55,10 @@
 | `coordinator.ece@demo.student360.example` | Prof. Mohan Reddy | Academic Coordinator | ECE | Own department (calendar, planning) | Academic coordinator, Electronics |
 | `placement1@demo.student360.example` | Neha Kapadia | Placement Staff | — | All students (placement) | Placement officer (records offers, verifies placement records) |
 | `placement2@demo.student360.example` | Sameer Joshi | Placement Staff | — | All students (placement) | Placement officer |
+| `placement3@demo.student360.example` | Pooja Anand | Placement Staff | — | All students (placement) | Placement officer, joined December 2026 |
 | `events1@demo.student360.example` | Aditya Rao | Events Coordinator | — | All students (events) | Events coordinator (events, participation, achievements) |
 | `events2@demo.student360.example` | Sana Mirza | Events Coordinator | — | All students (events) | Events coordinator |
+| `events3@demo.student360.example` | Rohit Menon | Events Coordinator | — | All students (events) | Events coordinator, joined August 2026 |
 
 There is no separate "Attendance Staff" role in the application: attendance is recorded by **Faculty** assigned to a
 subject and section (use any `faculty*` account) and configured by Administrators.
