@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ShieldAlert } from "lucide-react";
-import { CountTable } from "@/components/recognition/count-table";
-import { StatGrid } from "@/components/conduct/conduct-ui";
+import { Rise } from "@/components/academic-operations/overview/motion";
+import { CountBars, KpiGroups, NoteBanner } from "@/components/conduct/dashboard/overview-panels";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { UrlFilters } from "@/components/shared/url-filters";
@@ -37,12 +37,11 @@ export default async function ConductOverviewPage({ searchParams }: { searchPara
         <EmptyState icon={ShieldAlert} title={filtered ? "No reported incidents match these filters" : "No reported incidents"} description={filtered ? "Clear a filter to see more." : "Counts appear here once incidents are reported."} />
       ) : (
         <>
-          <StatGrid stats={[{ label: "Reported incidents", value: o.totalReported, hint: "Allegations; not findings" }, { label: "Awaiting review", value: o.awaitingReview }, { label: "Under review", value: o.underReview, hint: "Includes awaiting a response" }, { label: "Closed cases", value: o.closed }]} />
-          <StatGrid stats={[{ label: "Confirmed findings", value: o.confirmed, hint: "After a recorded decision" }, { label: "Not substantiated", value: o.notSubstantiated }, { label: "Inconclusive", value: o.inconclusive }]} />
-          <p className="text-xs text-muted-foreground">Closed cases are also counted under their finding. These figures describe process, not individuals; no student or allegation detail is shown here.</p>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <CountTable title="Reported incidents by category" label="Category" rows={o.byCategory} countLabel="Reported" empty="Nothing reported." />
-            <CountTable title="Reported incidents by year" label="Year" rows={o.byYear} countLabel="Reported" empty="Nothing reported." />
+          <Rise index={0}><KpiGroups o={o} /></Rise>
+          <Rise index={1}><NoteBanner /></Rise>
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            <Rise index={2}><CountBars title="Reported incidents by category" rows={o.byCategory} empty="Nothing reported." caption="Number reported, not findings" tag="Most reported" /></Rise>
+            <Rise index={3}><CountBars title="Reported incidents by year" rows={o.byYear} empty="Nothing reported." caption="Year the incident was reported" /></Rise>
           </div>
         </>
       )}
