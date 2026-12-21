@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, XAxis, YAxis } from "recharts";
+import { useAnimate } from "@/components/academic-operations/overview/use-animate";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +36,7 @@ interface DonutProps {
 
 export function DonutChart({ slices, centerValue, centerLabel, percentBase, label, emptyText, detailedLegend }: DonutProps) {
   const router = useRouter();
+  const animate = useAnimate();
   const sum = slices.reduce((n, s) => n + s.value, 0);
   const base = percentBase ?? sum;
   const config: ChartConfig = Object.fromEntries(slices.map((s) => [s.key, { label: s.label, color: s.color }]));
@@ -77,7 +79,8 @@ export function DonutChart({ slices, centerValue, centerLabel, percentBase, labe
                   paddingAngle={drawn.length > 1 ? 2 : 0}
                   cornerRadius={drawn.length > 1 ? 3 : 0}
                   stroke="none"
-                  isAnimationActive={false}
+                  isAnimationActive={animate}
+                  animationDuration={600}
                   onClick={(d) => {
                     const href = (d as { payload?: DonutSlice }).payload?.href;
                     if (href) router.push(href);
@@ -123,6 +126,7 @@ export function DonutChart({ slices, centerValue, centerLabel, percentBase, labe
 }
 
 export function TrendChart({ data }: { data: { label: string; count: number }[] }) {
+  const animate = useAnimate();
   const config: ChartConfig = { count: { label: "New accounts", color: "var(--chart-3)" } };
   return (
     <ChartContainer config={config} className="h-56 w-full" role="img" aria-label="New accounts created per month">
@@ -143,7 +147,7 @@ export function TrendChart({ data }: { data: { label: string; count: number }[] 
             );
           }}
         />
-        <Area dataKey="count" type="monotone" stroke="var(--color-count)" strokeWidth={1.75} fill="var(--color-count)" fillOpacity={0.1} dot={{ r: 2.5, fill: "var(--color-count)", strokeWidth: 0 }} activeDot={{ r: 4, fill: "var(--color-count)", stroke: "var(--card)", strokeWidth: 2 }} isAnimationActive={false} />
+        <Area dataKey="count" type="monotone" stroke="var(--color-count)" strokeWidth={1.75} fill="var(--color-count)" fillOpacity={0.1} dot={{ r: 2.5, fill: "var(--color-count)", strokeWidth: 0 }} activeDot={{ r: 4, fill: "var(--color-count)", stroke: "var(--card)", strokeWidth: 2 }} isAnimationActive={animate} animationDuration={600} />
       </AreaChart>
     </ChartContainer>
   );
