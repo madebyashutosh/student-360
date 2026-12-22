@@ -10,7 +10,9 @@ const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 function getClient(): PrismaClient {
   if (!globalForPrisma.prisma) {
     const adapter = new PrismaPg({ connectionString: env.DATABASE_URL });
-    globalForPrisma.prisma = new PrismaClient({ adapter });
+    // Prisma's 5s default aborts large multi-row writes (plan snapshots, timetable generation) once each query
+    // costs a network round trip to a remote database such as Supabase.
+    globalForPrisma.prisma = new PrismaClient({ adapter, transactionOptions: { maxWait: 10_000, timeout: 60_000 } });
   }
   return globalForPrisma.prisma;
 }
