@@ -37,3 +37,13 @@ Seven tabs, consolidated from eleven: **Overview**, **Personal & Family** (perso
 ### Academics tab (academic record)
 
 The Academics tab is a single report-card layout (`overview/academic-report.tsx`): CGPA-led summary, a semester transcript (newest first, latest emphasised, each semester expands to its subject results), one SGPA/CGPA progression chart (shown from three semesters), and collapsed sections for backlogs, staff-only unpublished results, subject allocation and programme history. Attendance is a short summary linking to `/attendance/students/:id` (full history and corrections stay there). Data and permissions come from the existing academics and attendance services; a missing SGPA is never treated as zero (`transcript-data.ts`).
+
+## Profile PDF (`src/modules/profile-report`)
+
+`GET /api/v1/students/{id}/profile-pdf` (button "Download Profile PDF" on the profile). `getProfileReport` gathers data through each owning module (`getStudentProfile`, academics, attendance, events, recognition, placements), so each applies its own authorization and scope; whoever can open the profile can download it, and a section the viewer may not read is left out. `renderProfilePdf` is a pure function over that data (A4, `pdf-lib`, built-in Helvetica/Courier, header, footer and "Page X of Y" on every page).
+
+- **Included:** identity and programme details, photo, CGPA / SGPA and published semester results, attendance percentages and eligibility (no daily records), verified achievements and event participation, active recognition, verified placement outcomes.
+- **Never included:** guardian and emergency contacts, phone, mentoring notes, conduct, internal review remarks, package (CTC), draft results, rejected or correction-requested records.
+- **Verification:** records tagged VERIFIED are approved. Open (pending / under review) achievements appear under "Awaiting verification" tagged NOT VERIFIED, only for viewers who may see unverified records.
+- Each download writes an audit entry (`STUDENT_PROFILE_EXPORTED`). Downloading does not log a guardian-contact view.
+- Limitation: the built-in fonts print Latin text only; other scripts are replaced by `?`.

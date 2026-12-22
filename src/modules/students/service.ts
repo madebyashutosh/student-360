@@ -464,7 +464,8 @@ export async function changeAcademicStatus(actor: Actor, id: string, to: Academi
 
 // ---------- profile ----------
 
-export async function getStudentProfile(actor: Actor, id: string) {
+/** `auditContactViews: false` is for callers that never show the contacts (e.g. the profile PDF), so no contact view is logged. */
+export async function getStudentProfile(actor: Actor, id: string, options: { auditContactViews?: boolean } = {}) {
   await authorizeStudentRead(actor, id);
   const user = await prisma.user.findUnique({
     where: { id },
@@ -482,7 +483,7 @@ export async function getStudentProfile(actor: Actor, id: string) {
     return c ? { name: c.name, relationship: c.relationship, phone: c.phone, email: c.email } : null;
   };
 
-  if (contactsVisible && actor.userId !== id) {
+  if (contactsVisible && actor.userId !== id && options.auditContactViews !== false) {
     await prisma.$transaction((tx) =>
       recordAudit(tx, {
         actor: auditActor(actor),

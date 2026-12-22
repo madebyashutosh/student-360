@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { EntityReferences } from "@/components/shared/entity-references";
+import { DownloadProfileButton } from "@/components/students/download-profile-button";
 import { StudentProfileActions } from "@/components/students/student-profile-actions";
 import { StudentTimeline } from "@/components/students/student-timeline";
 import { AcademicReport } from "@/components/students/overview/academic-report";
@@ -87,12 +88,12 @@ export default async function StudentProfilePage({
         student={student}
         semestersCompleted={academic ? academic.overview.semestersCompleted : null}
         pendingVerification={pendingVerification}
-        actions={options && <StudentProfileActions student={{
+        actions={<div className="flex items-center gap-2"><DownloadProfileButton studentId={id} />{options && <StudentProfileActions student={{
             ...student,
             department: student.department ? { id: student.department.id } : null,
             admissionDate: student.admissionDate?.toISOString() ?? null,
             dateOfBirth: student.dateOfBirth?.toISOString() ?? null,
-          }} options={options} isSelf={isSelf} />}
+          }} options={options} isSelf={isSelf} />}</div>}
       />
 
       {awaitingResponse > 0 && (

@@ -156,3 +156,16 @@ export async function getPhotoSignedUrl(actor: Actor, userId: string, size: "ful
   const key = size === "thumb" ? thumbKey(target.photoKey) : fullKey(target.photoKey);
   return storage.getSignedUrl(BUCKET, key, 120);
 }
+
+/** The photo as a JPEG (PDF-embeddable), under the same access rule as the signed URL. Null when there is none or it cannot be read. */
+export async function getPhotoJpeg(actor: Actor, userId: string): Promise<Buffer | null> {
+  try {
+    const url = await getPhotoSignedUrl(actor, userId, "full");
+    const response = await fetch(url);
+    if (!response.ok) return null;
+    return await sharp(Buffer.from(await response.arrayBuffer())).flatten({ background: "#ffffff" }).jpeg({ quality: 85 }).toBuffer();
+  } catch (error) {
+    if (error instanceof AppError && error.code === "FORBIDDEN") throw error;
+    return null;
+  }
+}
