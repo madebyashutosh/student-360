@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 import { loginUrl } from "@/lib/auth/callback-url";
 
-const PUBLIC_PREFIXES = ["/login", "/forgot-password", "/reset-password", "/auth", "/design-system"];
+const PUBLIC_PREFIXES = ["/login", "/forgot-password", "/reset-password", "/auth"];
 
 function isPublic(pathname: string) {
   return PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));

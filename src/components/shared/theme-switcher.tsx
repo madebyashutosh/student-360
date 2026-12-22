@@ -6,12 +6,6 @@ import { useTheme } from "next-themes";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useThemeTransition } from "@/components/shared/theme-transition";
 import { Button } from "@/components/ui/button";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-
-const OPTIONS = [
-  { value: "light", label: "Light", icon: Sun },
-  { value: "dark", label: "Dark", icon: Moon },
-] as const;
 
 const subscribe = () => () => {};
 // next-themes only knows the theme on the client; avoid hydration mismatches.
@@ -76,31 +70,5 @@ export function ThemeSwitcher() {
         {appearance && <Icon />}
       </span>
     </Button>
-  );
-}
-
-/** Inline segmented control with the same two modes (used on /design-system). */
-export function ThemeToggleGroup() {
-  const appearance = useAppearance();
-  const setTheme = useThemeTransition();
-  return (
-    <ToggleGroup
-      type="single"
-      variant="outline"
-      size="sm"
-      value={appearance ?? ""}
-      onValueChange={(v) => v && setTheme(v)}
-      aria-label="Theme"
-    >
-      {OPTIONS.map(({ value, label, icon: Icon }) => (
-        <ToggleGroupItem
-          key={value}
-          value={value}
-          aria-label={`${label} theme`}
-        >
-          <Icon /> {label}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
   );
 }

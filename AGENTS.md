@@ -77,7 +77,7 @@ Vitest in `tests/unit` and `tests/integration`; Playwright in `tests/e2e` for cr
 
 ## UI and Design System Rules
 
-Reference: `docs/development/design-system.md` and the live `/design-system` page.
+Reference: `docs/development/design-system.md`.
 
 1. shadcn/ui is the default component foundation; prefer existing shadcn components and shared components (`src/components/shared`) over new custom ones. Do not introduce another UI library without a clear technical reason.
 2. The visual identity is inspired by the modern AWS Console. Do not ship unmodified default shadcn styling; apply the central Student 360 tokens (`src/app/globals.css`).
@@ -95,7 +95,7 @@ Reference: `docs/development/design-system.md` and the live `/design-system` pag
 14. Navigation and overlays: `Tabs` are flat AWS-style (short vertical separators, accent underline on the active tab, no tab containers); active sidebar item is tinted with an accent bar. Menus, selects, popovers, date pickers and tooltips share one surface (`bg-popover`/`bg-elevated`, thin border, soft shadow, compact rows, tooltips with an arrow).
 15. Data and panels: tables are dense (36px header with column separators, compact rows, subtle dividers, no row cards), long text truncates, selection uses `data-state="selected"`, toolbars carry search/filter/actions above and icon pagination below. Cards are for structural grouping: compact bordered header, `CardContent` body; no decorative icons, gradients or identical stat-card grids.
 16. Typography: IBM Plex Sans (`--font-plex-sans`) everywhere and IBM Plex Mono (`--font-plex-mono`, `font-mono`) only for student IDs, technical identifiers and codes; both loaded via `next/font/google` in the root layout. No other font families. Weights: 400 body, 500 navigation/labels/controls, 600 section headings and key values, 700 page titles.
-17. The `/design-system` page is the visual reference. Add new shared UI there and review significant UI work in both Light and Dark before finalizing.
+17. Review significant UI work in both Light and Dark before finalizing.
 
 ## 8. Commands
 

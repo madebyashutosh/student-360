@@ -23,7 +23,7 @@ Tokens: `background foreground card popover primary secondary muted accent destr
 
 Shape follows the reference formulas with a smaller base (`--radius: 0.25rem`): `rounded-sm` 2px, `rounded-md` 3px (buttons, inputs, selects, badges), `rounded-lg` 4px (cards, panels, tables, menus, tooltips), `rounded-xl` 6px (dialogs, drawers). No pills or larger radii. Controls are 32px high (`h-8`); `lg` buttons are 36px.
 
-To change the palette, edit only `globals.css`, then review `/design-system` in both themes.
+To change the palette, edit only `globals.css`, then review the affected screens in both themes.
 
 ## Themes
 
@@ -49,7 +49,7 @@ Put reusable, domain-agnostic UI in `src/components/shared` (e.g. `PageHeader`, 
 - Validation: set `aria-invalid` on the control (styles border/ring with `destructive`) and render the message below in `text-xs text-destructive` linked to a `Label`.
 - Never use native `<select>` or `<input type="date">`; use `Select`, `DropdownMenu`, `DatePicker` (Calendar + Popover).
 
-## `/design-system`
+## Toasts and surfaces
 
 Toasts are Sonner, top-right, compact, with a semantic accent strip and dismiss button (`src/components/ui/sonner.tsx`). Dark surfaces are warm charcoal (background 0.17, sidebar 0.15, card 0.20, elevated 0.245, hue 85) and primary buttons are near-white; periwinkle marks info, active navigation and focus. Public page showing every themed component with working interactions (theme switching, Select, date picker, dialogs, toast, tabs, menus) and illustrative sample data (no database). Review new or changed UI there in Light and Dark before finishing. Playwright coverage: `tests/e2e/design-system.spec.ts`.
 
