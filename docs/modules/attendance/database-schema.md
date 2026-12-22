@@ -56,3 +56,7 @@ erDiagram
 ## Migration
 
 `npm run db:migrate -- --name <what>` for local changes; `npm run db:deploy` elsewhere. The migration only adds tables, enums and indexes (no data changes). Never edit an applied migration.
+
+## Class progress (migration `20261222100251_class_progress`)
+
+`ClassProgress` (one per `LectureSession`, unique `lectureId`: teacher `facultyId`, `actualDate`, `note`) and `ClassExtraCoverage` (topic/subtopic names taught outside the syllabus; `voidedAt` instead of delete). Subtopic-level progress reuses `TeachingProgressRecord`. See `prisma/models/teaching-plans.prisma`.

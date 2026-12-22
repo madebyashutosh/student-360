@@ -33,8 +33,13 @@ export async function addScheduledClass(f: ClassFixture) {
 /** Removes the timetable rows created for departments whose code starts with `tag`. */
 export async function removeScheduledClasses(tag: string) {
   const dept = { department: { code: { startsWith: tag } } };
+  await prisma.classProgress.deleteMany({ where: { lecture: { calendar: dept } } });
+  await prisma.teachingProgressRecord.deleteMany({ where: { plan: { subject: dept } } });
   await prisma.lectureChange.deleteMany({ where: { session: { calendar: dept } } });
   await prisma.lectureSession.deleteMany({ where: { calendar: dept } });
+  await prisma.sectionPlanSubtopic.deleteMany({ where: { plan: { subject: dept } } });
+  await prisma.sectionPlanTopic.deleteMany({ where: { plan: { subject: dept } } });
+  await prisma.subjectLecturePlan.deleteMany({ where: { subject: dept } });
   await prisma.academicTimeSlot.deleteMany({ where: { calendar: dept } });
   await prisma.semesterCalendar.deleteMany({ where: dept });
 }

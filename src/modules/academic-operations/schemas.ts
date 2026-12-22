@@ -428,3 +428,13 @@ export const sectionSubtopicPatchSchema = z.object({
 export type SectionSubtopicPatch = z.infer<typeof sectionSubtopicPatchSchema>;
 
 export const voidProgressSchema = z.object({ reason: reason("A reason for the correction") });
+
+export const classProgressSchema = z.object({
+  actualDate: dateOnly,
+  note: z.string().trim().max(1000).optional(),
+  /** `complete: false` marks a multi-session subtopic as covered in part. */
+  subtopics: z.array(z.object({ id: z.string().uuid(), complete: z.boolean().optional() })).max(300).default([]),
+  /** Topics taught outside the syllabus. */
+  extras: z.array(z.object({ topicName: z.string().trim().min(1, "Enter the topic").max(200), subtopicName: z.string().trim().max(200).optional() })).max(30).default([]),
+});
+export type ClassProgressInput = z.infer<typeof classProgressSchema>;

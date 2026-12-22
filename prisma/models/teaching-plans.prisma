@@ -190,3 +190,39 @@ model TeachingProgressRecord {
   @@index([plannedSessionId])
   @@map("teaching_progress_record")
 }
+
+/// What the responsible teacher says one delivered class covered, beyond the per-subtopic TeachingProgressRecord rows:
+/// the actual teaching date, an optional note and any topics taught outside the syllabus. One row per lecture, so a
+/// class can never have two accounts. It never changes the section plan, so planned and actual stay separate.
+model ClassProgress {
+  id          String               @id @default(uuid()) @db.Uuid
+  lectureId   String               @unique @db.Uuid
+  lecture     LectureSession       @relation(fields: [lectureId], references: [id], onDelete: Restrict)
+  /// The teacher the class belongs to; the only one who may record or edit it.
+  facultyId   String
+  actualDate  DateTime             @db.Date
+  note        String?
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+  updatedById String
+  extras      ClassExtraCoverage[]
+
+  @@map("class_progress")
+}
+
+/// A topic (optionally with a subtopic) taught in a class that is not part of the section syllabus. Removing one on an
+/// edit sets `voidedAt` instead of deleting, so the earlier account stays readable.
+model ClassExtraCoverage {
+  id           String        @id @default(uuid()) @db.Uuid
+  progressId   String        @db.Uuid
+  progress     ClassProgress @relation(fields: [progressId], references: [id], onDelete: Cascade)
+  topicName    String
+  subtopicName String?
+  createdAt    DateTime      @default(now())
+  createdById  String
+  voidedAt     DateTime?
+  voidedById   String?
+
+  @@index([progressId])
+  @@map("class_extra_coverage")
+}

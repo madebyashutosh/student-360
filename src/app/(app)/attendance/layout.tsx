@@ -15,10 +15,12 @@ export default async function AttendanceLayout({ children }: { children: React.R
     { href: "/attendance", label: "Calendar", exact: true },
     { href: "/attendance/my-sections", label: "My sections" },
     { href: "/attendance/history", label: "History" },
+    { href: "/attendance/analytics", label: "Analytics" },
   ];
   const links: AttendanceNavLink[] = isTeacherOnly(actor) ? teacherLinks : [
     { href: "/attendance", label: "Dashboard", exact: true },
     ...(create ? [{ href: "/attendance/mark", label: "Mark attendance" }, { href: "/attendance/import", label: "Bulk import" }] : []),
+    { href: "/attendance/analytics", label: "Analytics" },
     { href: "/attendance/eligibility", label: "Eligibility" },
     { href: "/attendance/reports", label: exportable ? "Reports & export" : "Reports" },
     ...(manage ? [{ href: "/attendance/settings", label: "Thresholds" }] : []),

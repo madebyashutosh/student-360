@@ -28,7 +28,7 @@ const ROW_LIMIT = 3000;
 const HISTORY_LIMIT = 300;
 const NON_SUBJECT_LEVELS = ["PROGRAM", "DEPARTMENT", "INSTITUTION"] as const;
 
-async function loadThresholds(asOf: Date): Promise<ThresholdCandidate[]> {
+export async function loadThresholds(asOf: Date): Promise<ThresholdCandidate[]> {
   const rows = await prisma.attendanceThreshold.findMany({
     where: { effectiveFrom: { lte: asOf }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: asOf } }] },
   });

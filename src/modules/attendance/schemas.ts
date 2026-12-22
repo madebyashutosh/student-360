@@ -99,3 +99,16 @@ export const importContextSchema = z.object({
   sectionId: uuid("section"),
 });
 export type ImportContext = z.infer<typeof importContextSchema>;
+
+export const analyticsQuerySchema = z.object({
+  from: dateOnly.optional(),
+  to: dateOnly.optional(),
+  section: z.string().uuid().optional(),
+  subject: z.string().uuid().optional(),
+  batch: z.coerce.number().int().min(1990).max(2100).optional(),
+  /** Narrows the student table to students with at least one record of this status. */
+  status: z.enum(ATTENDANCE_STATUSES).optional(),
+  /** Overrides the institutional minimum for the "below threshold" list. */
+  threshold: z.coerce.number().min(1).max(100).optional(),
+});
+export type AnalyticsQuery = z.infer<typeof analyticsQuerySchema>;

@@ -55,3 +55,11 @@ PUT /api/v1/attendance/thresholds
 POST /api/v1/attendance/sessions/{id}/corrections
 { "studentId": "…", "status": "PRESENT", "reason": "Marked absent by mistake" }
 ```
+
+## Class progress and analytics
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/v1/attendance/lectures/{id}/progress` | Syllabus standing, extras, note and edit history for one class. |
+| PUT | `/api/v1/attendance/lectures/{id}/progress` | Replace the class's recorded progress: `{ actualDate, note?, subtopics: [{ id, complete? }], extras: [{ topicName, subtopicName? }] }`. Own teacher only; 409 if a subtopic was completed in another class. |
+| GET | `/api/v1/attendance/analytics` | Scoped analytics. Query: `from`, `to`, `section`, `subject`, `batch`, `status`, `threshold`. |

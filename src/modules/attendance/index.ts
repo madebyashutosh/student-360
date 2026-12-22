@@ -26,3 +26,6 @@ export { buildAttendanceTemplate, commitAttendanceImport, previewAttendanceImpor
 export { exportEligibilityCsv, exportReportCsv, toCsv } from "./export";
 export { correctLectureAttendance, getAttendanceHistory, getLectureAttendance, getMySections, getTeacherClasses, markLectureAttendance } from "./teaching";
 export { isTeacherOnly } from "./scope";
+export { getAttendanceAnalytics } from "./analytics";
+export type { AnalyticsOptions, AnalyticsScopeKind, AnalyticsStudent, AttendanceAnalytics, MissingSubmission } from "./analytics";
+export type { GroupRow, SessionRow, TrendPoint } from "./analytics-calc";
