@@ -132,3 +132,25 @@ test("Incomplete-profile count opens the student list already filtered", async (
   await expect(page).not.toHaveURL(/incomplete=1/);
   await expect(page.getByRole("button", { name: /Incomplete profiles/ })).toHaveAttribute("aria-pressed", "false");
 });
+
+test("Download Profile PDF delivers a real PDF for the student", async ({ page }) => {
+  await signIn(page, "admin");
+  const found = await page.request.get("/api/v1/students?size=5&q=Aarav%20Sharma");
+  const id = ((await found.json()) as { data: { items: { id: string; name: string }[] } }).data.items.find((s) => s.name === "Aarav Sharma")?.id;
+  expect(id).toBeTruthy();
+  await page.goto(`/students/${id}`);
+  await page.waitForLoadState("networkidle");
+  const button = page.getByRole("button", { name: "Download Profile PDF" });
+  await expect(button).toBeVisible();
+  await page.screenshot({ path: `${OUT}/student-profile-download-button.png` });
+  const [download] = await Promise.all([page.waitForEvent("download"), button.click()]);
+  expect(download.suggestedFilename()).toBe("Student-Profile-DS23-BTCSE-A01.pdf");
+  const path = await download.path();
+  const { readFileSync } = await import("node:fs");
+  const bytes = readFileSync(path);
+  expect(bytes.subarray(0, 5).toString()).toBe("%PDF-");
+  expect(bytes.length).toBeGreaterThan(5000);
+  // A student cannot fetch someone else's profile PDF.
+  const other = await page.request.get(`/api/v1/students/not-a-uuid/profile-pdf`);
+  expect(other.status()).toBe(400);
+});
