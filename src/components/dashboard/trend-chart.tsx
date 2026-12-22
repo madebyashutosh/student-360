@@ -44,8 +44,8 @@ export function TrendChart({
       ))}
       {threshold !== undefined && (
         <g>
-          <line x1={PAD.left} x2={W - PAD.right} y1={y(threshold)} y2={y(threshold)} className="stroke-warning" strokeWidth={1} strokeDasharray="4 3" />
-          <text x={W - PAD.right} y={y(threshold) - 3} textAnchor="end" className="fill-warning text-[10px]">
+          <line x1={PAD.left} x2={W - PAD.right} y1={y(threshold)} y2={y(threshold)} className="stroke-warning/60" strokeWidth={1} strokeDasharray="4 3" />
+          <text x={W - PAD.right} y={y(threshold) - 3} textAnchor="end" className="fill-muted-foreground text-[10px]">
             Threshold {threshold}
             {unit === "%" ? "%" : ""}
           </text>
@@ -59,10 +59,10 @@ export function TrendChart({
         ) : null,
       )}
       {segments.map((seg, i) => (
-        <g key={i} className="text-informational">
-          {seg.length > 1 && <polyline points={seg.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" />}
+        <g key={i} className="text-informational/70">
+          {seg.length > 1 && <polyline points={seg.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinejoin="round" />}
           {seg.map((p) => (
-            <circle key={p.x} cx={p.x} cy={p.y} r={3} fill="currentColor">
+            <circle key={p.x} cx={p.x} cy={p.y} r={2.5} fill="currentColor">
               <title>{`${p.label}: ${fmt(p.v)}`}</title>
             </circle>
           ))}

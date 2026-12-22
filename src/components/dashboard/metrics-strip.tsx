@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Sparkline } from "@/components/dashboard/sparkline";
-import { TONE_TEXT } from "@/components/dashboard/tone";
+import { TONE_DOT } from "@/components/dashboard/tone";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import type { Metric } from "@/modules/dashboard/shared";
@@ -23,11 +23,14 @@ export function MetricsStrip({ metrics }: { metrics: Metric[] }) {
             className="group flex items-start justify-between gap-3 px-4 py-3 outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:border-b lg:border-b-0"
           >
             <div className="min-w-0 space-y-0.5">
-              <dt className="truncate text-xs font-medium text-muted-foreground">{m.label}</dt>
-              <dd className={cn("text-2xl font-semibold tabular-nums", m.tone && TONE_TEXT[m.tone])}>{m.value}</dd>
+              <dt className="flex items-center gap-1.5 truncate text-xs font-medium text-muted-foreground">
+                {m.tone && m.tone !== "neutral" && <span className={cn("size-1.5 shrink-0 rounded-sm", TONE_DOT[m.tone])} aria-hidden />}
+                <span className="truncate">{m.label}</span>
+              </dt>
+              <dd className="text-2xl font-semibold tabular-nums">{m.value}</dd>
               {m.context && <p className="line-clamp-2 text-xs text-muted-foreground">{m.context}</p>}
             </div>
-            {m.spark && <Sparkline values={m.spark} className="mt-1 h-6 w-[72px] shrink-0 text-informational" />}
+            {m.spark && <Sparkline values={m.spark} className="mt-1 h-6 w-[72px] shrink-0 text-informational/60" />}
           </Link>
         ))}
       </dl>

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { DashboardTable } from "@/components/dashboard/dashboard-table";
 import { ScheduleCalendar } from "@/components/dashboard/schedule-calendar";
-import { TONE_BAR, TONE_TEXT, toneStatus } from "@/components/dashboard/tone";
+import { TONE_BAR, toneStatus } from "@/components/dashboard/tone";
 import { TrendChart } from "@/components/dashboard/trend-chart";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -47,7 +47,7 @@ function Bars({ rows, empty }: { rows: BarRow[]; empty: string }) {
           <>
             <div className="flex items-baseline justify-between gap-3 text-sm">
               <span className="min-w-0 truncate">{r.label}</span>
-              <span className={cn("shrink-0 text-xs font-medium tabular-nums", r.tone ? TONE_TEXT[r.tone] : "text-muted-foreground")}>{r.display ?? r.value}</span>
+              <span className={cn("shrink-0 text-xs font-medium tabular-nums", "text-muted-foreground")}>{r.display ?? r.value}</span>
             </div>
             <div className="mt-1 h-1.5 overflow-hidden rounded-sm bg-muted" role="presentation">
               <div className={cn("h-full rounded-sm", TONE_BAR[r.tone ?? "info"])} style={{ width: `${width}%` }} />
@@ -127,18 +127,29 @@ function Body({ widget }: { widget: Widget }) {
   }
 }
 
+/** Shared widget header: title and subtitle grouped left, the "View all" action pinned right on the title line. */
+function WidgetHeader({ id, title, description, href }: { id: string; title: string; description?: string; href?: string }) {
+  return (
+    <CardHeader className="flex items-start justify-between gap-3">
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <CardTitle id={id} className="truncate">
+          {title}
+        </CardTitle>
+        {description && <CardDescription className="line-clamp-2">{description}</CardDescription>}
+      </div>
+      {href && (
+        <Link href={href} className="flex h-5 shrink-0 items-center gap-1 rounded-sm text-xs font-medium whitespace-nowrap text-informational outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+          View all <ArrowRight className="size-3" aria-hidden />
+        </Link>
+      )}
+    </CardHeader>
+  );
+}
+
 export function WidgetCard({ widget }: { widget: Widget }) {
   return (
     <Card className={cn("min-w-0 overflow-hidden", SPAN[widget.width ?? "half"])} aria-labelledby={`w-${widget.key}`}>
-      <CardHeader>
-        <CardTitle id={`w-${widget.key}`}>{widget.title}</CardTitle>
-        {widget.description && <CardDescription>{widget.description}</CardDescription>}
-        {widget.href && (
-          <Link href={widget.href} className="col-start-2 row-span-2 row-start-1 flex items-center gap-1 self-center text-xs font-medium text-informational hover:underline">
-            View all <ArrowRight className="size-3" aria-hidden />
-          </Link>
-        )}
-      </CardHeader>
+      <WidgetHeader id={`w-${widget.key}`} title={widget.title} description={widget.description} href={widget.href} />
       <CardContent className="p-0">
         <Body widget={widget} />
       </CardContent>

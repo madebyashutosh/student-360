@@ -7,6 +7,7 @@ export {
   getStudentProfile,
   getStudentSummary,
   getStudentTimeline,
+  INCOMPLETE_PROFILE_WHERE,
   listStudents,
   reassignSection,
   updateStudent,

@@ -48,8 +48,8 @@ export async function buildAdmin(actor: Actor): Promise<RoleBuild> {
       href: "/students",
     });
     if (students.incomplete > 0) {
-      actions.push({ key: "incomplete-profiles", title: "Complete student profiles", detail: "Missing contact, guardian, section or semester details", count: students.incomplete, priority: 3, href: "/students", cta: "Review students" });
-      notices.push({ tone: "warning", text: `${plural(students.incomplete, "student record")} have incomplete profile details.`, href: "/students" });
+      actions.push({ key: "incomplete-profiles", title: "Complete student profiles", detail: "Missing contact, guardian, section or semester details", count: students.incomplete, priority: 3, href: "/students?incomplete=1", cta: "Review students" });
+      notices.push({ tone: "warning", text: `${plural(students.incomplete, "student record")} have incomplete profile details.`, href: "/students?incomplete=1" });
     }
   }
 

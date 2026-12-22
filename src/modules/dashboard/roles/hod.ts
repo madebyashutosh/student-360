@@ -43,8 +43,8 @@ export async function buildHod(actor: Actor): Promise<RoleBuild> {
   if (students) {
     metrics.push({ key: "students", label: "Department students", value: String(students.active), context: `Active of ${students.total} records · ${students.graduated} graduated`, href: "/students" });
     if (students.incomplete > 0) {
-      actions.push({ key: "incomplete-profiles", title: "Incomplete student profiles", detail: "Missing contact, guardian, section or semester details", count: students.incomplete, priority: 3, href: "/students", cta: "Review students" });
-      notices.push({ tone: "warning", text: `${plural(students.incomplete, "student record")} in your department have incomplete profile details.`, href: "/students" });
+      actions.push({ key: "incomplete-profiles", title: "Incomplete student profiles", detail: "Missing contact, guardian, section or semester details", count: students.incomplete, priority: 3, href: "/students?incomplete=1", cta: "Review students" });
+      notices.push({ tone: "warning", text: `${plural(students.incomplete, "student record")} in your department have incomplete profile details.`, href: "/students?incomplete=1" });
     }
   }
 

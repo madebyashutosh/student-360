@@ -120,8 +120,9 @@ export function StudentsTable({ result, options, sort, can }: Props) {
 
   const list = (key: string) => (params.get(key) ?? "").split(",").filter(Boolean);
   const single = (key: SingleFilter) => params.get(key) ?? ALL;
+  const incompleteOnly = params.get("incomplete") === "1";
   const activeFilters =
-    SINGLE_FILTERS.filter((k) => params.get(k)).length + (list("academic").length ? 1 : 0) + (list("account").length ? 1 : 0);
+    SINGLE_FILTERS.filter((k) => params.get(k)).length + (list("academic").length ? 1 : 0) + (list("account").length ? 1 : 0) + (incompleteOnly ? 1 : 0);
   const hasFilters = activeFilters > 0 || !!params.get("q");
 
   function clearAll() {
@@ -384,6 +385,17 @@ export function StudentsTable({ result, options, sort, can }: Props) {
           onChange={(v) => update({ account: v.join(",") || null })}
           options={ACCOUNT_STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] }))}
         />
+        <Button
+          variant={incompleteOnly ? "secondary" : "outline"}
+          size="sm"
+          className="h-8"
+          aria-pressed={incompleteOnly}
+          title="Missing contact, guardian, section, semester or date of birth"
+          onClick={() => update({ incomplete: incompleteOnly ? null : "1" })}
+        >
+          Incomplete profiles
+          {incompleteOnly && <X aria-hidden />}
+        </Button>
         {hasFilters && (
           <Button variant="ghost" size="sm" className="h-8" onClick={clearAll}>
             Clear filters{activeFilters > 0 ? ` (${activeFilters})` : ""} <X />

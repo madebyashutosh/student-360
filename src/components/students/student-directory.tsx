@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { StudentsTable } from "@/components/students/students-table";
 import type { Actor } from "@/lib/permissions/types";
 import { canAccessModule } from "@/modules/access";
@@ -43,7 +44,15 @@ export async function StudentDirectory({
         {SUMMARY_ITEMS.map((item) => (
           <div key={item.key} className="px-4 py-3">
             <dt className="text-xs text-muted-foreground">{item.label}</dt>
-            <dd className="text-2xl font-semibold tabular-nums">{summary[item.key].toLocaleString()}</dd>
+            <dd className="text-2xl font-semibold tabular-nums">
+              {item.key === "incomplete" ? (
+                <Link href="/students?incomplete=1" className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+                  {summary[item.key].toLocaleString()}
+                </Link>
+              ) : (
+                summary[item.key].toLocaleString()
+              )}
+            </dd>
             <p className="truncate text-xs text-muted-foreground">{item.hint}</p>
           </div>
         ))}

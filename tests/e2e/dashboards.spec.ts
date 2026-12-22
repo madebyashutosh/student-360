@@ -44,6 +44,25 @@ async function signIn(page: Page, who: string) {
   throw new Error(`could not sign in as ${who}`);
 }
 
+/** Every "View all" sits on the title line of its own card, flush with the card's right padding. */
+async function expectAlignedViewAll(page: Page) {
+  const issues = await page.evaluate(() => {
+    const out: string[] = [];
+    for (const card of document.querySelectorAll<HTMLElement>('[data-slot="card"][aria-labelledby^="w-"]')) {
+      const link = [...card.querySelectorAll<HTMLAnchorElement>("a")].find((a) => a.textContent?.trim().startsWith("View all"));
+      if (!link) continue;
+      const c = card.getBoundingClientRect();
+      const l = link.getBoundingClientRect();
+      const t = card.querySelector('[data-slot="card-title"]')!.getBoundingClientRect();
+      if (Math.abs(c.right - 16 - 1 - l.right) > 2) out.push(`right edge off by ${Math.round(c.right - 1 - 16 - l.right)}px in ${card.getAttribute("aria-labelledby")}`);
+      if (Math.abs(l.top + l.height / 2 - (t.top + t.height / 2)) > 3) out.push(`not on the title line in ${card.getAttribute("aria-labelledby")}`);
+      if (l.left < t.left) out.push(`overlaps title in ${card.getAttribute("aria-labelledby")}`);
+    }
+    return out;
+  });
+  expect(issues, "View all alignment").toEqual([]);
+}
+
 mkdirSync(OUT, { recursive: true });
 
 for (const { who, role, path } of ROLES) {
@@ -63,6 +82,7 @@ for (const { who, role, path } of ROLES) {
         await page.evaluate((t) => localStorage.setItem("theme", t), theme);
         await page.reload({ waitUntil: "networkidle" });
         await expect(page.locator("html")).toHaveClass(theme === "dark" ? /dark/ : /^(?!.*dark).*$/);
+        await expectAlignedViewAll(page);
         await page.screenshot({ path: `${OUT}/${role}-${vp.name}-${theme}.png`, fullPage: true });
       }
     }
@@ -89,4 +109,26 @@ test("Switch demo user signs in as another account through the real flow", async
   await expect(page).toHaveURL(/access-denied/);
   await page.getByRole("button", { name: "Account menu" }).click();
   await expect(page.getByText("faculty1.cse@demo.student360.example")).toBeVisible();
+});
+
+test("Incomplete-profile count opens the student list already filtered", async ({ page }) => {
+  await signIn(page, "admin");
+  await page.waitForLoadState("networkidle");
+  const notice = page.getByText(/student records? have incomplete profile details/);
+  await expect(notice).toBeVisible();
+  const expected = Number((await notice.innerText()).match(/^(\d+)/)?.[1]);
+  expect(expected).toBeGreaterThan(0);
+  await page.getByRole("link", { name: "Review" }).first().click();
+  await expect(page).toHaveURL(/\/students\?incomplete=1/);
+  const toggle = page.getByRole("button", { name: /Incomplete profiles/ });
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  // Count and rows agree: the table footer reports the same total as the dashboard.
+  await expect(page.getByText(new RegExp(`\\b${expected}\\b`)).first()).toBeVisible();
+  await page.screenshot({ path: `${OUT}/students-incomplete-filtered.png`, fullPage: true });
+  await page.reload();
+  await expect(page).toHaveURL(/incomplete=1/);
+  await expect(page.getByRole("button", { name: /Incomplete profiles/ })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: /Incomplete profiles/ }).click();
+  await expect(page).not.toHaveURL(/incomplete=1/);
+  await expect(page.getByRole("button", { name: /Incomplete profiles/ })).toHaveAttribute("aria-pressed", "false");
 });

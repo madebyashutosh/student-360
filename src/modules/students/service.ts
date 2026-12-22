@@ -77,6 +77,23 @@ function toStudentRow(u: ListedUser): StudentRow {
   };
 }
 
+/**
+ * The one definition of an incomplete student profile: a missing contact detail, date of birth, section, semester,
+ * department, or a guardian / emergency contact. Used by the summary count and the list filter so they always agree.
+ */
+export const INCOMPLETE_PROFILE_WHERE: Prisma.UserWhereInput = {
+  OR: [
+    { profile: { is: null } },
+    { profile: { phone: null } },
+    { profile: { departmentId: null } },
+    { studentProfile: { dateOfBirth: null } },
+    { studentProfile: { sectionId: null } },
+    { studentProfile: { semester: null } },
+    { studentProfile: { contacts: { none: { contactType: "GUARDIAN" } } } },
+    { studentProfile: { contacts: { none: { contactType: "EMERGENCY" } } } },
+  ],
+};
+
 function filterClauses(query: StudentListQuery): Prisma.UserWhereInput[] {
   const clauses: Prisma.UserWhereInput[] = [];
   if (query.q) {
@@ -107,6 +124,7 @@ function filterClauses(query: StudentListQuery): Prisma.UserWhereInput[] {
   if (query.account.length) {
     clauses.push({ profile: { status: { in: query.account as AccountStatus[] } } });
   }
+  if (query.incomplete) clauses.push(INCOMPLETE_PROFILE_WHERE);
   return clauses;
 }
 
@@ -154,18 +172,6 @@ export async function countStudents(actor: Actor): Promise<number> {
 
 export async function getStudentSummary(actor: Actor): Promise<StudentSummary> {
   await authorizeModule(actor, MODULE, "VIEW");
-  const incomplete: Prisma.UserWhereInput = {
-    OR: [
-      { profile: { is: null } },
-      { profile: { phone: null } },
-      { profile: { departmentId: null } },
-      { studentProfile: { dateOfBirth: null } },
-      { studentProfile: { sectionId: null } },
-      { studentProfile: { semester: null } },
-      { studentProfile: { contacts: { none: { contactType: "GUARDIAN" } } } },
-      { studentProfile: { contacts: { none: { contactType: "EMERGENCY" } } } },
-    ],
-  };
   const count = (...extra: Prisma.UserWhereInput[]) => prisma.user.count({ where: scopedWhere(actor, extra) });
   const academic = (statuses: AcademicStatus[]): Prisma.UserWhereInput => ({
     studentProfile: { academicStatus: { in: statuses } },
@@ -175,7 +181,7 @@ export async function getStudentSummary(actor: Actor): Promise<StudentSummary> {
     count(academic(["ACTIVE"])),
     count(academic(["GRADUATED"])),
     count(academic(["ON_LEAVE", "DISCONTINUED"])),
-    count(incomplete),
+    count(INCOMPLETE_PROFILE_WHERE),
   ]);
   return { total, active, graduated, inactive, incomplete: incompleteCount };
 }

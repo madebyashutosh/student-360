@@ -8,7 +8,7 @@ export function Sparkline({ values, className }: { values: number[]; className?:
   const span = max - min || 1;
   const points = values.map((v, i) => `${(i / (values.length - 1)) * W},${H - 2 - ((v - min) / span) * (H - 4)}`).join(" ");
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className={className ?? "h-6 w-[72px] text-informational"} aria-hidden>
+    <svg viewBox={`0 0 ${W} ${H}`} className={className ?? "h-6 w-[72px] text-informational/60"} aria-hidden>
       <polyline points={points} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );

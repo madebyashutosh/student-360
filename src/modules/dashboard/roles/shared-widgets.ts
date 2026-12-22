@@ -96,7 +96,7 @@ export function lowAttendanceWidget(a: AttendanceAnalytics, title: string): Widg
           student: s.institutionalId ? `${s.name} · ${s.institutionalId}` : s.name,
           section: s.section,
           attended: `${s.attended} / ${s.marked}`,
-          percent: { text: pct(s.percent, 1), tone: "error" as const, sort: s.percent ?? 0 },
+          percent: { text: pct(s.percent, 1), tone: s.percent !== null && s.percent < 60 ? ("error" as const) : ("warning" as const), sort: s.percent ?? 0 },
         },
       })),
     },

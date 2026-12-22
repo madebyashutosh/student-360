@@ -110,6 +110,8 @@ export const studentListQuerySchema = z.object({
   year: z.coerce.number().int().optional().catch(undefined),
   academic: csv,
   account: csv,
+  /** "1" limits the list to incomplete profiles (same definition as the summary count). */
+  incomplete: z.literal("1").optional().catch(undefined),
   sort: z.enum(STUDENT_SORT_KEYS).default("createdAt").catch("createdAt"),
   dir: z.enum(["asc", "desc"]).default("desc").catch("desc"),
   page: z.coerce.number().int().min(1).default(1).catch(1),
