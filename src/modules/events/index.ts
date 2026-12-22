@@ -1,6 +1,6 @@
 export * from "./schemas";
 export * from "./shared";
-export { cancelEvent, createEvent, getEvent, listEvents, searchEvents, updateEvent } from "./events";
+export { cancelEvent, createEvent, getEvent, listEvents, listUpcomingEvents, searchEvents, updateEvent } from "./events";
 export { addParticipants, getParticipation, listParticipation, removeParticipation, updateParticipation } from "./participation";
 export type { AddParticipantsResult } from "./participation";
 export { createAchievement, getAchievement, getAchievementHistory, listAchievements, resubmitAchievement, submitAchievement, updateAchievement } from "./achievements";

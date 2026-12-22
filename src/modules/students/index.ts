@@ -2,6 +2,7 @@ export {
   changeAcademicStatus,
   countStudents,
   createStudent,
+  getProfileCompletion,
   getStudentFilterOptions,
   getStudentProfile,
   getStudentSummary,

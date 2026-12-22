@@ -234,3 +234,84 @@ export async function saveClassProgress(actor: Actor, lectureId: string, input: 
   });
   return getClassProgress(actor, lectureId);
 }
+
+export interface RecentClassProgress {
+  lectureId: string;
+  date: string;
+  subjectCode: string;
+  subjectName: string;
+  sectionName: string;
+  /** Syllabus subtopics recorded as taught in the class (planned syllabus). */
+  subtopics: number;
+  /** Topics taught that are outside the syllabus (actual teaching). */
+  extras: number;
+  note: string | null;
+}
+
+export interface UnrecordedClass {
+  lectureId: string;
+  date: string;
+  subjectCode: string;
+  subjectName: string;
+  sectionName: string;
+}
+
+export interface TeacherProgressSummary {
+  windowDays: number;
+  recent: RecentClassProgress[];
+  /** Classes already held in the window with no class progress recorded. */
+  unrecordedTotal: number;
+  unrecorded: UnrecordedClass[];
+}
+
+/** The signed-in teacher's own recent class progress and held classes still waiting for it. Never reaches other teachers' classes. */
+export async function getTeacherProgressSummary(actor: Actor, options: { windowDays?: number; take?: number } = {}): Promise<TeacherProgressSummary> {
+  await authorizeSchedule(actor, "VIEW", "schedule:complete");
+  const windowDays = options.windowDays ?? 14;
+  const take = options.take ?? 5;
+  const today = todayIso();
+  const from = new Date(`${today}T00:00:00.000Z`);
+  from.setUTCDate(from.getUTCDate() - windowDays);
+  const unrecordedWhere = { facultyId: actor.userId, status: { in: ["SCHEDULED", "COMPLETED"] as ("SCHEDULED" | "COMPLETED")[] }, date: { gte: from, lt: toDbDate(today) }, classProgress: { is: null } };
+
+  const [rows, unrecordedTotal, unrecorded] = await Promise.all([
+    prisma.classProgress.findMany({
+      where: { facultyId: actor.userId },
+      orderBy: [{ actualDate: "desc" }, { updatedAt: "desc" }],
+      take,
+      select: {
+        lectureId: true,
+        actualDate: true,
+        note: true,
+        extras: { where: { voidedAt: null }, select: { id: true } },
+        lecture: { select: { subject: { select: { code: true, name: true } }, section: { select: { name: true } } } },
+      },
+    }),
+    prisma.lectureSession.count({ where: unrecordedWhere }),
+    prisma.lectureSession.findMany({
+      where: unrecordedWhere,
+      orderBy: [{ date: "asc" }, { startMinutes: "asc" }],
+      take,
+      select: { id: true, date: true, subject: { select: { code: true, name: true } }, section: { select: { name: true } } },
+    }),
+  ]);
+  const covered = rows.length
+    ? await prisma.teachingProgressRecord.groupBy({ by: ["lectureId"], where: { lectureId: { in: rows.map((r) => r.lectureId) }, voidedAt: null }, _count: { _all: true } })
+    : [];
+  const coveredBy = new Map(covered.map((c) => [c.lectureId, c._count._all]));
+  return {
+    windowDays,
+    recent: rows.map((r) => ({
+      lectureId: r.lectureId,
+      date: isoDate(r.actualDate),
+      subjectCode: r.lecture.subject.code,
+      subjectName: r.lecture.subject.name,
+      sectionName: r.lecture.section.name,
+      subtopics: coveredBy.get(r.lectureId) ?? 0,
+      extras: r.extras.length,
+      note: r.note,
+    })),
+    unrecordedTotal,
+    unrecorded: unrecorded.map((l) => ({ lectureId: l.id, date: isoDate(l.date), subjectCode: l.subject.code, subjectName: l.subject.name, sectionName: l.section.name })),
+  };
+}

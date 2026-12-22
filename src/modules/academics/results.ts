@@ -368,6 +368,53 @@ export async function getAcademicDashboard(actor: Actor, filters: AcademicFilter
   };
 }
 
+export interface ResultCompleteness {
+  activeStudents: number;
+  /** Active students past their first semester with no published result for the semester they last completed. */
+  missingLatestSemester: number;
+  /** Per examination semester: how many results are published and how many still wait as drafts. */
+  bySemester: { semester: number; published: number; drafts: number }[];
+}
+
+/** Result completion for the actor's own students and examinations (department-scoped for department staff). */
+export async function getResultCompleteness(actor: Actor): Promise<ResultCompleteness> {
+  await authorizeAcademics(actor, "VIEW", "academics:read", {});
+  assertStaff(actor);
+  const examScope = departmentScope(actor, "academics:read");
+  const students = await prisma.studentProfile.findMany({
+    where: { academicStatus: "ACTIVE", user: studentWhere(actor, {}) },
+    select: { userId: true, semester: true },
+    take: 5000,
+  });
+  const ids = students.map((s) => s.userId);
+  const [groups, exams, covered] = await Promise.all([
+    prisma.subjectResult.groupBy({
+      by: ["examinationId", "publication"],
+      where: { studentId: { in: ids }, ...(examScope ? { examination: { departmentId: { in: examScope } } } : {}) },
+      _count: { _all: true },
+    }),
+    prisma.examination.findMany({ where: examScope ? { departmentId: { in: examScope } } : {}, select: { id: true, semester: true } }),
+    prisma.subjectResult.findMany({
+      where: { studentId: { in: ids }, publication: "PUBLISHED" },
+      select: { studentId: true, examination: { select: { semester: true } } },
+      distinct: ["studentId", "examinationId"],
+    }),
+  ]);
+  const semesterOf = new Map(exams.map((e) => [e.id, e.semester]));
+  const bySemester = new Map<number, { semester: number; published: number; drafts: number }>();
+  for (const g of groups) {
+    const semester = semesterOf.get(g.examinationId);
+    if (semester === undefined) continue;
+    const row = bySemester.get(semester) ?? { semester, published: 0, drafts: 0 };
+    if (g.publication === "PUBLISHED") row.published += g._count._all;
+    else row.drafts += g._count._all;
+    bySemester.set(semester, row);
+  }
+  const have = new Set(covered.map((c) => `${c.studentId}:${c.examination.semester}`));
+  const missing = students.filter((s) => s.semester !== null && s.semester > 1 && !have.has(`${s.userId}:${s.semester - 1}`)).length;
+  return { activeStudents: students.length, missingLatestSemester: missing, bySemester: [...bySemester.values()].sort((a, b) => a.semester - b.semester) };
+}
+
 export async function getAcademicFilterOptions(actor: Actor): Promise<AcademicFilterOptions> {
   await authorizeAcademics(actor, "VIEW", "academics:read", {});
   assertStaff(actor);

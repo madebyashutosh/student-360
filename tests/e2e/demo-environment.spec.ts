@@ -83,7 +83,7 @@ test.describe("sign-in and dashboards", () => {
     test(`${who} signs in and lands on the ${heading}`, async ({ page }) => {
       await signIn(page, who);
       await expect(page).toHaveURL(url);
-      await expect(page.locator("h1").first()).toHaveText(heading);
+      await expect(page.locator("h1").first()).toContainText(heading.includes("Coordinator") ? heading : /Good (morning|afternoon|evening),/);
     });
   }
 });

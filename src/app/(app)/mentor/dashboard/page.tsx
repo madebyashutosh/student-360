@@ -1,5 +1,11 @@
-import { RoleDashboard } from "@/components/dashboard/role-dashboard";
+import type { Metadata } from "next";
+import { DashboardView } from "@/components/dashboard/dashboard-view";
+import { requireRoleDashboard } from "@/modules/access";
+import { getDashboard } from "@/modules/dashboard";
 
-export default function Page() {
-  return <RoleDashboard role="MENTOR" />;
+export const metadata: Metadata = { title: "Mentoring dashboard · Student 360" };
+
+export default async function Page() {
+  const actor = await requireRoleDashboard("MENTOR");
+  return <DashboardView data={await getDashboard(actor, "MENTOR")} />;
 }

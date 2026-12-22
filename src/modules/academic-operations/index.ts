@@ -44,5 +44,5 @@ export { emitScheduleEvent, onScheduleEvent } from "./events";
 export type { ScheduleEvent, ScheduleEventType } from "./events";
 export { defaultPeriod, getExtraClassReport, getProgressReport, PAGE_SIZE } from "./reporting";
 export type { ExtraBreakdownRow, ExtraClassReport, ExtraClassRow, ProgressReport } from "./reporting";
-export { getClassProgress, saveClassProgress } from "./class-progress";
-export type { ClassProgressSubtopic, ClassProgressTopic, ClassProgressView, SubtopicStanding, TopicStanding } from "./class-progress";
+export { getClassProgress, getTeacherProgressSummary, saveClassProgress } from "./class-progress";
+export type { ClassProgressSubtopic, ClassProgressTopic, ClassProgressView, RecentClassProgress, SubtopicStanding, TeacherProgressSummary, TopicStanding, UnrecordedClass } from "./class-progress";

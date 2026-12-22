@@ -23,13 +23,14 @@ import type { CreateStudentInput, StudentListQuery, UpdateStudentInput } from ".
 import type {
   AcademicStatus,
   ContactView,
+  ProfileCompletion,
   StudentFilterOptions,
   StudentListResult,
   StudentRow,
   StudentSummary,
   TimelineEvent,
 } from "./shared";
-import { ACADEMIC_STATUS_LABELS } from "./shared";
+import { ACADEMIC_STATUS_LABELS, scoreProfileCompletion } from "./shared";
 
 const MODULE = "students";
 const auditActor = (actor: Actor) => ({ id: actor.userId, label: actor.email });
@@ -606,5 +607,29 @@ export async function reassignSection(actor: Actor, input: { studentIds: string[
       changes: { sectionId: section.id, studentIds: moving.map((s) => s.userId) },
     });
     return { moved: moving.length };
+  });
+}
+
+/** How complete one student's profile is. Readable by whoever may read the student (a student: themself). */
+export async function getProfileCompletion(actor: Actor, id: string): Promise<ProfileCompletion> {
+  await authorizeStudentRead(actor, id);
+  const user = await prisma.user.findUnique({
+    where: { id },
+    select: {
+      profile: { select: { phone: true, photoKey: true } },
+      studentProfile: { select: { personalEmail: true, dateOfBirth: true, gender: true, sectionId: true, semester: true, contacts: { select: { contactType: true } } } },
+    },
+  });
+  const sp = user?.studentProfile;
+  if (!sp) throw AppError.notFound("Student not found");
+  return scoreProfileCompletion({
+    photo: !!user?.profile?.photoKey,
+    phone: !!user?.profile?.phone,
+    personalEmail: !!sp.personalEmail,
+    dateOfBirth: !!sp.dateOfBirth,
+    gender: !!sp.gender,
+    guardian: sp.contacts.some((c) => c.contactType === "GUARDIAN"),
+    emergency: sp.contacts.some((c) => c.contactType === "EMERGENCY"),
+    section: !!sp.sectionId && sp.semester !== null,
   });
 }

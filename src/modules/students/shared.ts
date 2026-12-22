@@ -99,3 +99,41 @@ export interface TimelineEvent {
   /** Verification state for entries that go through verification; none of the current sources do. */
   verification: "verified" | "pending" | null;
 }
+
+export interface ProfileCompletionItem {
+  key: string;
+  label: string;
+  done: boolean;
+}
+
+export interface ProfileCompletion {
+  percent: number;
+  completed: number;
+  total: number;
+  items: ProfileCompletionItem[];
+}
+
+/** Pure scoring of what a complete student profile holds; kept apart from the query so it is testable. */
+export function scoreProfileCompletion(facts: {
+  photo: boolean;
+  phone: boolean;
+  personalEmail: boolean;
+  dateOfBirth: boolean;
+  gender: boolean;
+  guardian: boolean;
+  emergency: boolean;
+  section: boolean;
+}): ProfileCompletion {
+  const items: ProfileCompletionItem[] = [
+    { key: "photo", label: "Profile photo", done: facts.photo },
+    { key: "phone", label: "Phone number", done: facts.phone },
+    { key: "personalEmail", label: "Personal email", done: facts.personalEmail },
+    { key: "dateOfBirth", label: "Date of birth", done: facts.dateOfBirth },
+    { key: "gender", label: "Gender", done: facts.gender },
+    { key: "guardian", label: "Guardian contact", done: facts.guardian },
+    { key: "emergency", label: "Emergency contact", done: facts.emergency },
+    { key: "section", label: "Section and semester", done: facts.section },
+  ];
+  const completed = items.filter((i) => i.done).length;
+  return { percent: Math.round((completed / items.length) * 100), completed, total: items.length, items };
+}

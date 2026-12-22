@@ -24,7 +24,8 @@ export {
 export type { ReportGroup } from "./summary";
 export { buildAttendanceTemplate, commitAttendanceImport, previewAttendanceImport } from "./import";
 export { exportEligibilityCsv, exportReportCsv, toCsv } from "./export";
-export { correctLectureAttendance, getAttendanceHistory, getLectureAttendance, getMySections, getTeacherClasses, markLectureAttendance } from "./teaching";
+export { correctLectureAttendance, getAttendanceHistory, getLectureAttendance, getMySections, getTeacherClasses, getTeacherSubmissionStatus, markLectureAttendance } from "./teaching";
+export type { TeacherSubmissionRow } from "./teaching";
 export { isTeacherOnly } from "./scope";
 export { getAttendanceAnalytics } from "./analytics";
 export type { AnalyticsOptions, AnalyticsScopeKind, AnalyticsStudent, AttendanceAnalytics, MissingSubmission } from "./analytics";

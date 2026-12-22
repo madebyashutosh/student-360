@@ -6,6 +6,8 @@
 **Password for every account:** `Student360@Demo1` (override with `DEMO_SEED_PASSWORD` before seeding).
 **Domain:** `@demo.student360.example`. All accounts are active and sign in through the normal `/login` page.
 
+**Switching:** while signed in as any demo account (development only), the profile menu has *Switch demo user*, which signs in as another persona through the normal flow. See [dashboard module](modules/dashboard.md).
+
 ## Staff accounts
 
 | Email | Name | Role | Department | Scope | What to explore |

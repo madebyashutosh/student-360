@@ -74,6 +74,14 @@ export async function listEvents(actor: Actor, query: EventListQuery): Promise<P
   return pageOf(rows.map((r) => toView(r, people, [])), total, page, query.pageSize);
 }
 
+/** Ongoing and upcoming (not cancelled) events, soonest first: the institutional calendar ahead. */
+export async function listUpcomingEvents(actor: Actor, limit = 20): Promise<EventView[]> {
+  await authorizeBrowse(actor);
+  const rows = await prisma.event.findMany({ where: { cancelledAt: null, endDate: { gte: todayUtc() } }, include, orderBy: [{ startDate: "asc" }, { id: "asc" }], take: Math.min(Math.max(limit, 1), 50) });
+  const people = await personMap(rows.map((r) => r.createdById));
+  return rows.map((r) => toView(r, people, []));
+}
+
 async function loadEvent(id: string): Promise<EventRow> {
   const row = await prisma.event.findUnique({ where: { id }, include });
   if (!row) throw AppError.notFound("Event not found");

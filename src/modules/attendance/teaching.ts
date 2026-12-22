@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db/prisma";
 import { AppError } from "@/lib/errors/app-error";
 import type { Actor } from "@/lib/permissions/types";
 import type { LectureCorrectionInput, MarkInput } from "./schemas";
-import { authorizeAttendance, authorizeSessionWrite, clampSlot, hasUnrestrictedWrite } from "./scope";
+import { authorizeAttendance, authorizeSessionWrite, clampSlot, departmentScope, hasUnrestrictedWrite } from "./scope";
 import { applyCorrection, createSession, loadRoster, queryAssignments, saveDraftMarks, sessionSelect, submitSession, toDate } from "./sessions";
 import {
   ATTENDED_STATUSES,
@@ -262,4 +262,63 @@ export async function getAttendanceHistory(actor: Actor, query: { subjectId?: st
       status: r.status,
     })),
   };
+}
+
+export interface TeacherSubmissionRow {
+  facultyId: string;
+  name: string;
+  /** Classes that have taken place (up to and including today) in the window. */
+  held: number;
+  submitted: number;
+  /** Marks saved but never submitted. Not counted as absences. */
+  drafts: number;
+  /** Past classes with nothing saved. Not counted as absences. */
+  missed: number;
+  /** Today's classes still waiting; not yet late. */
+  pendingToday: number;
+  /** Oldest class date still without a submission. */
+  oldestOutstanding: string | null;
+}
+
+/**
+ * Teacher-wise attendance submission status over the last `days` days, for staff who read attendance beyond their own
+ * classes (department-scoped for HoDs, all for administrators). Only the state of the submission is reported.
+ */
+export async function getTeacherSubmissionStatus(actor: Actor, days = 14): Promise<TeacherSubmissionRow[]> {
+  await authorizeAttendance(actor, "VIEW", "attendance:read", {});
+  const departments = departmentScope(actor, "attendance:read");
+  if (departments !== undefined && departments.length === 0) throw AppError.forbidden();
+  const today = todayIso();
+  const from = new Date(`${today}T00:00:00.000Z`);
+  from.setUTCDate(from.getUTCDate() - Math.max(1, Math.min(days, 60)) + 1);
+  const lectures = await prisma.lectureSession.findMany({
+    where: {
+      status: { in: [...COUNTED] },
+      date: { gte: from, lte: toDate(today) },
+      ...(departments ? { section: { program: { departmentId: { in: departments } } } } : {}),
+    },
+    select: lectureSelect,
+  });
+  const sessions = await sessionsFor(lectures);
+  const rows = new Map<string, TeacherSubmissionRow>();
+  for (const l of lectures) {
+    const row = rows.get(l.facultyId) ?? { facultyId: l.facultyId, name: l.facultyId, held: 0, submitted: 0, drafts: 0, missed: 0, pendingToday: 0, oldestOutstanding: null };
+    const date = isoDate(l.date);
+    const state = stateOf(date, sessions.get(l.id), today);
+    row.held += 1;
+    if (state === "DONE") row.submitted += 1;
+    else {
+      if (state === "DRAFT") row.drafts += 1;
+      else if (state === "PENDING") row.pendingToday += 1;
+      else row.missed += 1;
+      if (state !== "PENDING" && (!row.oldestOutstanding || date < row.oldestOutstanding)) row.oldestOutstanding = date;
+    }
+    rows.set(l.facultyId, row);
+  }
+  const users = await prisma.user.findMany({ where: { id: { in: [...rows.keys()] } }, select: { id: true, name: true } });
+  for (const u of users) {
+    const row = rows.get(u.id);
+    if (row) row.name = u.name;
+  }
+  return [...rows.values()].sort((a, b) => b.missed + b.drafts - (a.missed + a.drafts) || a.name.localeCompare(b.name));
 }

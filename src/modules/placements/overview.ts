@@ -5,6 +5,7 @@ import type { Actor } from "@/lib/permissions/types";
 import { and, authorizeList, readScope } from "./scope";
 import type { OverviewFilter } from "./schemas";
 import {
+  PLACED_STATUSES,
   PLACEMENT_STATUSES,
   VERIFICATION_STATUSES,
   isPlacedRecord,
@@ -103,4 +104,41 @@ export async function getPlacementOverview(actor: Actor, filter: OverviewFilter)
     scopeLabel: unrestricted ? "All students" : "Your department",
     ...summarize(rows),
   };
+}
+
+export interface PlacementBatchRow {
+  admissionYear: number;
+  /** Students of the batch still studying or graduated. */
+  students: number;
+  /** Distinct students of the batch holding a placed offer. */
+  placed: number;
+}
+
+export interface PlacementDashboardExtras {
+  batches: PlacementBatchRow[];
+  /** Placed-status records (not rejected) that have no supporting document. */
+  placedWithoutDocument: number;
+  /** Joined records that do not say when the student joined. */
+  joinedWithoutJoiningYear: number;
+}
+
+/** Batch-wise placement rate and data-completeness counts, limited to the students the viewer may read. */
+export async function getPlacementDashboardExtras(actor: Actor): Promise<PlacementDashboardExtras> {
+  const scoped = await authorizeList(actor);
+  if (actor.roles.every((r) => r === "STUDENT")) throw AppError.forbidden();
+  const scope = readScope(scoped);
+  const placedWhere = and<Prisma.PlacementRecordWhereInput>(scope, { status: { in: [...PLACED_STATUSES] }, verificationStatus: { not: "REJECTED" } });
+  const [students, placedRecords, placedWithoutDocument, joinedWithoutJoiningYear] = await Promise.all([
+    prisma.studentProfile.groupBy({ by: ["admissionYear"], where: and<Prisma.StudentProfileWhereInput>(scope.student, { academicStatus: { in: ["ACTIVE", "GRADUATED"] } }), _count: { _all: true } }),
+    prisma.placementRecord.findMany({ where: placedWhere, select: { studentId: true, student: { select: { admissionYear: true } } }, distinct: ["studentId"] }),
+    prisma.placementRecord.count({ where: { ...placedWhere, documents: { none: { removedAt: null } } } }),
+    prisma.placementRecord.count({ where: and<Prisma.PlacementRecordWhereInput>(scope, { status: "JOINED", joiningYear: null }) }),
+  ]);
+  const placed = new Map<number, number>();
+  for (const r of placedRecords) placed.set(r.student.admissionYear, (placed.get(r.student.admissionYear) ?? 0) + 1);
+  const years = new Set([...students.map((s) => s.admissionYear), ...placed.keys()]);
+  const batches = [...years]
+    .sort((a, b) => b - a)
+    .map((admissionYear) => ({ admissionYear, students: students.find((s) => s.admissionYear === admissionYear)?._count._all ?? 0, placed: placed.get(admissionYear) ?? 0 }));
+  return { batches, placedWithoutDocument, joinedWithoutJoiningYear };
 }
