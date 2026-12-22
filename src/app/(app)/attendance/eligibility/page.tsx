@@ -10,7 +10,9 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { redirect } from "next/navigation";
 import { canAccessModule, requireModulePage } from "@/modules/access";
+import { isTeacherOnly } from "@/modules/attendance";
 import { ELIGIBILITY_LABELS, ELIGIBILITY_STATUSES, attendanceFilterSchema, getAttendanceFilterOptions, getEligibilityReport } from "@/modules/attendance";
 
 export const metadata: Metadata = { title: "Eligibility · Student 360" };
@@ -19,6 +21,8 @@ const DISPLAY_LIMIT = 300;
 
 export default async function EligibilityPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const actor = await requireModulePage("attendance", "VIEW");
+  // Teachers work from their own classes only; the institution-wide screens are not for them.
+  if (isTeacherOnly(actor)) redirect("/attendance");
   const raw = await searchParams;
   const view = raw.view === "semester" ? "semester" : "subject";
   const filters = attendanceFilterSchema.parse(raw);

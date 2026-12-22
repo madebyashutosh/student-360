@@ -18,3 +18,22 @@ Students → **Bulk add** and User Management → Users → **Bulk add** import 
 ## Program, Section and admission year
 
 A student is placed in a **Section** (`sectionId`); the **program** is derived from the section (`section.program`) and the section's `admissionYear` must match the student's own `admissionYear` (application-level validation). The create/edit form picks Department → Program → Section (only sections of that program and year are offered). The directory filters are School, Department, Program, Admission year, Section and Semester (URL params `school, dept, program, year, section, semester`) and the table shows Program and Section; the profile shows "Section A · 2025". Invalid cross-program or assignments with a mismatched admission year are rejected (400) on create, edit, import and `POST /api/v1/students/reassign-section`. Admission and expected graduation years are never dropped; historical mapping rows keep the section they were recorded with. Bulk import columns: Department, Program, Section, Semester. See `docs/modules/institution.md`.
+
+## Student 360 dossier (`/students/:id`, Overview tab)
+
+The Overview is a single ordered record, composed in `src/components/students/overview/` and `highlights/`: identity header, achievements and recognition (only when any exist), academic profile (CGPA, trend, semester and subject results), attendance (overall, per semester and subject, required level), mentoring summary, events, placement, institutional journey, and a collapsed "Complete record" (personal, guardian, emergency, admission, account, verification). The other tabs remain the detailed module views.
+
+No endpoints or tables were added. Every chapter reads through its module's service via request-cached loaders (`overview/loaders.ts`), so module access and student scope apply as on that module's tab; a chapter for a module the viewer cannot open is absent.
+
+- **Recognition is optional:** with no verified achievements or active recognitions the chapter does not render at all, with no empty state and no indicator. Verified achievements and institution-issued recognition are labelled separately.
+- **Privacy:** no mentoring notes or intervention descriptions (counts only), no placement compensation, no conduct data. Staff with a conduct grant get a text link to the register under "Related records".
+- **Not in the data model:** address, placement applications and internships, resolved-intervention counts on the profile view, graduation date, programme length. They are not shown or estimated.
+- **Journey:** dated verified records only (admission, published results, achievements, recognitions, participation, mentor assignment, verified placement offers by year).
+
+### Profile tabs
+
+Seven tabs, consolidated from eleven: **Overview**, **Personal & Family** (personal, guardian, emergency), **Academics** (academic records and attendance, charts first), **Mentoring & Support**, **Engagement & Achievements** (events, achievements, recognition), **Career & Placement**, **More** (admission, account, governance, references, activity timeline). A tab appears only if the viewer can open at least one of its modules. The previous ids (`contacts`, `attendance`, `events`, `recognition`, `references`, `timeline`) still resolve to the tab that now holds them (`overview/profile-tabs.ts`), so existing links and filter URLs keep working. Mentoring stays separate because of its confidentiality rules and write actions. Motion is limited to a one-time chart/bar entry, a count-up that plays once per browser session, and a short tab fade; all of it is disabled under reduced motion.
+
+### Academics tab (academic record)
+
+The Academics tab is a single report-card layout (`overview/academic-report.tsx`): CGPA-led summary, a semester transcript (newest first, latest emphasised, each semester expands to its subject results), one SGPA/CGPA progression chart (shown from three semesters), and collapsed sections for backlogs, staff-only unpublished results, subject allocation and programme history. Attendance is a short summary linking to `/attendance/students/:id` (full history and corrections stay there). Data and permissions come from the existing academics and attendance services; a missing SGPA is never treated as zero (`transcript-data.ts`).

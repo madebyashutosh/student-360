@@ -263,3 +263,16 @@
     animation: ops-ring 800ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 }
+
+/* Student 360 overview: one-shot line draw for the SGPA trend. Disabled under reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes ops-draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+  }
+  .ops-draw {
+    stroke-dasharray: 1;
+    animation: ops-draw 800ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+}

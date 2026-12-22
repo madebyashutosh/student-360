@@ -87,7 +87,7 @@ function ResultsTable({ results, onEdit }: { results: ResultView[]; onEdit?: (r:
   );
 }
 
-function SemesterCards({ blocks, onEdit, draft }: { blocks: SemesterBlock[]; onEdit?: (r: ResultView) => void; draft?: boolean }) {
+export function SemesterCards({ blocks, onEdit, draft }: { blocks: SemesterBlock[]; onEdit?: (r: ResultView) => void; draft?: boolean }) {
   const [open, setOpen] = useState<Set<number>>(() => new Set(blocks.slice(-1).map((b) => b.semester)));
   if (blocks.length === 0) {
     return <EmptyState icon={ChevronDown} title={draft ? "No draft results" : "No published results yet"} description={draft ? "Uploaded marks appear here until they are published." : "Results appear here once the examination office publishes them."} />;
@@ -119,7 +119,7 @@ function SemesterCards({ blocks, onEdit, draft }: { blocks: SemesterBlock[]; onE
   );
 }
 
-function EditResultDialog({ result, onClose }: { result: ResultView | null; onClose: () => void }) {
+export function EditResultDialog({ result, onClose }: { result: ResultView | null; onClose: () => void }) {
   const router = useRouter();
   const [marks, setMarks] = useState("");
   const [grade, setGrade] = useState("");
@@ -174,7 +174,7 @@ function EditResultDialog({ result, onClose }: { result: ResultView | null; onCl
   );
 }
 
-function AllocationPanel({ record, subjects }: { record: StudentAcademicRecord; subjects: SubjectView[] }) {
+export function AllocationPanel({ record, subjects }: { record: StudentAcademicRecord; subjects: SubjectView[] }) {
   const router = useRouter();
   const [subjectId, setSubjectId] = useState("");
   const [semester, setSemester] = useState(String(record.overview.student.currentSemester ?? 1));

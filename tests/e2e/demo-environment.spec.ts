@@ -94,7 +94,8 @@ test.describe("pages render with data", () => {
     const persona = await studentId("Aarav Sharma");
     const pages: [string, RegExp][] = [
       ["/students", /Students/],
-      [`/students/${persona.id}?tab=overview`, /Record governance/],
+      [`/students/${persona.id}?tab=overview`, /Institutional journey/],
+      [`/students/${persona.id}?tab=more`, /Record governance/],
       [`/students/${persona.id}?tab=academics`, /Academic/i],
       [`/students/${persona.id}?tab=attendance`, /Attendance/i],
       [`/students/${persona.id}?tab=events`, /Events/i],
@@ -123,9 +124,9 @@ test.describe("pages render with data", () => {
 
   test("a student sees their own profile, with verification status but no staff provenance", async ({ page }) => {
     await signIn(page, "meera.iyer");
-    await page.goto("/students/" + (await studentId("Meera Iyer")).id + "?tab=overview");
-    await expect(page.locator("body")).toContainText("Verification status of submitted records");
-    await expect(page.locator("body")).not.toContainText("Record source");
+    await page.goto("/students/" + (await studentId("Meera Iyer")).id + "?tab=more");
+    await expect(page.locator("body")).toContainText("Record governance");
+    await expect(page.locator("body")).not.toContainText("Created by");
     await page.goto("/events/my-achievements");
     await expect(page.locator("body")).toContainText(/AWS Certified Cloud Practitioner/);
     await expect(page.locator("body")).toContainText(/Correction requested/i);

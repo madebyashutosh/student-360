@@ -6,9 +6,10 @@ import type { Actor } from "@/lib/permissions/types";
 import { recordAudit } from "@/modules/audit";
 import { assertSemesterConfigured, loadStructure } from "@/modules/institution";
 import type { CorrectionInput, MarkInput, SessionInput, SessionListQuery } from "./schemas";
-import { actorLabel, auditActor, authorizeAttendance, authorizeSessionWrite, departmentScope, hasUnrestrictedWrite } from "./scope";
+import { actorLabel, assertAssigned, assertOwnScheduledClass, auditActor, authorizeAttendance, authorizeSessionWrite, departmentScope, hasUnrestrictedWrite, isTeacherOnly } from "./scope";
 import {
   ATTENDED_STATUSES,
+  MAX_SLOT,
   isoDate,
   type AssignmentView,
   type AttendanceOptions,
@@ -22,7 +23,7 @@ import { sectionTitle } from "@/modules/institution/shared";
 
 const PAGE_SIZE = 25;
 
-const sessionSelect = {
+export const sessionSelect = {
   id: true,
   subjectId: true,
   sectionId: true,
@@ -39,9 +40,9 @@ const sessionSelect = {
   records: { select: { status: true } },
 } satisfies Prisma.AttendanceSessionSelect;
 
-type SessionRow = Prisma.AttendanceSessionGetPayload<{ select: typeof sessionSelect }>;
+export type SessionRow = Prisma.AttendanceSessionGetPayload<{ select: typeof sessionSelect }>;
 
-function toSessionView(s: SessionRow): SessionView {
+export function toSessionView(s: SessionRow): SessionView {
   return {
     id: s.id,
     subjectId: s.subjectId,
@@ -64,7 +65,7 @@ function toSessionView(s: SessionRow): SessionView {
   };
 }
 
-const toDate = (value: string) => new Date(`${value}T00:00:00.000Z`);
+export const toDate = (value: string) => new Date(`${value}T00:00:00.000Z`);
 
 function assertNotFuture(date: string) {
   const limit = Date.now() + 24 * 60 * 60 * 1000;
@@ -184,6 +185,7 @@ export async function createSession(actor: Actor, input: SessionInput): Promise<
   assertNotFuture(input.date);
   const { departmentId } = await resolveSessionContext(prisma, input);
   await authorizeSessionWrite(actor, "CREATE", { subjectId: input.subjectId, departmentId, sectionId: input.sectionId, academicYear: input.academicYear });
+  if (isTeacherOnly(actor)) await assertOwnScheduledClass(actor, { subjectId: input.subjectId, sectionId: input.sectionId, date: input.date, slot: input.slot }, MAX_SLOT);
 
   const where = { subjectId_sectionId_sessionDate_slot: { subjectId: input.subjectId, sectionId: input.sectionId, sessionDate: toDate(input.date), slot: input.slot } };
   const existing = await prisma.attendanceSession.findUnique({ where, select: sessionSelect });
@@ -227,8 +229,10 @@ export async function createSession(actor: Actor, input: SessionInput): Promise<
 export async function listSessions(actor: Actor, query: SessionListQuery): Promise<{ items: SessionView[]; total: number; page: number; pageSize: number }> {
   await authorizeAttendance(actor, "VIEW", "attendance:read", {});
   const scope = departmentScope(actor, "attendance:read");
+  const assigned = isTeacherOnly(actor) ? await prisma.facultySubjectAssignment.findMany({ where: { facultyId: actor.userId }, select: { subjectId: true, sectionId: true, academicYear: true } }) : null;
   const where: Prisma.AttendanceSessionWhereInput = {
     ...(scope ? { section: { program: { departmentId: { in: scope } } } } : {}),
+    ...(assigned ? { OR: assigned.length ? assigned : [{ id: "00000000-0000-0000-0000-000000000000" }] } : {}),
     ...(query.subjectId ? { subjectId: query.subjectId } : {}),
     ...(query.sectionId ? { sectionId: query.sectionId } : {}),
     ...(query.semester ? { semester: query.semester } : {}),
@@ -255,8 +259,11 @@ async function loadSession(id: string) {
 }
 
 /** Students on the session's roster: active in the section and allocated the subject for the semester. */
-async function loadRoster(session: SessionRow, db: Prisma.TransactionClient | typeof prisma = prisma): Promise<RosterEntry[]> {
-  const records = await db.attendanceRecord.findMany({ where: { sessionId: session.id }, select: { studentId: true, status: true } });
+export async function loadRoster(
+  session: { id: string | null; sectionId: string; subjectId: string; semester: number },
+  db: Prisma.TransactionClient | typeof prisma = prisma,
+): Promise<RosterEntry[]> {
+  const records = session.id ? await db.attendanceRecord.findMany({ where: { sessionId: session.id }, select: { studentId: true, status: true } }) : [];
   const recorded = new Map(records.map((r) => [r.studentId, r.status]));
   const students = await db.studentProfile.findMany({
     where: {
@@ -275,6 +282,7 @@ async function loadRoster(session: SessionRow, db: Prisma.TransactionClient | ty
 export async function getSessionDetail(actor: Actor, id: string): Promise<SessionDetail> {
   const row = await loadSession(id);
   await authorizeAttendance(actor, "VIEW", "attendance:read", { departmentId: row.section.program.departmentId });
+  if (isTeacherOnly(actor)) await assertAssigned(actor, { subjectId: row.subjectId, sectionId: row.sectionId, academicYear: row.academicYear });
   const scope = { subjectId: row.subjectId, departmentId: row.section.program.departmentId, sectionId: row.sectionId, academicYear: row.academicYear };
   const can = async (action: "CREATE" | "EDIT") => {
     try {
@@ -370,40 +378,44 @@ export async function submitSession(actor: Actor, id: string, input: MarkInput):
   return toSessionView(await loadSession(id));
 }
 
+/** One recorded change to a submitted session, inside the caller's transaction. */
+export async function applyCorrection(tx: Prisma.TransactionClient, actor: Actor, row: SessionRow, input: CorrectionInput): Promise<CorrectionView> {
+  const id = row.id;
+  const roster = await loadRoster(row, tx);
+  if (!roster.some((r) => r.studentId === input.studentId)) throw AppError.validation("This student is not on the session's roster");
+  const current = await tx.attendanceRecord.findUnique({ where: { sessionId_studentId: { sessionId: id, studentId: input.studentId } } });
+  if (current?.status === input.status) throw AppError.validation("The record already has this status");
+  if (current) await tx.attendanceRecord.update({ where: { id: current.id }, data: { status: input.status, updatedById: actor.userId } });
+  else await tx.attendanceRecord.create({ data: { sessionId: id, studentId: input.studentId, status: input.status, markedById: actor.userId } });
+  const correction = await tx.attendanceCorrection.create({
+    data: { sessionId: id, studentId: input.studentId, fromStatus: current?.status ?? null, toStatus: input.status, reason: input.reason, correctedById: actor.userId, correctedBy: actorLabel(actor) },
+    include: { student: { select: { user: { select: { name: true } } } } },
+  });
+  await recordAudit(tx, {
+    actor: auditActor(actor),
+    action: "ATTENDANCE_CORRECTED",
+    targetType: "ATTENDANCE",
+    targetId: id,
+    targetLabel: `${row.subject.code} ${isoDate(row.sessionDate)} #${row.slot}`,
+    summary: `Corrected attendance of ${correction.student.user.name} from ${current?.status ?? "none"} to ${input.status}`,
+    changes: { studentId: input.studentId, from: current?.status ?? null, to: input.status, reason: input.reason },
+  });
+  return {
+    id: correction.id,
+    studentId: correction.studentId,
+    studentName: correction.student.user.name,
+    fromStatus: correction.fromStatus as AttendanceStatusValue | null,
+    toStatus: correction.toStatus,
+    reason: correction.reason,
+    correctedBy: correction.correctedBy,
+    createdAt: correction.createdAt,
+  };
+}
+
 /** Changes one record of a submitted session. The previous status stays in the correction history. */
 export async function correctRecord(actor: Actor, id: string, input: CorrectionInput): Promise<CorrectionView> {
   const row = await loadSession(id);
   await authorizeSessionWrite(actor, "EDIT", { subjectId: row.subjectId, departmentId: row.section.program.departmentId, sectionId: row.sectionId, academicYear: row.academicYear });
   if (row.status !== "SUBMITTED") throw AppError.conflict("Only submitted attendance can be corrected. Edit an open session directly.");
-  return prisma.$transaction(async (tx) => {
-    const roster = await loadRoster(row, tx);
-    if (!roster.some((r) => r.studentId === input.studentId)) throw AppError.validation("This student is not on the session's roster");
-    const current = await tx.attendanceRecord.findUnique({ where: { sessionId_studentId: { sessionId: id, studentId: input.studentId } } });
-    if (current?.status === input.status) throw AppError.validation("The record already has this status");
-    if (current) await tx.attendanceRecord.update({ where: { id: current.id }, data: { status: input.status, updatedById: actor.userId } });
-    else await tx.attendanceRecord.create({ data: { sessionId: id, studentId: input.studentId, status: input.status, markedById: actor.userId } });
-    const correction = await tx.attendanceCorrection.create({
-      data: { sessionId: id, studentId: input.studentId, fromStatus: current?.status ?? null, toStatus: input.status, reason: input.reason, correctedById: actor.userId, correctedBy: actorLabel(actor) },
-      include: { student: { select: { user: { select: { name: true } } } } },
-    });
-    await recordAudit(tx, {
-      actor: auditActor(actor),
-      action: "ATTENDANCE_CORRECTED",
-      targetType: "ATTENDANCE",
-      targetId: id,
-      targetLabel: `${row.subject.code} ${isoDate(row.sessionDate)} #${row.slot}`,
-      summary: `Corrected attendance of ${correction.student.user.name} from ${current?.status ?? "none"} to ${input.status}`,
-      changes: { studentId: input.studentId, from: current?.status ?? null, to: input.status, reason: input.reason },
-    });
-    return {
-      id: correction.id,
-      studentId: correction.studentId,
-      studentName: correction.student.user.name,
-      fromStatus: correction.fromStatus as AttendanceStatusValue | null,
-      toStatus: correction.toStatus,
-      reason: correction.reason,
-      correctedBy: correction.correctedBy,
-      createdAt: correction.createdAt,
-    };
-  });
+  return prisma.$transaction((tx) => applyCorrection(tx, actor, row, input));
 }

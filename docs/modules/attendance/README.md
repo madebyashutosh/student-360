@@ -44,3 +44,17 @@ Student 360 does not invent policy. These need an institutional answer:
 ## External references
 
 Next.js [Authentication](https://nextjs.org/docs/app/guides/authentication), [Data Security](https://nextjs.org/docs/app/guides/data-security), [Forms](https://nextjs.org/docs/app/guides/forms); Prisma [ORM](https://www.prisma.io/docs/orm), [Transactions](https://www.prisma.io/docs/orm/prisma-client/queries/transactions); PostgreSQL [Constraints](https://www.postgresql.org/docs/current/ddl-constraints.html), [Indexes](https://www.postgresql.org/docs/current/indexes.html), [Transactions](https://www.postgresql.org/docs/current/tutorial-transactions.html); OWASP [Authorization](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html), [Logging](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html), [File Upload](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html); [Mermaid](https://mermaid.js.org/intro/). This project pins Next.js 16 and Prisma 7; check `node_modules/next/dist/docs/` for version-specific behaviour.
+
+## Teacher experience
+
+Faculty whose only role is FACULTY (`isTeacherOnly`) get a separate, class-first interface; HODs, administrators and other staff keep the institutional dashboard.
+
+- **Calendar** (`/attendance`): a month of the teacher's own classes, read from the Academic Operations timetable (`LectureSession` where `facultyId` is the teacher; cancelled and not-held classes excluded). Day colours: green all taken, amber waiting/draft/upcoming, red a past class with no submitted attendance (no stricter institutional rule exists, so "missed" means exactly that), grey no class.
+- **Take attendance** (`/attendance/take/[lectureId]`): the student list for that class. Present/Absent, Mark all present, search by name or ID, live counts, Save draft, two-step Submit. Opening the page creates nothing.
+- **My sections** (`/attendance/my-sections`): the teacher's `FacultySubjectAssignment` rows, latest year first. **History** (`/attendance/history`): one row per class, no per-student detail.
+- **Edit after submitting**: the teacher can open a submitted class, change statuses and save with one reason (at least 5 characters). The edit is all-or-nothing; each change writes an `AttendanceCorrection` row and an `ATTENDANCE_CORRECTED` audit entry, so the original marks stay in history. Mark all present / Mark all absent are available while marking or editing.
+- **API**: `POST /api/v1/attendance/lectures/[id]/draft|submit|correct`. The class is identified only by the timetable entry id; the server derives subject, section, date and slot, and creates the attendance session itself.
+
+**No class creation.** Teachers cannot create classes, sections or schedules. For teachers `createSession` (and so `POST /sessions`) requires a matching timetable entry of their own (`assertOwnScheduledClass`); without one it returns 403. Marking also needs the assignment check that already existed (`authorizeSessionWrite`). Another teacher's class returns 404.
+
+**Reads are scoped too:** for teachers `listSessions` returns only assigned subject-sections and `getSessionDetail` requires the assignment. Eligibility, reports, import, thresholds and the old Mark screen redirect teachers to the calendar. Submitting remains atomic (one winner), and creation, submission and corrections are audited as before. Administrators can still use the institutional screens; bulk import is unchanged.

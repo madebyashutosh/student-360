@@ -12,7 +12,8 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { getAreaReferences } from "@/modules/references";
 import { requireModulePage } from "@/modules/access";
-import { attendanceFilterSchema, getAttendanceDashboard, getAttendanceFilterOptions } from "@/modules/attendance";
+import { attendanceFilterSchema, getAttendanceDashboard, getAttendanceFilterOptions, isTeacherOnly } from "@/modules/attendance";
+import { TeacherHome } from "./teacher-home";
 
 export const metadata: Metadata = { title: "Attendance · Student 360" };
 
@@ -27,6 +28,9 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   const actor = await requireModulePage("attendance", "VIEW");
   // A student has no dashboard; send them to their own attendance.
   if (actor.roles.every((r) => r === "STUDENT")) redirect(`/attendance/students/${actor.userId}`);
+
+  // Teachers get their own classes, not the institutional dashboard.
+  if (isTeacherOnly(actor)) return <TeacherHome actor={actor} params={await searchParams} />;
 
   const filters = attendanceFilterSchema.parse(await searchParams);
   const [dashboard, options] = await Promise.all([getAttendanceDashboard(actor, filters), getAttendanceFilterOptions(actor)]);

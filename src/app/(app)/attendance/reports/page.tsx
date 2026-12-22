@@ -10,7 +10,9 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { redirect } from "next/navigation";
 import { canAccessModule, requireModulePage } from "@/modules/access";
+import { isTeacherOnly } from "@/modules/attendance";
 import { getAttendanceFilterOptions, getAttendanceReport, reportQuerySchema } from "@/modules/attendance";
 
 export const metadata: Metadata = { title: "Attendance reports · Student 360" };
@@ -24,6 +26,8 @@ const GROUPS = [
 
 export default async function AttendanceReportsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const actor = await requireModulePage("attendance", "VIEW");
+  // Teachers work from their own classes only; the institution-wide screens are not for them.
+  if (isTeacherOnly(actor)) redirect("/attendance");
   const raw = await searchParams;
   const { groupBy, format: _format, ...filters } = reportQuerySchema.parse({ ...raw, format: "json" });
   void _format;

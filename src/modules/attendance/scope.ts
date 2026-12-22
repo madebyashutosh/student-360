@@ -38,6 +38,40 @@ export function departmentScope(actor: Actor, permission: Permission): string[] 
 export const hasUnrestrictedWrite = (actor: Actor): boolean =>
   actor.roles.some((role) => ROLE_GRANTS[role].some((g) => g.permission === "attendance:write" && g.scope === "all"));
 
+/**
+ * A teacher: holds the FACULTY role and no other role that reaches students beyond their own records. Teachers work
+ * from their assigned classes only; HODs, administrators and other staff keep the institutional views.
+ */
+export const isTeacherOnly = (actor: Actor): boolean =>
+  actor.roles.includes("FACULTY") &&
+  !actor.roles.some((role) => role !== "FACULTY" && ROLE_GRANTS[role].some((g) => g.permission === "attendance:read" && (g.scope === "all" || g.scope === "department")));
+
+/** Slot numbers above this cannot be stored on an attendance session. */
+export const clampSlot = (n: number, max: number): number => Math.min(Math.max(n, 1), max);
+
+/** The slot-and-date identity of a class on the timetable. */
+export interface ClassKey {
+  subjectId: string;
+  sectionId: string;
+  /** YYYY-MM-DD */
+  date: string;
+  slot: number;
+}
+
+/**
+ * Teachers record attendance only for a class that already exists on the timetable and is theirs. This is what keeps
+ * attendance entry from becoming a way to create classes: no matching timetable entry, no session.
+ */
+export async function assertOwnScheduledClass(actor: Actor, key: ClassKey, maxSlot: number): Promise<void> {
+  const candidates = await prisma.lectureSession.findMany({
+    where: { facultyId: actor.userId, subjectId: key.subjectId, sectionId: key.sectionId, date: new Date(`${key.date}T00:00:00.000Z`), status: { in: ["SCHEDULED", "COMPLETED"] } },
+    select: { slot: { select: { number: true } } },
+  });
+  if (!candidates.some((c) => clampSlot(c.slot.number, maxSlot) === key.slot)) {
+    throw AppError.forbidden("This class is not on your timetable. Attendance can only be recorded for your scheduled classes.");
+  }
+}
+
 export interface SessionScope {
   subjectId: string;
   departmentId: string;
@@ -58,6 +92,13 @@ export async function authorizeSessionWrite(actor: Actor, action: ModuleAction, 
     select: { id: true },
   });
   if (!assignment) throw AppError.forbidden("You are not assigned to this subject and section");
+}
+
+/** Throws unless the actor is assigned this subject and section in the year. Administrators need no assignment. */
+export async function assertAssigned(actor: Actor, scope: { subjectId: string; sectionId: string; academicYear: string }): Promise<void> {
+  if (hasUnrestrictedWrite(actor)) return;
+  const found = await prisma.facultySubjectAssignment.findFirst({ where: { facultyId: actor.userId, ...scope }, select: { id: true } });
+  if (!found) throw AppError.forbidden("You are not assigned to this subject and section");
 }
 
 export async function studentResource(studentId: string): Promise<Resource> {

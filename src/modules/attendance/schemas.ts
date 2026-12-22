@@ -42,6 +42,12 @@ export const correctionSchema = z.object({
 });
 export type CorrectionInput = z.infer<typeof correctionSchema>;
 
+export const lectureCorrectionSchema = z.object({
+  changes: z.array(z.object({ studentId: z.string().min(1), status: z.enum(ATTENDANCE_STATUSES) })).min(1, "Change at least one student").max(1000),
+  reason: z.string().trim().min(5, "Give a reason of at least 5 characters").max(500),
+});
+export type LectureCorrectionInput = z.infer<typeof lectureCorrectionSchema>;
+
 export const thresholdSchema = z
   .object({
     level: z.enum(THRESHOLD_LEVELS),

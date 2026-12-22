@@ -73,7 +73,7 @@ export function MentoringTimeline({ items }: { items: TimelineItem[] }) {
 
 export function Panel({ title, actions, children, className }: { title: string; actions?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section className={`rounded-lg border bg-card ${className ?? ""}`}>
+    <section className={`min-w-0 rounded-lg border bg-card ${className ?? ""}`}>
       <div className="flex min-h-10 items-center justify-between gap-2 border-b px-4 py-1.5">
         <h2 className="text-sm font-semibold">{title}</h2>
         {actions}

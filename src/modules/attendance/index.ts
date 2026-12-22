@@ -24,3 +24,5 @@ export {
 export type { ReportGroup } from "./summary";
 export { buildAttendanceTemplate, commitAttendanceImport, previewAttendanceImport } from "./import";
 export { exportEligibilityCsv, exportReportCsv, toCsv } from "./export";
+export { correctLectureAttendance, getAttendanceHistory, getLectureAttendance, getMySections, getTeacherClasses, markLectureAttendance } from "./teaching";
+export { isTeacherOnly } from "./scope";

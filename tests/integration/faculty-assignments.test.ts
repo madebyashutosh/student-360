@@ -87,7 +87,7 @@ describe.skipIf(!configured)("faculty assignments in Subject Management", () => 
     expect(await eligible()).toEqual([facA1.userId, facA2.userId].sort());
     expect((await listAssignments(facA1, { facultyId: facA1.userId })).map((a) => a.sectionId).sort()).toEqual([secA1, secA2].sort());
 
-    await createSession(facA1, { subjectId: subjA, sectionId: secA1, semester: 1, academicYear: YEAR, date: "2026-08-03", slot: 1 });
+    await createSession(admin, { subjectId: subjA, sectionId: secA1, semester: 1, academicYear: YEAR, date: "2026-08-03", slot: 1 });
     await expect(createSession(facB, { subjectId: subjA, sectionId: secA1, semester: 1, academicYear: YEAR, date: "2026-08-03", slot: 2 })).rejects.toMatchObject({ status: 403 });
   });
 

@@ -17,6 +17,7 @@ import {
   thresholdSchema,
 } from "@/modules/attendance";
 import { allocateSubjects, createSubject, subjectSchema } from "@/modules/academics";
+import { addScheduledClass, removeScheduledClasses } from "./helpers/timetable";
 import { createStudent, createStudentSchema } from "@/modules/students";
 
 const configured = !!process.env.DATABASE_URL && !!process.env.STORAGE_ENDPOINT;
@@ -51,6 +52,8 @@ describe.skipIf(!configured)("attendance (database)", () => {
       { studentId: s2.userId, status: b },
     ],
   });
+  const addClass = (date: string, slot = 1, facultyId = faculty.userId) =>
+    addScheduledClass({ departmentId: deptA, subjectId, sectionId, facultyId, createdById: admin.userId, academicYear: YEAR, semester: 1, date, slot });
   const session = (date: string, slot = 1) => ({ subjectId, sectionId, semester: 1, academicYear: YEAR, date, slot });
 
   beforeAll(async () => {
@@ -87,10 +90,13 @@ describe.skipIf(!configured)("attendance (database)", () => {
     subjectId = (await createSubject(admin, subjectSchema.parse({ departmentId: deptA, code: `${tag}-CS1`, name: "Algorithms", credits: 4, semester: 1 }))).id;
     await allocateSubjects(admin, { subjectIds: [subjectId], semester: 1, academicYear: YEAR, studentIds: [s1.userId, s2.userId] });
     await assignFaculty(admin, { facultyId: faculty.userId, subjectId, sectionId, academicYear: YEAR });
+    // The teacher's timetable: attendance can only be recorded for classes that are on it.
+    for (const date of ["2025-01-06", "2025-01-08", "2025-01-09", "2025-01-10"]) await addClass(date);
   });
 
   afterAll(async () => {
     const dept = { department: { code: { startsWith: tag } } };
+    await removeScheduledClasses(tag);
     await prisma.attendanceCorrection.deleteMany({ where: { session: { subject: dept } } });
     await prisma.attendanceRecord.deleteMany({ where: { session: { subject: dept } } });
     await prisma.attendanceSession.deleteMany({ where: { subject: dept } });

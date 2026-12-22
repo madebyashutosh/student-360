@@ -307,3 +307,87 @@ export const toNumber = (v: { toString(): string } | number): number => (typeof 
 
 /** "YYYY-MM-DD" for a date-only value, independent of the server timezone. */
 export const isoDate = (d: Date): string => d.toISOString().slice(0, 10);
+
+/**
+ * Where a scheduled class stands for attendance. Missed is any earlier class whose attendance was never submitted;
+ * the institution has no stricter rule, so none is invented.
+ */
+export type ClassAttendanceState = "DONE" | "DRAFT" | "PENDING" | "MISSED" | "UPCOMING";
+
+export const CLASS_STATE_LABELS: Record<ClassAttendanceState, string> = {
+  DONE: "Attendance taken",
+  DRAFT: "Draft saved",
+  PENDING: "Waiting for attendance",
+  MISSED: "Attendance missed",
+  UPCOMING: "Not yet held",
+};
+
+/** One class on a teacher's timetable, with the state of its attendance. */
+export interface TeacherClass {
+  lectureId: string;
+  date: string;
+  startMinutes: number;
+  endMinutes: number;
+  subjectId: string;
+  subjectCode: string;
+  subjectName: string;
+  sectionId: string;
+  sectionName: string;
+  programName: string;
+  admissionYear: number;
+  semester: number;
+  academicYear: string;
+  /** Students expected in the class; null when it cannot be worked out. */
+  students: number | null;
+  state: ClassAttendanceState;
+  sessionId: string | null;
+  present: number | null;
+  absent: number | null;
+}
+
+/** One subject taught to one section: the teacher's unit of work. */
+export interface MySection {
+  subjectId: string;
+  subjectCode: string;
+  subjectName: string;
+  sectionId: string;
+  sectionName: string;
+  programName: string;
+  admissionYear: number;
+  academicYear: string;
+  students: number | null;
+  /** Classes held so far (up to today) and how many have submitted attendance. */
+  held: number;
+  submitted: number;
+  lastSubmitted: string | null;
+}
+
+export interface LectureAttendance {
+  lecture: TeacherClass;
+  roster: RosterEntry[];
+  submitted: boolean;
+  /** False once submitted, before the class date, or when the actor is not assigned. */
+  canMark: boolean;
+  /** True when the class is submitted and the teacher may still change it (each change is recorded). */
+  canEdit: boolean;
+  /** Why marking is unavailable, in words for the teacher. */
+  note: string | null;
+}
+
+export interface HistoryRow {
+  id: string;
+  date: string;
+  subjectCode: string;
+  subjectName: string;
+  sectionName: string;
+  admissionYear: number;
+  /** Students with a recorded status. */
+  total: number;
+  present: number;
+  status: "OPEN" | "SUBMITTED";
+}
+
+export const formatClock = (minutes: number): string => {
+  const h = Math.floor(minutes / 60);
+  return `${((h + 11) % 12) + 1}:${String(minutes % 60).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+};
