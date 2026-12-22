@@ -1,10 +1,13 @@
 # Demo accounts (development only)
 
-> **Development and demonstration only.** These accounts exist only after `npm run db:seed:demo` on a local database.
-> They are fictional, share one published password, and must never be created in production.
+> **Demonstration only.** These accounts exist after `npm run db:seed:demo`. They are fictional and share one published
+> password. The login page's *Evaluator walkthrough* dropdown signs anyone in as one of the personas (server-side), so
+> the database they live in must hold fictional data only.
 
 **Password for every account:** `Student360@Demo1` (override with `DEMO_SEED_PASSWORD` before seeding).
 **Domain:** `@demo.student360.example`. All accounts are active and sign in through the normal `/login` page.
+
+**Password drift:** if the walkthrough reports that it cannot sign in, the stored passwords no longer match the password the app uses. `npm run db:demo:fix-passwords` lists the mismatches (dry run); add `-- --confirm` to fix them. It updates only the credential password of the walkthrough personas, in one transaction, and never creates users or touches other data. To target another database, load that environment first.
 
 **Switching:** while signed in as any demo account (development only), the profile menu has *Switch demo user*, which signs in as another persona through the normal flow. See [dashboard module](modules/dashboard.md).
 

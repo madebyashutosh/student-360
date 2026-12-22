@@ -18,6 +18,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "db:seed:demo": "tsx prisma/demo-seed/index.ts",
+    "db:demo:fix-passwords": "tsx prisma/demo-seed/fix-passwords.ts",
     "db:seed:demo:reset": "tsx prisma/demo-seed/index.ts --reset --yes",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate",

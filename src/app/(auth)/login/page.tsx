@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { sanitizeCallbackUrl } from "@/lib/auth/callback-url";
+import { demoLoginOptions } from "@/lib/auth/demo-switch";
 import { resolveActor } from "@/lib/auth/session";
 import { LoginForm } from "./login-form";
 
@@ -37,6 +38,7 @@ export default async function LoginPage({
       callbackUrl={callbackUrl}
       reason={reason}
       resetDone={params.reset === "done"}
+      demo={demoLoginOptions()}
     />
   );
 }

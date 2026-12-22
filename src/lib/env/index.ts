@@ -19,7 +19,7 @@ const serverSchema = z.object({
   RESEND_FROM_NAME: z.string().optional(),
   // Development only: print action links (which contain tokens) to the server log instead of emailing.
   EMAIL_LOG_LINKS: z.enum(["true", "false"]).optional(),
-  // Development only: the shared password of the seeded demo accounts, used by the "Switch demo user" menu.
+  // The shared password of the seeded demo accounts, used by the demo walkthrough (login quick-sign-in, "Switch demo user").
   DEMO_SEED_PASSWORD: z.string().min(8).optional(),
 });
 

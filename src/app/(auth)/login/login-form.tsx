@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { ChevronDown, Eye, EyeOff, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { MotionButton } from "@/components/shared/motion-button";
@@ -8,9 +8,16 @@ import { FormMessage } from "@/components/shared/form-message";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { signIn } from "@/lib/auth/client";
+import type { DemoPersona } from "@/lib/auth/demo-switch";
 
 const BANNERS = {
   expired: "Your session has expired. Please sign in again.",
@@ -21,10 +28,12 @@ export function LoginForm({
   callbackUrl,
   reason,
   resetDone,
+  demo,
 }: {
   callbackUrl: string | null;
   reason: "expired" | "disabled" | null;
   resetDone: boolean;
+  demo: { personas: readonly DemoPersona[] };
 }) {
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<{
@@ -49,6 +58,27 @@ export function LoginForm({
     setError(null);
     if (errors.email || errors.password) return;
 
+    await signInWith(email, password);
+  }
+
+  async function demoSignIn(email: string) {
+    setError(null);
+    setPending(true);
+    const response = await fetch("/api/v1/demo/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+    if (!response.ok) {
+      setPending(false);
+      setError("Could not sign in as that demo account. The demo data may not be seeded.");
+      return;
+    }
+    window.location.assign(`/auth/continue${callbackUrl ? `?callbackUrl=${encodeURIComponent(callbackUrl)}` : ""}`);
+  }
+
+  async function signInWith(email: string, password: string) {
+    setError(null);
     setPending(true);
     const { error: signInError } = await signIn.email({
       email,
@@ -171,6 +201,32 @@ export function LoginForm({
           {pending ? "Signing in…" : "Sign in"}
         </MotionButton>
       </form>
+
+      {(
+        <div className="flex items-center justify-center gap-2 border-t pt-4 text-xs text-muted-foreground">
+          <span>Evaluator walkthrough</span>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="outline" size="sm" disabled={pending}>
+                Sign in as a demo role
+                <ChevronDown />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="max-h-72 w-72 overflow-y-auto">
+              {demo.personas.map((p) => (
+                <DropdownMenuItem
+                  key={p.email}
+                  onSelect={() => demoSignIn(p.email)}
+                  className="flex-col items-start gap-0"
+                >
+                  <span className="text-sm font-medium">{p.label}</span>
+                  <span className="text-xs text-muted-foreground">{p.description}</span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      )}
     </div>
   );
 }

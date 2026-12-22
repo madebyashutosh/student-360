@@ -68,7 +68,7 @@ Never edit applied migrations. Never run migrations against Supabase from a dev 
 
 ## Environment variables
 
-Defined and validated in `src/lib/env/index.ts`; documented with local and production values in `.env.example`: `DATABASE_URL`, `DIRECT_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL`, `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, optional `STORAGE_PUBLIC_ENDPOINT`, optional `SEED_ADMIN_EMAIL`/`SEED_ADMIN_PASSWORD`, optional `DEMO_SEED_PASSWORD` (development only: the shared demo-account password used by the profile menu's *Switch demo user*), optional `RESEND_API_KEY`/`RESEND_FROM_EMAIL`/`RESEND_FROM_NAME`/`EMAIL_LOG_LINKS` (see Email below). Compose-only: `POSTGRES_*`, `MINIO_*`, `APP_PORT`.
+Defined and validated in `src/lib/env/index.ts`; documented with local and production values in `.env.example`: `DATABASE_URL`, `DIRECT_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL`, `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, optional `STORAGE_PUBLIC_ENDPOINT`, optional `SEED_ADMIN_EMAIL`/`SEED_ADMIN_PASSWORD`, optional `DEMO_SEED_PASSWORD` (the shared demo-account password used by the login walkthrough and the profile menu's *Switch demo user*), optional `RESEND_API_KEY`/`RESEND_FROM_EMAIL`/`RESEND_FROM_NAME`/`EMAIL_LOG_LINKS` (see Email below). Compose-only: `POSTGRES_*`, `MINIO_*`, `APP_PORT`.
 
 ## Tests
 

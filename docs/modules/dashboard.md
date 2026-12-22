@@ -24,9 +24,9 @@
 - **Notifications bell**: `GET /api/v1/dashboard/notifications` returns the primary role's Action Centre.
 - **Switch demo user** (profile menu): see below.
 
-## Development-only demo switching
+## Demo walkthrough and switching
 
-`src/lib/auth/demo-switch.ts`, `POST /api/v1/dev/switch-user`. Offered only when `NODE_ENV !== "production"` **and** the caller is already signed in as a `@demo.student360.example` account; the target must be on a fixed persona list. It revokes the current session and signs in through Better Auth (`signInEmail`), forwarding the new session cookie; roles and scope are re-read from the database on the next request. Password: `DEMO_SEED_PASSWORD` (default `Student360@Demo1`). In production the route answers 404 and the menu never renders. Tests: `tests/unit/demo-switch.test.ts`.
+`src/lib/auth/demo-switch.ts`, `POST /api/v1/dev/switch-user`. The login page also offers an "Evaluator walkthrough" dropdown that signs in through the public `POST /api/v1/demo/login` (server-side; the password never reaches the browser; listed personas only). Both are public by design (hackathon evaluators), in every environment, and limited to the fixed fictional demo accounts. Switching is offered only when the caller is already signed in as a `@demo.student360.example` account; the target must be on a fixed persona list. It revokes the current session and signs in through Better Auth (`signInEmail`), forwarding the new session cookie; roles and scope are re-read from the database on the next request. Password: `DEMO_SEED_PASSWORD` (default `Student360@Demo1`).  Tests: `tests/unit/demo-switch.test.ts`.
 
 ## Not implemented
 

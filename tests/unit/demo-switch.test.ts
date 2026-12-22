@@ -9,29 +9,32 @@ async function load(nodeEnv: "development" | "production") {
   return import("@/lib/auth/demo-switch");
 }
 
-describe("demo user switching", () => {
-  it("is offered only outside production and only to demo accounts", async () => {
-    const dev = await load("development");
-    expect(dev.demoSwitchAvailable("admin@demo.student360.example")).toBe(true);
-    expect(dev.demoSwitchAvailable("someone@university.edu")).toBe(false);
-    expect(dev.demoSwitchAvailable(undefined)).toBe(false);
-    const prod = await load("production");
-    expect(prod.demoSwitchAvailable("admin@demo.student360.example")).toBe(false);
+describe("demo walkthrough", () => {
+  it("offers switching only to demo accounts, in every environment", async () => {
+    for (const mode of ["development", "production"] as const) {
+      const m = await load(mode);
+      expect(m.demoSwitchAvailable("admin@demo.student360.example")).toBe(true);
+      expect(m.demoSwitchAvailable("someone@university.edu")).toBe(false);
+      expect(m.demoSwitchAvailable(undefined)).toBe(false);
+    }
   });
 
-  it("never authenticates in production", async () => {
-    const prod = await load("production");
-    await expect(prod.switchDemoUser(new Headers(), "admin@demo.student360.example", "hod.cse@demo.student360.example")).rejects.toMatchObject({ code: "NOT_FOUND" });
+  it("lists the personas and never includes a password", async () => {
+    const m = await load("production");
+    const options = m.demoLoginOptions();
+    expect(options.personas.length).toBeGreaterThan(8);
+    expect(JSON.stringify(options)).not.toMatch(/password|Student360@/i);
   });
 
-  it("refuses accounts outside the fixed demo list, even in development", async () => {
-    const dev = await load("development");
-    await expect(dev.switchDemoUser(new Headers(), "admin@demo.student360.example", "victim@university.edu")).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(dev.switchDemoUser(new Headers(), "admin@demo.student360.example", "other.student@demo.student360.example")).rejects.toMatchObject({ code: "FORBIDDEN" });
+  it("public sign-in refuses anything outside the fixed persona list", async () => {
+    const m = await load("production");
+    await expect(m.signInDemoUser("victim@university.edu")).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(m.signInDemoUser("other.student@demo.student360.example")).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
-  it("refuses callers who are not already a demo account", async () => {
-    const dev = await load("development");
-    await expect(dev.switchDemoUser(new Headers(), "real.person@university.edu", "admin@demo.student360.example")).rejects.toMatchObject({ code: "NOT_FOUND" });
+  it("switching refuses accounts outside the list and callers who are not demo accounts", async () => {
+    const m = await load("production");
+    await expect(m.switchDemoUser(new Headers(), "admin@demo.student360.example", "victim@university.edu")).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(m.switchDemoUser(new Headers(), "real.person@university.edu", "admin@demo.student360.example")).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });
